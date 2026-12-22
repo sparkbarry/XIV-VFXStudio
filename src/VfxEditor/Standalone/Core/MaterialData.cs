@@ -14,8 +14,10 @@ namespace VfxEditor.Standalone.Core {
         public readonly List<(uint Id, uint Value)> Keys = [];
         public readonly List<(uint Id, float[] Values)> Constants = [];
         public readonly List<(uint Id, uint Flags, string Texture)> Samplers = [];
-        /// <summary>The colour rows, 32 numbers each (16 in older files).</summary>
-        public float[][] Rows = [];
+        /// <summary>The share of its rows that give off light.</summary>
+        public float Glow;
+        /// <summary>The middle roughness and metalness of its rows, in the newer table.</summary>
+        public (float Rough, float Metal)? Surface;
 
         public static MaterialData Read( byte[] data ) {
             using var r = new BinaryReader( new MemoryStream( data ) );
@@ -37,7 +39,10 @@ namespace VfxEditor.Standalone.Core {
             var table = r.ReadBytes( tables );
             if( marks.Length > 0 && ( marks[0] & 4 ) != 0 ) m.ColourRows = table.Length >= 32 * 64 ? 32 : table.Length >= 16 * 32 ? 16 : 0;
             var width = m.ColourRows == 32 ? 32 : 16;
-            m.Rows = [.. Enumerable.Range( 0, m.ColourRows ).Select( row => Enumerable.Range( 0, width ).Select( i => ( float )BitConverter.ToHalf( table, ( row * width + i ) * 2 ) ).ToArray() )];
+            float[][] rows = [.. Enumerable.Range( 0, m.ColourRows ).Select( row => Enumerable.Range( 0, width ).Select( i => ( float )BitConverter.ToHalf( table, ( row * width + i ) * 2 ) ).ToArray() )];
+            if( rows.Length > 0 ) m.Glow = rows.Count( c => c[Emissive] + c[Emissive + 1] + c[Emissive + 2] > 0.01f ) / ( float )rows.Length;
+            float Middle( int at ) => rows.Select( c => c[at] ).Order().ElementAt( rows.Length / 2 );
+            if( m.ColourRows == 32 ) m.Surface = (Middle( Roughness ), Middle( Metalness ));
 
             int size = r.ReadUInt16(), keys = r.ReadUInt16(), constants = r.ReadUInt16(), samplers = r.ReadUInt16();
             m.Flags = r.ReadUInt32();
@@ -55,11 +60,5 @@ namespace VfxEditor.Standalone.Core {
 
         // Where these are in a row of the newer table
         private const int Emissive = 8, Roughness = 16, Metalness = 18;
-
-        /// <summary>The share of its rows that give off light.</summary>
-        public float Glow => Rows.Length == 0 ? 0 : Rows.Count( r => r[Emissive] + r[Emissive + 1] + r[Emissive + 2] > 0.01f ) / ( float )Rows.Length;
-        /// <summary>The middle roughness and metalness of its rows, in the newer table.</summary>
-        public (float Rough, float Metal)? Surface => ColourRows != 32 ? null : (Middle( Roughness ), Middle( Metalness ));
-        private float Middle( int at ) => Rows.Select( r => r[at] ).Order().ElementAt( Rows.Length / 2 );
     }
 }

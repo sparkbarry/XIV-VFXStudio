@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Nodes;
 using VfxEditor.Formats.MtrlFormat;
 using VfxEditor.Formats.ShpkFormat;
 using VfxEditor.Formats.ShpkFormat.Utils;
@@ -57,6 +58,7 @@ namespace VfxEditor.Standalone.Core {
         public HashSet<string> VertexInputs( IEnumerable<(uint Id, uint Value)> keys ) {
             var values = keys.DistinctBy( k => k.Id ).OrderBy( k => k.Id ).ToDictionary( k => k.Id, k => k.Value );
             var which = string.Join( ",", values );
+            if( Reopen == null ) return [];
             if( Inputs.TryGetValue( which, out var known ) ) return known;
             try { known = Reopen().VertexInputs( values ); }
             catch( Exception e ) { Dalamud.Error( e, "Error reading what a shader takes from the model" ); known = []; }
@@ -74,6 +76,17 @@ namespace VfxEditor.Standalone.Core {
             }
             foreach( var s in package.Samplers ) if( !Samplers.Exists( o => o.Id == s.Id ) )
                 Samplers.Add( new( s.Id, s.GetText(), s.Slot.Value == MaterialGroup && s.Id != ShpkFile.TableSamplerId ) );
+        }
+
+        private ShaderFacts() { }
+
+        /// <summary>From what <see cref="GameMaterials.Collect"/> wrote; that does not have the vertex data.</summary>
+        internal static ShaderFacts Of( bool defaults, IEnumerable<JsonArray> constants, IEnumerable<JsonArray> keys, IEnumerable<JsonArray> samplers, Func<JsonNode, float> number ) {
+            var facts = new ShaderFacts();
+            foreach( var c in constants.OrderBy( c => ( int )c[1] ).ThenBy( c => ( uint )c[0] ) ) facts.Constants.Add( new( ( uint )c[0], ( int )c[1], ( int )c[2], defaults ? [.. c.Skip( 3 ).Select( number )] : null ) );
+            foreach( var k in keys ) facts.Keys.Add( new( ( uint )k[0], ( uint )k[1], [( uint )k[1], .. k.Skip( 2 ).Select( v => ( uint )v ).Where( v => v != ( uint )k[1] )] ) );
+            foreach( var s in samplers ) if( !facts.Samplers.Exists( o => o.Id == ( uint )s[0] ) ) facts.Samplers.Add( new( ( uint )s[0], s[1].ToString(), ( int )s[2] == MaterialGroup && ( uint )s[0] != ShpkFile.TableSamplerId ) );
+            return facts;
         }
 
         public Constant ConstantOf( uint id ) => Constants.Find( c => c.Id == id );

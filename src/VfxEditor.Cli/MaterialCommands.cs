@@ -12,7 +12,8 @@ namespace VfxEditor.Cli;
 ///     without --out nothing is written, only shown
 ///   vfx material presets                                the built-in ones and one's own, which vfx preset renames, deletes and shares
 ///   vfx material save &lt;.mtrl&gt; --name N [--replace]
-///   vfx material survey [--out material-survey.json]    counts the game's materials; the built-in presets come from it
+///   vfx material collect [--out vfx-materials.json.gz]  takes the settings of the game's materials into one file
+///   vfx material survey [--from vfx-materials.json.gz] [--out material-survey.json]    counts the game's materials; the built-in presets come from it
 ///   vfx material check [--files dir]                    self-check with made-up files; needs no game
 /// </summary>
 internal static class MaterialCommands {
@@ -36,7 +37,8 @@ internal static class MaterialCommands {
             var session = new EditorSession();
             switch( args.FirstOrDefault() ) {
                 case "check": return MaterialCheck.Run( One( "--files" ) );
-                case "survey": return Survey( output ?? "material-survey.json", overwrite );
+                case "collect": return MaterialCollect.Run( output );
+                case "survey": return Survey( One( "--from" ), output ?? "material-survey.json", overwrite );
                 case "presets": {
                     var known = Need( session.MaterialPresets() );
                     if( json ) Console.WriteLine( known.ToJsonString( Pretty ) );
@@ -102,10 +104,15 @@ internal static class MaterialCommands {
         foreach( var t in info["textures"]!.AsArray() ) Console.WriteLine( $"  {( t!["missing"]!.GetValue<bool>() ? "!" : " " )} {t["id"]} {t["name"]} = {( t["texture"] ?? "缺 / missing" )}" );
     }
 
-    private static int Survey( string output, bool overwrite ) {
-        if( Dalamud.DataManager == null ) throw new ArgumentException( "要有游戏文件：在装了 FF14 的电脑上运行，或用 --game 指定目录 / needs the game's files" );
+    private static int Survey( string from, string output, bool overwrite ) {
+        if( from == null && Dalamud.DataManager == null ) throw new ArgumentException( "要有游戏文件：在装了 FF14 的电脑上运行，或用 --from 指定 vfx material collect 写的文件 / needs the game's files, or --from a file of vfx material collect" );
         if( File.Exists( output ) && !overwrite ) throw new ArgumentException( $"{output} 已存在，加 --overwrite 覆盖 / exists" );
-        var survey = MaterialSurvey.Make( MaterialSurvey.OfGame( Console.WriteLine ), ShaderFacts.Of, GameLocator.GameVersion( Dalamud.DataManager.GamePath ) );
+        MaterialSurvey survey;
+        if( from != null ) {
+            var (game, samples, packages) = GameMaterials.Read( from );
+            survey = MaterialSurvey.Make( samples, s => packages.GetValueOrDefault( s ), game );
+        }
+        else survey = MaterialSurvey.Make( GameMaterials.OfGame( Console.WriteLine ), ShaderFacts.Of, GameLocator.GameVersion( Dalamud.DataManager.GamePath ) );
         survey.Save( output );
         Console.WriteLine( $"{survey.Files} 个材质，{survey.Shaders.Count} 个着色器 / materials, shaders" );
         var problems = 0;
@@ -118,6 +125,7 @@ internal static class MaterialCommands {
             if( survey.Presets.Find( p => p.Id == kind.Id ) is not { } preset ) { problems++; Console.WriteLine( $"! {kind.Name}: 没有找到材质 / none found" ); continue; }
             var use = survey.KindUses[kind.Id];
             Console.WriteLine( $"{kind.Name}: {preset.Source} [{preset.Shader}] {preset.Like}/{preset.Of}  roughness {use.Roughness:0.##} metalness {use.Metalness:0.##}" );
+            if( Dalamud.DataManager == null ) continue;
             // Put on the material it came from, a preset changes nothing and has nothing to warn of
             var file = ( Formats.MtrlFormat.MtrlFile )FormatRegistry.Parse( FormatRegistry.ReadBytes( preset.Source, out _ ), preset.Source, verify: false );
             var plan = preset.Look( file, false, preset.Source );

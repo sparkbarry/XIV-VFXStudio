@@ -90,11 +90,8 @@ namespace VfxEditor.Standalone.Core {
 
         // ===== Counting =====
 
-        /// <param name="Tags">Of <see cref="Kinds"/>, those it is an example of by what wears it; the rest is read from the material.</param>
-        public sealed record Sample( string Path, MaterialData Data, HashSet<string> Tags );
-
         /// <summary>Which kinds a material is one of.</summary>
-        private static IEnumerable<string> KindsOf( Sample s ) {
+        private static IEnumerable<string> KindsOf( GameMaterials.Sample s ) {
             var shader = s.Data.Shader.ToLowerInvariant();
             if( shader == "characterglass.shpk" ) { yield return "glass"; yield break; }
             if( shader == "characterstockings.shpk" ) { yield return "stockings"; yield break; }
@@ -108,9 +105,9 @@ namespace VfxEditor.Standalone.Core {
             if( made.Count == 1 ) yield return made[0];
         }
 
-        public static MaterialSurvey Make( IEnumerable<Sample> samples, Func<string, ShaderFacts> factsOf, string game = "" ) {
+        public static MaterialSurvey Make( IEnumerable<GameMaterials.Sample> samples, Func<string, ShaderFacts> factsOf, string game = "" ) {
             var survey = new MaterialSurvey { Game = game };
-            var kinds = Kinds.ToDictionary( k => k.Id, _ => new List<Sample>() );
+            var kinds = Kinds.ToDictionary( k => k.Id, _ => new List<GameMaterials.Sample>() );
             foreach( var group in samples.GroupBy( s => s.Data.Shader ) ) {
                 var (use, facts) = (survey.Shaders[group.Key] = new(), factsOf( group.Key ));
                 var shared = new Dictionary<uint, Dictionary<string, int>>();
@@ -155,7 +152,7 @@ namespace VfxEditor.Standalone.Core {
         private static string Setup( MaterialData m ) => $"{m.Shader} 0x{m.Flags:X} rows {m.ColourRows} keys {string.Join( " ", m.Keys.OrderBy( k => k.Id ).Select( k => $"{Hex( k.Id )}={Hex( k.Value )}" ) )} samplers {string.Join( " ", m.Samplers.Select( s => Hex( s.Id ) ).Order() )}";
 
         /// <summary>Of the most common setup, the material whose constants are nearest to what most of them have.</summary>
-        private void Choose( Kind kind, List<Sample> of ) {
+        private void Choose( Kind kind, List<GameMaterials.Sample> of ) {
             var setups = of.GroupBy( s => Setup( s.Data ) ).OrderByDescending( g => g.Count() ).ThenBy( g => g.Key, StringComparer.Ordinal ).ToList();
             var alike = setups[0].OrderBy( s => s.Path, StringComparer.Ordinal ).ToList();
             static string Text( float[] v ) => v == null ? "" : string.Join( ",", v.Select( BitConverter.SingleToUInt32Bits ) );
@@ -174,50 +171,6 @@ namespace VfxEditor.Standalone.Core {
                 Files = of.Count, Setups = setups.Take( 5 ).ToDictionary( g => g.Key, g => g.Count() ), Examples = [.. alike.Where( s => s != chosen ).Take( 5 ).Select( s => s.Path )],
                 Roughness = surfaces.Count == 0 ? 0 : surfaces.Select( s => s.Rough ).Order().ElementAt( surfaces.Count / 2 ), Metalness = surfaces.Count == 0 ? 0 : surfaces.Select( s => s.Metal ).Order().ElementAt( surfaces.Count / 2 ),
             };
-        }
-
-        // ===== The game's materials =====
-
-        // Rows of the CraftType table
-        private static readonly Dictionary<uint, string> Makers = new() { [2] = "metal", [4] = "leather", [5] = "cloth" };
-
-        /// <summary>Every material of the game's gear, weapons, creatures and bodies.</summary>
-        public static IEnumerable<Sample> OfGame( Action<string> say ) {
-            var made = new Dictionary<uint, HashSet<string>>();
-            foreach( var recipe in Dalamud.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Recipe>() )
-                if( recipe.ItemResult.RowId > 0 && Makers.TryGetValue( recipe.CraftType.RowId, out var by ) ) ( made.TryGetValue( recipe.ItemResult.RowId, out var list ) ? list : made[recipe.ItemResult.RowId] = [] ).Add( by );
-            say( $"{made.Count} 件装备由裁衣匠、制革匠、铸甲匠制作 / pieces made by weavers, leatherworkers and armorers" );
-
-            var files = ModelSwap.AllMaterials().ToDictionary( f => f.Key, f => {
-                var tags = new HashSet<string>();
-                foreach( var thing in f.Value ) {
-                    if( thing.Type is not ('e' or 'a') ) continue;
-                    tags.Add( "gear" );
-                    if( made.TryGetValue( thing.Id, out var by ) ) tags.UnionWith( by );
-                }
-                return tags;
-            } );
-            foreach( var (path, tag) in Bodies() ) files.TryAdd( path, [tag] );
-            say( $"{files.Count} 个材质 / materials" );
-
-            var (done, bad) = (0, 0);
-            foreach( var (path, tags) in files ) {
-                MaterialData data = null;
-                try { data = MaterialData.Read( Dalamud.DataManager.GetFile( path ).Data ); }
-                catch( Exception e ) { if( ++bad <= 10 ) say( $"{path}: {e.Message}" ); }
-                if( ++done % 5000 == 0 ) say( $"{done}/{files.Count}" );
-                if( data != null ) yield return new( path, data, tags );
-            }
-            if( bad > 0 ) say( $"{bad} 个读不出来 / could not be read" );
-        }
-
-        /// <summary>Skin and hair of every race.</summary>
-        private static IEnumerable<(string Path, string Tag)> Bodies() {
-            foreach( var (race, _, _) in GameTables.Races ) foreach( var (folder, letter, suffix, tag, most) in new[] { ("body", 'b', "", "skin", 200), ("hair", 'h', "_hir", "hair", 400) } )
-                for( var n = 1; n <= most; n++ ) foreach( var end in "ab" ) foreach( var version in new[] { "v0001/", "" } ) {
-                    var path = $"chara/human/{race}/obj/{folder}/{letter}{n:0000}/material/{version}mt_{race}{letter}{n:0000}{suffix}_{end}.mtrl";
-                    if( Dalamud.GameFileExists( path ) ) yield return (path, tag);
-                }
         }
     }
 }

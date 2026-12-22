@@ -61,7 +61,8 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx template [id] [--main #rrggbb --accent #rrggbb --size 1 --length 1] [--replaces path] [--out x.pmp|x.avfx] [--render x.png]   start from a ready-made effect; no id lists them
           vfx material <mtrl> [--show all|common|changed|file] [--preset <name> [--fill]] [--set <id>=1,2,3] [--key <id>=<value>] [--texture <sampler>=<path>] [--reset <id>|all] [--out x.mtrl|x.pmp]   everything its shader takes, with defaults; change it or put it back
           vfx material presets | save <mtrl> --name <name>   ready-made materials, and your own
-          vfx material survey [--out material-survey.json]   count the game's materials; the ready-made ones come from it
+          vfx material collect [--out vfx-materials.json.gz]   the settings of the game's materials in one file, to count elsewhere; changes nothing
+          vfx material survey [--from vfx-materials.json.gz] [--out material-survey.json]   count the game's materials; the ready-made ones come from it
           vfx preset                          list my presets   (save <effect> --name x [--category x --about x] [--nodes particle:0,emitter:*]: keep an effect or parts of it)
           vfx preset make <preset> [--main #rrggbb --accent #rrggbb --size 1 --length 1] [--into effect] [--out x.pmp|x.avfx] [--render x.png]   use one again
           vfx preset edit <preset> [--name x --category x --about x] | delete <preset> | export <x.vfxpreset> [preset…] | import <x.vfxpreset>

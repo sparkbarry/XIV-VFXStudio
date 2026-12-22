@@ -108,8 +108,14 @@ internal static class MaterialCheck {
             // ----- counting -----
             var quick = MaterialData.Read( original );
             Check( "the quick reader reads the same as the editor's", quick.Shader == Shader && quick.Flags == file.AllFlags && quick.ColourRows == file.ColourRows && quick.Constants.Count == 2 && quick.Constants[1].Values.SequenceEqual( [1f, 2, 3] ) && quick.Keys.SequenceEqual( [(KeyA, Off)] ) && quick.Samplers.Single().Texture.EndsWith( "_top_n.tex" ) );
-            MaterialSurvey.Sample Of( string path, float alpha, uint key, string tag ) => new( path, MaterialData.Read( Mtrl( Shader, [(Alpha, [alpha])], [(KeyA, key)], [("g_SamplerNormal", path + "_n.tex"), ("g_SamplerMask", "chara/common/texture/shared_m.tex")], 0xC ) ), ["gear", tag] );
-            var survey = MaterialSurvey.Make( [Of( "a", 0.1f, On, "cloth" ), Of( "b", 0.2f, On, "cloth" ), Of( "c", 0.2f, On, "cloth" ), Of( "d", 0.9f, Off, "cloth" ), Of( "e", 0.7f, Off, "metal" )], ShaderFacts.Of, "check" );
+            GameMaterials.Sample Of( string path, float alpha, uint key, string tag ) => new( path, MaterialData.Read( Mtrl( Shader, [(Alpha, [alpha])], [(KeyA, key)], [("g_SamplerNormal", path + "_n.tex"), ("g_SamplerMask", "chara/common/texture/shared_m.tex")], 0xC ) ), ["gear", tag] );
+            GameMaterials.Sample[] all = [Of( "a", 0.1f, On, "cloth" ), Of( "b", 0.2f, On, "cloth" ), Of( "c", 0.2f, On, "cloth" ), Of( "d", 0.9f, Off, "cloth" ), Of( "e", 0.7f, Off, "metal" )];
+            var survey = MaterialSurvey.Make( all, ShaderFacts.Of, "check" );
+            var collected = Path.Combine( folder, "collected.json.gz" );
+            GameMaterials.Collect( all, _ => File.ReadAllBytes( package ), "check", collected, Console.WriteLine );
+            var (game, samples, packages) = GameMaterials.Read( collected );
+            string Written( MaterialSurvey s ) { var to = Path.Combine( folder, "compare.json" ); s.Save( to ); return File.ReadAllText( to ); }
+            Check( "counted from a collected file, the result is the same", packages.Count == 1 && Written( MaterialSurvey.Make( samples, s => packages.GetValueOrDefault( s ), game ) ) == Written( survey ) );
             var saved = Path.Combine( folder, "survey.json" );
             survey.Save( saved );
             survey = MaterialSurvey.Load( saved );
