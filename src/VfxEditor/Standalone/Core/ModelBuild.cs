@@ -23,15 +23,41 @@ namespace VfxEditor.Standalone.Core {
             public string Bone;
             /// <summary>The race's skeleton, to tell bones the game does not know and rest poses that are not its own.</summary>
             public HavokSkeleton Skeleton;
+            /// <summary>The game's bone for a bone of the file that is named otherwise.</summary>
+            public Dictionary<string, string> Bones = [];
+            /// <summary>The game's material for one of the file, by its name there; the others are given one.</summary>
+            public Dictionary<string, string> Materials = [];
         }
 
-        public sealed record Result( byte[] Data, int Meshes, int Vertices, int Triangles, List<string> Materials, List<string> Bones, List<string> Notes );
+        /// <summary>Something that does not come over as it is, and what can be done about it in the file.</summary>
+        /// <param name="Minor">Only said; nothing looks different for it.</param>
+        public sealed record Problem( string What, string Fix = "", bool Minor = false );
+
+        /// <summary>A material as the file has it: what it became, how much of the model has it, and the pictures packed into the file ("base", "normal").</summary>
+        public sealed record Source( string Name, string Material, List<string> Objects, Dictionary<string, (string Name, byte[] Data)> Pictures ) { public int Triangles; }
+
+        public sealed record Result( byte[] Data, int Meshes, int Vertices, int Triangles, List<string> Materials, List<string> Bones, List<Problem> Problems, List<Source> Sources ) {
+            public List<string> Notes => [.. Problems.Select( p => p.What )];
+            /// <summary>Bones of the file that are not the game's, with the bone above that took their weights ("" when there is none).</summary>
+            public Dictionary<string, string> Strangers = [];
+            /// <summary>Where the file has the game's bones at rest.</summary>
+            public Dictionary<string, Vector3> Rest = [];
+        }
+
+        /// <summary>An object hangs from no bone, and none was named for it.</summary>
+        public sealed class UnboundException( string message ) : ArgumentException( message );
+
+        /// <summary>No bone of the file is one of the game's, so there is no model until some are said to be.</summary>
+        public sealed class BonesException( string message, List<string> bones ) : ArgumentException( message ) { public readonly List<string> Bones = bones; }
 
         private static readonly Regex Numbered = new( @"\.\d{3}$" ); // Blender's, for a second thing of the same name
         private static readonly Regex GameBone = new( @"^[a-z]{1,5}\d?_\w+$", RegexOptions.IgnoreCase );
         private static readonly Regex Skin = new( @"^/?mt_c\d{4}[bfhtz]\d{4}", RegexOptions.IgnoreCase );
         private static readonly Regex GameModel = new( @"^(c\d{4})?[eawmd]\d{4}(b\d{4}|e\d{4})?(_[a-z]{3})?$", RegexOptions.IgnoreCase );
         private const string Unweighted = "j_kosi";
+        private const string Rename = "指定每根对应游戏里的哪根骨骼，或在 Blender 里改成游戏的名字¦Say which of the game's bones each one is, or give them the game's names in Blender";
+        /// <summary>What to do about bones that rest elsewhere; whoever knows other races can say more.</summary>
+        public const string Misplaced = "确认模型是照这个种族的骨架做的，并在 Blender 里应用了骨架的缩放¦Check that the model was made on this race's skeleton and that the armature's scale is applied in Blender";
 
         public static Result Build( string path, Options options = null ) {
             var work = new Work( options ?? new() );
@@ -52,18 +78,20 @@ namespace VfxEditor.Standalone.Core {
 
         private sealed class Work( Options options ) {
             private readonly ModelWriter writer = new();
-            private readonly List<string> notes = [];
+            private readonly List<Problem> problems = [];
+            private readonly List<Source> sources = [];
             // Meshes being filled, by material, in the order the materials come up
             private readonly List<(string Material, List<ModelWriter.Mesh> Meshes)> byMaterial = [];
             private readonly Dictionary<string, string> materials = [];
             private readonly Dictionary<string, string> moved = [];
             private readonly HashSet<string> strangers = [], misplaced = [];
+            private readonly Dictionary<string, Vector3> resting = [];
             private readonly HashSet<string> likeNames = options.Like == null ? [] : [.. ModelSwap.Names( options.Like )];
             private int loose, skinned, posed, triangles;
             private Matrix4x4[] rest;
             private readonly Dictionary<SharpGLTF.Schema2.Node, Matrix4x4> atRest = [];
 
-            private void Note( string text ) { if( !notes.Contains( text ) ) notes.Add( text ); }
+            private void Note( string text, string fix = "", bool minor = false ) { if( !problems.Any( p => p.What == text ) ) problems.Add( new( text, fix, minor ) ); }
 
             // ===== Reading =====
 
@@ -72,9 +100,9 @@ namespace VfxEditor.Standalone.Core {
                 rest = options.Skeleton?.WorldMatrices();
                 var nodes = SharpGLTF.Schema2.Node.Flatten( scene ).Where( n => n.Mesh != null ).ToList();
                 // Names of the game's first, so that no other material takes one of them
-                foreach( var given in nodes.SelectMany( n => n.Mesh.Primitives ).Select( p => Plain( p.Material?.Name ) ).Distinct() ) if( GameName( given ) is { } name ) materials[given] = name;
+                foreach( var given in nodes.SelectMany( n => n.Mesh.Primitives ).Select( p => Plain( p.Material?.Name ) ).Distinct() ) if( ( options.Materials.GetValueOrDefault( given ) ?? GameName( given ) ) is { } name ) materials[given] = name;
                 foreach( var node in nodes.OrderBy( n => n.Skin == null ) ) { // skinned ones tell where the bones rest
-                    if( node.Mesh.Primitives.Any( p => p.MorphTargetsCount > 0 ) ) Note( $"{node.Name}: 形态键没有带过来¦{node.Name}: shape keys are left out" );
+                    if( node.Mesh.Primitives.Any( p => p.MorphTargetsCount > 0 ) ) Note( $"{node.Name}: 形态键没有带过来¦{node.Name}: shape keys are left out", "需要的形状先在 Blender 里“应用为混合形状”再导出¦Apply the shape you want in Blender before exporting" );
                     var space = Space( node );
                     foreach( var primitive in node.Mesh.Primitives ) Add( node, primitive, space );
                 }
@@ -100,9 +128,10 @@ namespace VfxEditor.Standalone.Core {
                     if( !Matrix4x4.Invert( inverse, out var bind ) ) continue;
                     atRest[joint] = bind * space;
                     var at = atRest[joint].Translation;
+                    resting.TryAdd( Name( joint ), at );
                     if( Vector3.Distance( at, joint.WorldMatrix.Translation ) > 0.005f ) posed++;
-                    if( rest == null || options.Skeleton.IndexOf( Plain( joint.Name ) ) is not ( >= 0 and var known ) ) continue;
-                    if( Vector3.Distance( at, rest[known].Translation ) > 0.02f ) misplaced.Add( Plain( joint.Name ) );
+                    if( rest == null || options.Skeleton.IndexOf( Name( joint ) ) is not ( >= 0 and var known ) ) continue;
+                    if( Vector3.Distance( at, rest[known].Translation ) > 0.02f ) misplaced.Add( Name( joint ) );
                 }
                 return space;
             }
@@ -118,6 +147,8 @@ namespace VfxEditor.Standalone.Core {
                 var corners = Corners( node, primitive, space, positions.ToArray(), faces );
                 var part = new ModelWriter.Part { Name = label, Attributes = Attributes( node ) };
                 var meshes = Material( primitive.Material );
+                var source = sources.Find( s => s.Name == Plain( primitive.Material?.Name ) );
+                if( !source.Objects.Contains( label ) ) source.Objects.Add( label );
                 var current = meshes.LastOrDefault();
                 var into = new Dictionary<int, ushort>();
                 var before = meshes.Count;
@@ -148,12 +179,14 @@ namespace VfxEditor.Standalone.Core {
                     }
                     part.Indices.AddRange( face.Select( i => into[i] ) );
                     triangles++;
+                    source.Triangles++;
                 }
                 if( part.Indices.Count == 0 ) {
                     current?.Parts.Remove( part );
                     if( current is { Parts.Count: 0 } ) meshes.Remove( current );
                 }
-                if( before > 0 ? meshes.Count > before : meshes.Count > 1 ) Note( $"{label}: 顶点或骨骼超过一个网格的上限（{ModelWriter.MaxVertices} 个顶点、{ModelWriter.MaxBones} 根骨骼），已自动拆成几个¦{label}: more vertices or bones than one mesh holds ({ModelWriter.MaxVertices}, {ModelWriter.MaxBones}); cut into several" );
+                if( before > 0 ? meshes.Count > before : meshes.Count > 1 ) Note( $"{label}: 顶点或骨骼超过一个网格的上限（{ModelWriter.MaxVertices} 个顶点、{ModelWriter.MaxBones} 根骨骼），已自动拆成几个¦{label}: more vertices or bones than one mesh holds ({ModelWriter.MaxVertices}, {ModelWriter.MaxBones}); cut into several",
+                    "不影响使用。不想拆开就在 Blender 里用“精简”修改器减面，或把物体分开¦Nothing to do. To avoid it, use a Decimate modifier in Blender or split the object", true );
             }
 
             private Corner[] Corners( SharpGLTF.Schema2.Node node, MeshPrimitive primitive, Matrix4x4 space, Vector3[] positions, List<(int A, int B, int C)> faces ) {
@@ -161,7 +194,7 @@ namespace VfxEditor.Standalone.Core {
                 var uv = primitive.GetVertexAccessor( "TEXCOORD_0" )?.AsVector2Array().ToArray();
                 var second = primitive.GetVertexAccessor( "TEXCOORD_1" )?.AsVector2Array().ToArray();
                 var colors = primitive.GetVertexAccessor( "COLOR_0" )?.AsColorArray().ToArray();
-                if( uv == null ) Note( $"{node.Name}: 没有 UV，贴图会是一个颜色¦{node.Name}: no UVs, so textures show as one colour" );
+                if( uv == null ) Note( $"{node.Name}: 没有 UV，贴图会是一个颜色¦{node.Name}: no UVs, so textures show as one colour", "在 Blender 里选中它，进编辑模式按 U 展开 UV，再导出¦Unwrap it in Blender (edit mode, U) and export again" );
                 var normals = primitive.GetVertexAccessor( "NORMAL" )?.AsVector3Array().ToArray();
                 if( normals == null ) {
                     normals = new Vector3[count];
@@ -229,8 +262,8 @@ namespace VfxEditor.Standalone.Core {
                 if( node.Skin == null || primitive.GetVertexAccessor( "JOINTS_0" ) == null || primitive.GetVertexAccessor( "WEIGHTS_0" ) == null ) {
                     // Hanging from a bone, or given one
                     string held = null;
-                    for( var up = node; up != null && held == null; up = up.VisualParent ) if( Known( up ) ) held = Plain( up.Name );
-                    held ??= options.Bone ?? throw new ArgumentException( $"{node.Name} 没有绑定骨骼：在 Blender 里加上骨架修改器和权重，或者指定一根骨骼¦{node.Name} is not bound to bones: give it an armature and weights in Blender, or name one bone for it" );
+                    for( var up = node; up != null && held == null; up = up.VisualParent ) if( Known( up ) ) held = Name( up );
+                    held ??= options.Bone ?? throw new UnboundException( $"{node.Name} 没有绑定骨骼：在 Blender 里加上骨架修改器和权重，或者指定一根骨骼¦{node.Name} is not bound to bones: give it an armature and weights in Blender, or name one bone for it" );
                     for( var i = 0; i < count; i++ ) skins[i] = [(held, 255)];
                     skinned++;
                     return skins;
@@ -238,6 +271,7 @@ namespace VfxEditor.Standalone.Core {
                 var names = Enumerable.Range( 0, node.Skin.JointsCount ).Select( j => Named( node.Skin.GetJoint( j ).Joint ) ).ToArray();
                 var sets = Enumerable.Range( 0, 8 ).Select( s => (Joints: primitive.GetVertexAccessor( $"JOINTS_{s}" )?.AsVector4Array().ToArray(), Weights: primitive.GetVertexAccessor( $"WEIGHTS_{s}" )?.AsVector4Array().ToArray()) )
                     .TakeWhile( s => s.Joints != null && s.Weights != null ).ToArray();
+                var crowded = 0;
                 for( var i = 0; i < count; i++ ) {
                     var on = new Dictionary<string, float>();
                     foreach( var (joints, weights) in sets ) for( var k = 0; k < 4; k++ ) {
@@ -247,15 +281,18 @@ namespace VfxEditor.Standalone.Core {
                     }
                     if( on.Count == 0 ) { loose++; skins[i] = [(options.Bone ?? Unweighted, 255)]; continue; }
                     skinned++;
-                    if( on.Count > 8 ) Note( $"{node.Name}: 有的顶点受 8 根以上骨骼影响，只保留最强的 8 根¦{node.Name}: some vertices have more than 8 bones; the 8 strongest are kept" );
+                    if( on.Count > 8 ) crowded++;
                     skins[i] = Bytes( on );
                 }
+                if( crowded > 0 ) Note( $"{node.Name}: {crowded} 个顶点受 8 根以上骨骼影响，只保留最强的 8 根¦{node.Name}: {crowded} vertices have more than 8 bones; the 8 strongest are kept",
+                    "弯曲时不自然的话，在 Blender 的权重绘制模式里用“权重 > 限制总数”设为 8，再“全部规格化”¦If it bends badly, use Weights > Limit Total (8) and then Normalize All in Blender's weight paint mode" );
                 return skins;
             }
 
             /// <summary>Whether a node is a bone of the game's.</summary>
             private bool Known( SharpGLTF.Schema2.Node node ) {
-                var name = Plain( node.Name );
+                var name = Name( node );
+                if( options.Bones.ContainsKey( Plain( node.Name ) ) ) return true;
                 if( likeNames.Contains( name ) ) return true;
                 return options.Skeleton != null ? options.Skeleton.IndexOf( name ) >= 0 : node.Mesh == null && GameBone.IsMatch( name );
             }
@@ -264,13 +301,14 @@ namespace VfxEditor.Standalone.Core {
             private string Named( SharpGLTF.Schema2.Node joint ) {
                 for( var up = joint; up != null; up = up.VisualParent ) {
                     if( !Known( up ) ) continue;
-                    if( up != joint ) moved[Plain( joint.Name )] = Plain( up.Name );
-                    return Plain( up.Name );
+                    if( up != joint ) moved[Plain( joint.Name )] = Name( up );
+                    return Name( up );
                 }
                 strangers.Add( Plain( joint.Name ) );
                 return null;
             }
 
+            private string Name( SharpGLTF.Schema2.Node bone ) => options.Bones.GetValueOrDefault( Plain( bone.Name ) ) ?? Plain( bone.Name );
             private static string Plain( string name ) => Numbered.Replace( name ?? "", "" );
 
             /// <summary>Weights as bytes that add up to exactly 255: rounded down, what is left over goes where most was cut off.</summary>
@@ -288,9 +326,18 @@ namespace VfxEditor.Standalone.Core {
             private List<ModelWriter.Mesh> Material( Material material ) {
                 var given = Plain( material?.Name );
                 if( !materials.TryGetValue( given, out var name ) ) materials[given] = name = MaterialName( given );
+                if( !sources.Any( s => s.Name == given ) ) sources.Add( new( given, name, [], Pictures( material ) ) );
                 var entry = byMaterial.Find( m => m.Material == name );
                 if( entry.Meshes == null ) byMaterial.Add( entry = (name, []) );
                 return entry.Meshes;
+            }
+
+            private static Dictionary<string, (string, byte[])> Pictures( Material material ) {
+                var found = new Dictionary<string, (string, byte[])>();
+                foreach( var (channel, role) in new[] { ("BaseColor", "base"), ("Diffuse", "base"), ("Normal", "normal") } )
+                    if( material?.FindChannel( channel )?.Texture?.PrimaryImage is { } image && image.Content is { IsEmpty: false } content )
+                        found.TryAdd( role, ($"{image.Name ?? Path.GetFileNameWithoutExtension( content.SourcePath ) ?? role}.{content.FileExtension}", content.Content.ToArray()) );
+                return found;
             }
 
             /// <summary>A material name as the game has it; null when it is not one.</summary>
@@ -310,7 +357,7 @@ namespace VfxEditor.Standalone.Core {
                     if( !GameModel.IsMatch( stem ) ) stem = Regex.Replace( given.ToLowerInvariant(), @"[^a-z0-9_]+", "" ) is { Length: > 0 } plain ? plain : "new";
                     name = Enumerable.Range( 0, 26 ).Select( i => $"/mt_{stem}_{( char )( 'a' + i )}.mtrl" ).First( n => !taken.Contains( n ) );
                 }
-                Note( $"材质“{given}”用 {name}¦Material \"{given}\" uses {name}" );
+                Note( $"材质“{given}”用 {name}¦Material \"{given}\" uses {name}", "", true );
                 return name;
             }
 
@@ -321,21 +368,23 @@ namespace VfxEditor.Standalone.Core {
             // ===== The model =====
 
             public Result Finish() {
-                if( skinned == 0 ) throw new ArgumentException( $"没有一根骨骼是游戏的：{List( strangers )}。骨骼要用游戏里的名字，例如 j_kosi、j_sebo_a¦None of the bones is one of the game's: {List( strangers )}. They need the game's names, such as j_kosi, j_sebo_a" );
+                if( skinned == 0 ) throw new BonesException( $"没有一根骨骼是游戏的：{List( strangers )}。骨骼要用游戏里的名字，例如 j_kosi、j_sebo_a¦None of the bones is one of the game's: {List( strangers )}. They need the game's names, such as j_kosi, j_sebo_a", [.. strangers] );
                 if( options.Like != null ) writer.After( options.Like );
                 writer.Meshes.AddRange( byMaterial.SelectMany( m => m.Meshes ) );
                 var used = writer.Meshes.Select( m => m.Material ).Distinct().ToList();
-                if( used.Count > ModelWriter.MaxMaterials ) throw new ArgumentException( $"用了 {used.Count} 种材质，最多 {ModelWriter.MaxMaterials} 种¦{used.Count} materials, and {ModelWriter.MaxMaterials} is the most" );
-                if( strangers.Count > 0 ) Note( $"游戏里没有这些骨骼，也找不到能代替的上级，权重分给了同一顶点的其他骨骼：{List( strangers )}¦Not bones of the game, nor under one; their weights went to the vertex's other bones: {List( strangers )}" );
-                if( moved.Count > 0 ) Note( $"游戏里没有这些骨骼，权重并到了上级：{List( moved.Select( m => $"{m.Key}→{m.Value}" ) )}¦Not bones of the game; their weights went to the bone above: {List( moved.Select( m => $"{m.Key}→{m.Value}" ) )}" );
-                if( loose > 0 ) Note( $"{loose} 个顶点没有权重，绑到了 {options.Bone ?? Unweighted}¦{loose} vertices have no weights and are bound to {options.Bone ?? Unweighted}" );
-                if( posed > 0 ) Note( "骨架导出时不在静止姿势，已按静止姿势取形状。如果形状不对，在 Blender 里把当前姿势应用为静止姿势，再绑定一次¦The armature was exported in a pose; the rest shape is used. If it looks wrong, apply the pose as rest pose in Blender and bind again" );
-                if( misplaced.Count > 0 ) Note( $"{misplaced.Count} 根骨骼的静止位置和游戏骨架差 2 厘米以上，穿上后会变形。确认用的是这个种族的骨架：{List( misplaced )}¦{misplaced.Count} bones rest over 2 cm from the game's skeleton, so the model will be bent out of shape. Check that it is this race's: {List( misplaced )}" );
-                if( options.Skeleton == null ) Note( "没有游戏骨架可以对照，骨骼名和静止位置没有核对¦No game skeleton to compare with: bone names and rest positions are not checked" );
+                if( used.Count > ModelWriter.MaxMaterials ) throw new ArgumentException( $"用了 {used.Count} 种材质，最多 {ModelWriter.MaxMaterials} 种。让几种用同一份材质，或在 Blender 里合并¦{used.Count} materials, and {ModelWriter.MaxMaterials} is the most. Let some share one, or join them in Blender" );
+                if( strangers.Count > 0 ) Note( $"游戏里没有这些骨骼，也找不到能代替的上级，权重分给了同一顶点的其他骨骼：{List( strangers )}¦Not bones of the game, nor under one; their weights went to the vertex's other bones: {List( strangers )}", Rename );
+                if( moved.Count > 0 ) Note( $"游戏里没有这些骨骼，权重并到了上级：{List( moved.Select( m => $"{m.Key}→{m.Value}" ) )}¦Not bones of the game; their weights went to the bone above: {List( moved.Select( m => $"{m.Key}→{m.Value}" ) )}", Rename );
+                if( loose > 0 ) Note( $"{loose} 个顶点没有权重，绑到了 {options.Bone ?? Unweighted}¦{loose} vertices have no weights and are bound to {options.Bone ?? Unweighted}", "在 Blender 编辑模式里用“选择 > 按特征全选 > 未编组的顶点”找到它们，刷上权重¦In Blender's edit mode, Select > All by Trait > Ungrouped Vertices finds them; give them weights" );
+                if( posed > 0 ) Note( "骨架导出时不在静止姿势，已按静止姿势取形状¦The armature was exported in a pose; the rest shape is used", "如果形状不对，在 Blender 里把当前姿势应用为静止姿势，再绑定一次¦If it looks wrong, apply the pose as rest pose in Blender and bind again" );
+                if( misplaced.Count > 0 ) Note( $"{misplaced.Count} 根骨骼的静止位置和游戏骨架差 2 厘米以上，穿上后会变形：{List( misplaced )}¦{misplaced.Count} bones rest over 2 cm from the game's skeleton, so the model will be bent out of shape: {List( misplaced )}", Misplaced );
+                if( options.Skeleton == null ) Note( "没有游戏骨架可以对照，骨骼名和静止位置没有核对¦No game skeleton to compare with: bone names and rest positions are not checked", "", true );
                 var points = writer.Meshes.SelectMany( m => m.Vertices ).Select( v => v.Position ).ToList();
                 var size = points.Aggregate( Vector3.Max ) - points.Aggregate( Vector3.Min );
-                if( MathF.Max( size.X, MathF.Max( size.Y, size.Z ) ) is > 10 or < 0.005f ) Note( $"模型的大小是 {size.X:0.###}×{size.Y:0.###}×{size.Z:0.###} 米，检查单位¦The model is {size.X:0.###}×{size.Y:0.###}×{size.Z:0.###} m; check its units" );
-                return new( writer.ToBytes(), writer.Meshes.Count, points.Count, triangles, used, [.. writer.Meshes.SelectMany( m => m.Bones ).Distinct()], notes );
+                if( MathF.Max( size.X, MathF.Max( size.Y, size.Z ) ) is > 10 or < 0.005f ) Note( $"模型的大小是 {size.X:0.###}×{size.Y:0.###}×{size.Z:0.###} 米，单位可能不对¦The model is {size.X:0.###}×{size.Y:0.###}×{size.Z:0.###} m; its units may be wrong", "在 Blender 里按米做，缩放后用 Ctrl+A 应用缩放，再导出¦Work in metres in Blender, apply the scale with Ctrl+A, and export again" );
+                return new( writer.ToBytes(), writer.Meshes.Count, points.Count, triangles, used, [.. writer.Meshes.SelectMany( m => m.Bones ).Distinct()], problems, sources ) {
+                    Rest = resting, Strangers = moved.Concat( strangers.Select( s => KeyValuePair.Create( s, "" ) ) ).DistinctBy( m => m.Key ).ToDictionary(),
+                };
             }
 
             private static string List( IEnumerable<string> of ) {

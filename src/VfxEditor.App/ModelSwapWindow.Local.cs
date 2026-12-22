@@ -8,6 +8,7 @@ namespace VfxEditor.App;
 // The page for files of one's own: every part of the thing in a row, each to be given another file
 internal sealed unsafe partial class ModelSwapWindow {
     private bool Local;
+    private readonly NewModelPanel New;
     private List<ModelSwap.Part> Parts = [];
     private Task<List<ModelSwap.Part>>? Listing;
     private string ListedFor = "";
@@ -17,13 +18,14 @@ internal sealed unsafe partial class ModelSwapWindow {
     private Task<Ready>? Converting;
     private bool Watched;
     private readonly List<string> Dropped = [];
+    private readonly List<string> Held = []; // new models that wait until it is said what they are for
     private List<string> Later = []; // pictures that wait for the materials that came with them
     private List<ModelSwap.Place> Unplaced = [];
     private ModelSwap.Part? HoveredPart, DroppedOn;
     private int HoveredFrame;
     private double WatchedAt;
 
-    private static bool Useful( string file ) => TexImport.Is( file ) || Path.GetExtension( file ).ToLowerInvariant() is ".mdl" or ".mtrl";
+    private static bool Useful( string file ) => GearImport.Is( file ) || TexImport.Is( file ) || Path.GetExtension( file ).ToLowerInvariant() is ".mdl" or ".mtrl";
 
     /// <summary>A file or folder dropped on the window.</summary>
     public bool TakeDrop( string path ) {
@@ -35,12 +37,25 @@ internal sealed unsafe partial class ModelSwapWindow {
         return true;
     }
 
+    /// <summary>A model sent from elsewhere, such as Blender: as if it had been dropped on the window. It waits when nothing is picked yet.</summary>
+    public void Receive( string file ) {
+        (IsOpen, DroppedOn) = (true, null);
+        Held.Clear();
+        Dropped.Add( file );
+    }
+
     /// <summary>What was dropped since the last frame, all at once.</summary>
     private void TakeDropped() {
+        if( Held.Count > 0 && Target != null ) { Dropped.InsertRange( 0, Held ); Held.Clear(); }
         if( Dropped.Count == 0 || Reading?.IsCompletedSuccessfully != true ) return;
         if( Target == null ) {
             if( Dropped.Select( ModelSwap.Guess ).FirstOrDefault( t => t != null ) is not { } thing ) {
                 Status = "先选要改的装备，再把文件拖进来。文件名像 c0201e0002_top.mdl 这样时能自己认出来¦Pick what to change first, then drop the files. Names such as c0201e0002_top.mdl say it themselves";
+                if( Dropped.FindLast( GearImport.Is ) is { } model ) {
+                    Held.Clear();
+                    Held.AddRange( Dropped.Where( f => f == model || !GearImport.Is( f ) ) );
+                    Status = $"{Path.GetFileName( model )} 收到了。选一件要换成它的装备¦{Path.GetFileName( model )} is here. Pick the gear it is to stand in for";
+                }
                 Dropped.Clear();
                 return;
             }
@@ -51,10 +66,11 @@ internal sealed unsafe partial class ModelSwapWindow {
         if( Busy || Parts.Count == 0 ) { Refresh(); return; }
         List<string> files = [.. Dropped];
         Dropped.Clear();
+        if( New.IsOpen ) { New.Take( files ); return; }
         Give( files, files.Count == 1 && DroppedOn != null && ModelSwap.Fits( DroppedOn, files[0] ) ? DroppedOn : null ); // a picture that lands on a model goes by its name
     }
 
-    private bool Busy => Converting != null || Working != null || Listing != null;
+    private bool Busy => New.Working || Converting != null || Working != null || Listing != null;
 
     private void Refresh() {
         if( Target is not { } thing || Listing != null || ListedFor == thing.Key && Parts.Count > 0 ) return;
@@ -65,6 +81,11 @@ internal sealed unsafe partial class ModelSwapWindow {
 
     private void Give( List<string> files, ModelSwap.Part? on = null ) {
         Status = "";
+        if( on == null && files.Find( GearImport.Is ) is { } model ) {
+            if( files.Count( GearImport.Is ) > 1 ) Status = $"一次放一个新模型，先用 {Path.GetFileName( model )}¦One new model at a time; {Path.GetFileName( model )} goes first";
+            New.Start( Target!, model, [.. files.Where( f => !GearImport.Is( f ) )] );
+            return;
+        }
         if( on != null && files is [var one] && !ModelSwap.Fits( on, one ) ) { Status = $"{Path.GetFileName( one )} 不能放在这一行¦{Path.GetFileName( one )} does not go there"; return; }
         // Models and materials first: they say which textures there are
         var first = on == null ? files.Where( f => !TexImport.Is( f ) ).ToList() : [];
@@ -122,11 +143,22 @@ internal sealed unsafe partial class ModelSwapWindow {
         if( count > 0 || more ) { ListedFor = ""; var keep = (Parts, Unplaced); Refresh(); (Parts, Unplaced) = keep; }
     }
 
+    /// <summary>A model from Blender is ready to be put in place.</summary>
+    private void Placed( ModelSwap.Swap swap, bool watched ) {
+        var old = MadeFor( swap.Target );
+        ModelSwap.Add( swap );
+        if( old != null ) ModelSwap.Carry( old, swap );
+        (Local, ListedFor, Status) = (true, "", "");
+        Toasts.Show( Gui.T( watched ? $"{Path.GetFileName( swap.File )} 有改动，已更新¦{Path.GetFileName( swap.File )} changed; updated" : $"{Path.GetFileName( swap.File )} 换上了，满意就“存为选项”¦{Path.GetFileName( swap.File )} is in place; keep it with \"Save as option\"" ) );
+        if( Target?.Key == swap.Target.Key ) Look( swap.Target );
+    }
+
     /// <summary>A file saved again in another program is read again.</summary>
     private void Watch() {
-        if( Busy || Target is not { } thing || MadeFor( thing ) is not { } made || ImGui.GetTime() - WatchedAt < 1 ) return;
+        if( Busy || New.IsOpen || Target is not { } thing || MadeFor( thing ) is not { } made || ImGui.GetTime() - WatchedAt < 1 ) return;
         WatchedAt = ImGui.GetTime();
         bool Changed( string file, DateTime time ) => file.Length > 0 && ModelSwap.TimeOf( file ) is var now && now != default && now != time && DateTime.UtcNow - now > TimeSpan.FromSeconds( 0.7 );
+        if( made.Import != null && Changed( made.File, made.FileTime ) ) { made.FileTime = ModelSwap.TimeOf( made.File ); New.Again( made ); return; }
         if( Changed( made.File, made.FileTime ) ) { made.FileTime = ModelSwap.TimeOf( made.File ); Work( [new( made.File, null, made.FileRace )], false, true ); return; }
         var changed = made.Local.Where( l => l.Key.EndsWith( ".mdl" ) == l.Value.File.EndsWith( ".mdl", StringComparison.OrdinalIgnoreCase ) && Changed( l.Value.File, l.Value.Time ) ).ToList();
         if( changed.Count == 0 || Parts.Count == 0 ) return;
@@ -138,6 +170,8 @@ internal sealed unsafe partial class ModelSwapWindow {
         Refresh();
         var thing = Target!;
         var made = MadeFor( thing );
+        if( New.IsOpen && New.For?.Key != thing.Key ) New.Close();
+        if( New.IsOpen ) { New.Draw(); return; }
         if( made != null ) {
             Modern.Card( "##done", () => {
                 var row = ImGui.GetCursorPosY();
@@ -148,13 +182,22 @@ internal sealed unsafe partial class ModelSwapWindow {
                 ImGui.SetCursorPosY( row );
                 if( Modern.Primary( FontAwesomeIcon.Save, "存为选项¦Save as option", Modern.Blue ) ) saveOption();
                 if( ImGui.IsItemHovered() ) Gui.SetTooltip( "放进模组，成为一个可选的款式（Ctrl+D）¦Put it into the mod as a variant (Ctrl+D)" );
+                if( made.Import != null ) {
+                    Modern.Flow( "模型设置…¦Model settings…", true );
+                    if( ImGui.GetCursorPosY() < row + 12 * S ) ImGui.SetCursorPosY( row );
+                    if( Modern.Secondary( FontAwesomeIcon.SlidersH, "模型设置…¦Model settings…", !Busy ) ) New.Edit( made );
+                    if( ImGui.IsItemHovered() ) Gui.SetTooltip( "重新指定材质、贴图和骨骼¦Choose its materials, pictures and bones again" );
+                }
                 Modern.Flow( "全部换回原版¦All back as it was", true );
                 if( ImGui.GetCursorPosY() < row + 12 * S ) ImGui.SetCursorPosY( row );
                 if( Modern.Secondary( FontAwesomeIcon.Undo, "全部换回原版¦All back as it was" ) ) { Undo( made ); ListedFor = ""; }
             }, 0, Modern.Green );
             ImGui.Spacing();
         }
-        if( Modern.Secondary( FontAwesomeIcon.FolderOpen, "选本地文件…¦Choose files…", !Busy ) && NativeDialogs.OpenFiles( owner, "图片、材质、模型¦Pictures, materials, models", TexImport.Patterns + ";*.mtrl;*.mdl" ) is { Count: > 0 } picked ) Give( picked );
+        if( Modern.Primary( FontAwesomeIcon.Cube, "放入新模型…¦New model…", made == null ? Modern.Blue : new Vector4( 0.27f, 0.29f, 0.33f, 1 ), !Busy ) && NativeDialogs.OpenFile( owner, "Blender 导出的模型（glTF、FBX）¦A model from Blender (glTF, FBX)", GearImport.Patterns ) is { Length: > 0 } fresh ) Give( [fresh] );
+        if( ImGui.IsItemHovered() ) Gui.SetTooltip( "自己做的衣服、武器或配饰：.glb、.gltf 或 .fbx¦Gear you made yourself: .glb, .gltf or .fbx" );
+        Modern.Flow( "选本地文件…¦Choose files…", true );
+        if( Modern.Secondary( FontAwesomeIcon.FolderOpen, "选本地文件…¦Choose files…", !Busy ) && NativeDialogs.OpenFiles( owner, "图片、材质、模型¦Pictures, materials, models", TexImport.Patterns + ";*.mtrl;*.mdl;" + GearImport.Patterns ) is { Count: > 0 } picked ) Give( picked );
         Modern.Flow( "导出原文件…¦Take files out…", true );
         if( Modern.Secondary( FontAwesomeIcon.FileExport, "导出原文件…¦Take files out…", !Busy && Parts.Count > 0 ) && NativeDialogs.OpenFolder( owner, "把模型、材质和贴图（.png）放到哪个文件夹¦Folder for the models, materials and textures (.png)" ) is { } folder ) {
             var parts = Parts;
@@ -165,7 +208,7 @@ internal sealed unsafe partial class ModelSwapWindow {
         Modern.Flow( "命名规则…¦Naming rules…", true );
         if( LocalFiles.Rules() && Unplaced.Count > 0 ) { List<string> again = [.. Unplaced.Select( u => u.File )]; Unplaced.Clear(); Give( again ); }
         if( Told is { } told ) { Told = null; Toasts.Show( Gui.T( told ) ); }
-        Modern.Hint( "把图片、.mtrl、.mdl 拖进来，会按文件名自动对应；拖到某一行上就只换那一行。换上后在别的软件里再保存，这里会自动更新¦Drop pictures, .mtrl and .mdl here: names decide where they go; dropped on a row they replace that one. Saved again in another program, they update by themselves" );
+        Modern.Hint( "把图片、.mtrl、.mdl 或新做的 .glb、.fbx 拖进来，会按文件名自动对应；拖到某一行上就只换那一行。换上后在别的软件里再保存，这里会自动更新¦Drop pictures, .mtrl, .mdl or a new .glb or .fbx here: names decide where they go; dropped on a row they replace that one. Saved again in another program, they update by themselves" );
         ImGui.Spacing();
 
         foreach( var place in Unplaced.ToList() ) {
