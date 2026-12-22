@@ -47,7 +47,15 @@ namespace VfxEditor.Formats.MdlFormat {
     }
 
     public class MdlFile : FileManagerFile {
-        public readonly ModelDeferredInstance MeshInstance = Plugin.DirectXManager == null ? null : new(); // reading a file needs no device
+        // standalone: made when it is first drawn and freed with the file; most models are only read, some of them on other threads
+        public ModelDeferredInstance MeshInstance => Drawn ??= new();
+        private ModelDeferredInstance Drawn;
+
+        public override void Dispose() {
+            base.Dispose();
+            Drawn?.Dispose();
+            Drawn = null;
+        }
 
         public const uint VERSION_6 = 0x01000006; // Updated dawntrail model
 

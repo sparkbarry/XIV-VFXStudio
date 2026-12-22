@@ -26,7 +26,7 @@ namespace VfxEditor.Standalone.Core {
             var any = SkillReplace.Loose.Count + SkillReplace.Changes.Count + ModelSwap.Swaps.Count > 0;
             foreach( var (path, data) in SkillReplace.Loose ) {
                 hash.Add( path );
-                hash.Add( data.Length );
+                hash.AddBytes( data ); // another picture of the same size is a change too
             }
             foreach( var change in SkillReplace.Changes ) {
                 hash.Add( change.Target.Timeline );

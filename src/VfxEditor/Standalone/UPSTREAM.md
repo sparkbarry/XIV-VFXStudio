@@ -30,6 +30,8 @@ Each patch is one line, marked with a `standalone:` comment.
 | Formats/AvfxFormat/Views/Sequencer/ImGuiSequencer.cs | `partial`, four calls | selecting several rows (`Standalone/Editor/TimelineKeys.cs`) |
 | Formats/AvfxFormat/Timeline/… (AvfxTimelineItem, UiTimelineItemSequencer) | `Copy`, `CopyCommand` | Shift+D on the timeline |
 | Formats/AvfxFormat/Assign/AvfxAssignCommand.cs | uses a texture layer's own node selects | new ones reset its texture later |
+| FileBrowser/FileBrowserManager.cs | `try` around the dialog's callback | a file that could not be written closed the program |
+| Formats/MdlFormat/MdlFile.cs | `MeshInstance` is made when first drawn and freed with the file | every model read kept about 6.5 MB of video memory |
 | FileManager/FileManager.cs | no shortcuts while a text box is active | keys belong to the text |
 | Formats/PapFormat (PapFile, PapAnimation, PapAnimationDropdown) | keeps Havok data in memory; movement, add and delete go to `Standalone/Editor/PapMotionPanel.cs`, which also picks the animation a file was opened for | upstream edits the game's Havok objects |
 | Select/Tabs/Skeleton/SkeletonTabArmor | lists only gear that has the file (.phyb, .sklb, …) for some race | upstream lists every head and body piece, most with an empty path list |

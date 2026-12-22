@@ -14,7 +14,7 @@ internal sealed unsafe partial class ModelSwapWindow {
     private string ListedFor = "";
     private readonly LocalFiles.Thumbs Small = new();
 
-    private sealed record Ready( List<(string Path, string File, byte[] Data, Dictionary<string, byte[]> Along)> Files, List<ModelSwap.Swap> Models, List<string> Same, List<string> Failed );
+    private sealed record Ready( ModelSwap.Thing For, List<(string Path, string File, byte[] Data, Dictionary<string, byte[]> Along)> Files, List<ModelSwap.Swap> Models, List<string> Same, List<string> Failed );
     private Task<Ready>? Converting;
     private bool Watched;
     private readonly List<string> Dropped = [];
@@ -100,7 +100,7 @@ internal sealed unsafe partial class ModelSwapWindow {
         if( places.Count == 0 || Target is not { } thing ) return;
         Watched = watched;
         Converting = Task.Run( () => {
-            Ready ready = new( [], [], [], [] );
+            Ready ready = new( thing, [], [], [], [] );
             Parallel.ForEach( places, new ParallelOptions { MaxDegreeOfParallelism = 3 }, place => {
                 try {
                     if( place.Part == null ) { var model = ModelSwap.Prepare( thing, place.File, place.Race ); lock( ready ) ready.Models.Add( model ); return; }
@@ -120,12 +120,18 @@ internal sealed unsafe partial class ModelSwapWindow {
             Listing = null;
             if( listed.IsCompletedSuccessfully ) Parts = listed.Result;
             else { Status = $"没有读到它的文件：{listed.Exception!.InnerException!.Message}¦Its files could not be read: {listed.Exception.InnerException.Message}"; Later.Clear(); }
-            if( Later.Count > 0 && Parts.Count > 0 ) { var files = Later; Later = []; Give( files ); }
+            if( Later.Count > 0 && Parts.Count > 0 && Converting == null ) { var files = Later; Later = []; Give( files ); }
         }
         if( Converting is not { IsCompleted: true } done ) return;
         Converting = null;
-        if( Target is not { } thing || !done.IsCompletedSuccessfully ) { if( done.IsFaulted ) Status = done.Exception!.InnerException!.Message; return; }
-        var (ready, more) = (done.Result, Later.Count > 0);
+        if( !done.IsCompletedSuccessfully ) { if( done.IsFaulted ) Status = done.Exception!.InnerException!.Message; return; }
+        // They belong to the gear they were given for, though another may have been chosen meanwhile
+        var (ready, thing, more) = (done.Result, done.Result.For, Later.Count > 0);
+        var here = thing == Target;
+        if( !here && more ) {
+            Status = $"有 {Later.Count} 张贴图没有换到 {thing.Name} 上，因为中途换了一件；选回它再拖一次¦{Later.Count} pictures were not put on {thing.Name}, as another piece was chosen meanwhile; go back to it and drop them again";
+            Later = [];
+        }
         foreach( var model in ready.Models ) {
             var old = MadeFor( thing );
             ModelSwap.Add( model );
@@ -137,10 +143,10 @@ internal sealed unsafe partial class ModelSwapWindow {
         var count = ready.Files.Count + ready.Models.Count;
         if( count > 0 ) {
             Toasts.Show( Gui.T( Watched ? $"{Path.GetFileName( ready.Files.Select( f => f.File ).Concat( ready.Models.Select( m => m.File ) ).First() )} 有改动，已更新¦{Path.GetFileName( ready.Files.Select( f => f.File ).Concat( ready.Models.Select( m => m.File ) ).First() )} changed; updated" : $"换上了 {count} 个文件{( ready.Same.Count > 0 ? $"，{ready.Same.Count} 个没有改动" : "" )}¦{count} files put in place{( ready.Same.Count > 0 ? $"; {ready.Same.Count} are unchanged" : "" )}" ) );
-            Look( thing );
+            if( here ) Look( thing );
         }
-        else if( ready.Failed.Count == 0 && ready.Same.Count > 0 && !more ) Status = $"这 {ready.Same.Count} 个文件和现在的一样，没有要换的¦These {ready.Same.Count} files are what is there already";
-        if( count > 0 || more ) { ListedFor = ""; var keep = (Parts, Unplaced); Refresh(); (Parts, Unplaced) = keep; }
+        else if( here && ready.Failed.Count == 0 && ready.Same.Count > 0 && !more ) Status = $"这 {ready.Same.Count} 个文件和现在的一样，没有要换的¦These {ready.Same.Count} files are what is there already";
+        if( here && ( count > 0 || more ) ) { ListedFor = ""; var keep = (Parts, Unplaced); Refresh(); (Parts, Unplaced) = keep; }
     }
 
     /// <summary>A model from Blender is ready to be put in place.</summary>

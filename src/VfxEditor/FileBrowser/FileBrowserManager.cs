@@ -53,7 +53,9 @@ namespace VfxEditor.FileBrowser {
             if( Dialog == null ) return;
             if( Dialog.Draw() ) {
                 using var command = new CommandRaii( Dialog.Command );
-                Callback( Dialog.GetIsOk(), Dialog.GetResult() );
+                // standalone: a file that cannot be read or written is reported; it does not close the program
+                try { Callback( Dialog.GetIsOk(), Dialog.GetResult() ); }
+                catch( System.Exception e ) { Dalamud.Error( e, $"File dialog: {Dialog.GetResult()}" ); Dalamud.ErrorNotification( e.Message ); }
 
                 SavedPath = Dialog.GetCurrentPath();
                 Plugin.Configuration.AddFileBrowserRecent( SavedPath );

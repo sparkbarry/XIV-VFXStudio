@@ -1423,7 +1423,7 @@ internal sealed unsafe partial class HostUi {
         var doc = Plugin.ScdManager?.Documents.FirstOrDefault( d => d.File != null && Names( d, gamePath ) );
         if( doc == null ) {
             OpenGameFile( gamePath, newTab: Plugin.ScdManager?.Documents.Any( d => d.File != null ) == true );
-            doc = Plugin.ScdManager?.Documents.FirstOrDefault( d => d.File != null && Names( d, gamePath ) ) ?? Plugin.ScdManager?.Managers.Select( m => m.ActiveDocument ).FirstOrDefault( d => d?.File != null );
+            doc = Plugin.ScdManager?.Documents.FirstOrDefault( d => d.File != null && Names( d, gamePath ) ); // not found: never another sound that happens to be open
         }
         if( doc?.File is not { } file ) return;
         if( FirstManager( Plugin.ScdManager ) is { } manager ) Gui.ToFront( manager.WindowName );

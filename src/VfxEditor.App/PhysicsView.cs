@@ -329,8 +329,9 @@ internal sealed partial class PhysicsView {
 
     private void Keys() {
         var state = Of( File! );
-        if( EffectSelection.Key( ImGuiKey.Z, ctrl: true ) ) { if( !File!.Command.TryUndo() ) Say( "没有可撤销的¦Nothing to undo" ); }
-        else if( EffectSelection.Key( ImGuiKey.Y, ctrl: true ) || EffectSelection.Key( ImGuiKey.Z, ctrl: true, shift: true ) ) { if( !File!.Command.TryRedo() ) Say( "没有可重做的¦Nothing to redo" ); }
+        var frame = ImGui.GetFrameCount();
+        if( EffectSelection.Key( ImGuiKey.Z, ctrl: true ) && Playback.LastUndoFrame != frame ) { Playback.LastUndoFrame = frame; if( !File!.Command.TryUndo() ) Say( "没有可撤销的¦Nothing to undo" ); }
+        else if( ( EffectSelection.Key( ImGuiKey.Y, ctrl: true ) || EffectSelection.Key( ImGuiKey.Z, ctrl: true, shift: true ) ) && Playback.LastUndoFrame != frame ) { Playback.LastUndoFrame = frame; if( !File!.Command.TryRedo() ) Say( "没有可重做的¦Nothing to redo" ); }
         else if( EffectSelection.Key( ImGuiKey.Escape ) ) Pick( File!, null );
         else if( EffectSelection.Key( ImGuiKey.F ) ) Focus();
         else if( state.Picked.Count == 0 ) return;
