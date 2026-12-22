@@ -31,6 +31,7 @@
 
 **操作方式改进**
 - **新建与单独导出**：各常用格式支持一键新建（`.avfx`/`.pap`/`.tmb`/`.phyb`/`.eid` 为空白文件，其余格式以游戏自带文件为模板）并直接导出原格式，不必受限于工程暂存。
+- **新手教程**：在真正的界面里一步步带着做：用模板做第一个特效、换掉一个技能的特效、打包放进游戏、用 Blender 改特效模型。会标出点哪里，每课都有做好的例子（启动页，或“帮助 > 新手教程”）。
 - **特效模板**：内置 15 个常用效果（刀光、法阵、命中、光柱、落雷、冰刺、护盾、龙卷风、激光、火焰、花瓣、羽翼等），选好颜色、大小、时长即可生成，再继续细改（启动页“从特效模板开始”，或“文件 > 从模板新建特效”）。
 - **可视化特效编辑**：新增全宽多轨图层时间轴（裁剪/缓动/独奏）、节点图 (`Tab`)、大纲批量改色/变速/缩放、高性能缓存渲染；切节点类型自动保留共有数据。
 - **属性页**：特效的每种节点都有一页式属性面板，默认只列常用项，可搜索、可看全部或已修改的项；旧版页签保留。
@@ -110,6 +111,7 @@ A **standalone desktop** authoring suite built on [VFXEditor](https://github.com
 
 **Workflow Improvements**
 - **New Files & Standalone Export**: Create new files (blank for `.avfx`/`.pap`/`.tmb`/`.phyb`/`.eid`, copied from a game file for the other formats) and export raw formats directly.
+- **Lessons**: Learn step by step in the real windows: a first effect from a template, another effect for a skill, packing it for the game, and changing an effect's model in Blender. Each marks where to click and has a finished example (start page, or Help > Lessons).
 - **Effect Templates**: Fifteen ready-made effects (slash, magic circle, hit, pillar, lightning, ice, shield, whirlwind, beam, flames, petals, wings and more); choose colours, size and length, then refine (start page, or File > New effect from a template).
 - **My Presets** (left side of the VFX workspace, `vfx preset`, MCP): Keep an effect or some of its parts with the textures, models and sounds that are not the game's own; use it again in other colours, sizes and lengths, as a new effect or inside an open one; sort, rename and share as `.vfxpreset`. Drag one into the outline or the preview, or click it to choose colours and size first; the outline's and the preview's right-click menus keep what is selected.
 - **Visual VFX Authoring**: Multi-track layer timeline, node graph (`Tab`), batch outliner (recolor/scale/speed/delay), cached high-FPS playback, and shared-data preservation on type switch.

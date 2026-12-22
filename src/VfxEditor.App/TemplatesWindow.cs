@@ -15,7 +15,10 @@ internal sealed unsafe class TemplatesWindow( HostUi ui ) {
     private float Size = 1, Length = 1;
     private string Replaces = "", Problem = "", Group = "";
     private static readonly (string Id, string Text)[] Groups = [("", "全部¦All"), ("attack", "攻击¦Attacks"), ("support", "增益与防护¦Support"), ("mood", "装饰与氛围¦Decoration")];
-    private bool Aside, Moved; // after making one, only the settings stay, at the side, so that the effect can be seen
+    public const string Title = "特效模板¦Effect templates###EffectTemplates";
+    /// <summary>After making one, only the settings stay, at the side, so that the effect can be seen.</summary>
+    public bool Aside { get; private set; }
+    private bool Moved;
     private (string Document, string Name)? Last; // the one made last, which can be made again with other settings
 
     /// <param name="id">The template to have chosen (self-test).</param>
@@ -51,7 +54,7 @@ internal sealed unsafe class TemplatesWindow( HostUi ui ) {
             ImGui.SetNextWindowSize( Vector2.Min( new Vector2( 1080, 640 ) * s, screen.Size * 0.92f ), when );
             ImGui.SetNextWindowSizeConstraints( new Vector2( 560, 380 ) * s, new Vector2( 4000 ) );
         }
-        if( Gui.Begin( "特效模板¦Effect templates###EffectTemplates", ref IsOpen ) ) {
+        if( Gui.Begin( Title, ref IsOpen ) ) {
             var space = ImGui.GetContentRegionAvail();
             if( !Aside ) {
                 ImGui.BeginGroup();
@@ -152,11 +155,17 @@ internal sealed unsafe class TemplatesWindow( HostUi ui ) {
         var again = Aside ? Last : null;
         var wide = ImGui.GetContentRegionAvail().X;
         if( again != null ) {
-            if( Modern.Primary( FontAwesomeIcon.Sync, "按现在的设置重做¦Make it again like this", Modern.Blue, ready, wide ) ) Make( again );
+            var pressed = Modern.Primary( FontAwesomeIcon.Sync, "按现在的设置重做¦Make it again like this", Modern.Blue, ready, wide );
             if( ImGui.IsItemHovered() ) Gui.SetTooltip( "用新的颜色、大小、时长替换刚生成的特效；在那个特效里手动改过的内容会丢失¦Replaces the effect just made with one in these settings; changes made to it by hand are lost" );
+            Spots.Mark( "template.make" );
+            if( pressed ) Make( again );
             if( Modern.Secondary( FontAwesomeIcon.Plus, "另外再生成一个¦Make another one", ready ) ) Make( null );
         }
-        else if( Modern.Primary( FontAwesomeIcon.Magic, "用这个模板生成¦Make this effect", Modern.Blue, ready, wide ) ) Make( null );
+        else {
+            var pressed = Modern.Primary( FontAwesomeIcon.Magic, "用这个模板生成¦Make this effect", Modern.Blue, ready, wide );
+            Spots.Mark( "template.make" );
+            if( pressed ) Make( null );
+        }
         if( !ui.HasGameInstall ) Modern.Hint( "生成特效要读取游戏文件，请先在“界面 > 设置游戏目录”里选择游戏¦Making an effect reads game files: choose the game folder in View > Game Folder first" );
         if( Problem.Length > 0 ) {
             ImGui.PushStyleColor( ImGuiCol.Text, Modern.Red );

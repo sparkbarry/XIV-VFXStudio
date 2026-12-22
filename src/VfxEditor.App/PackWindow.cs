@@ -210,6 +210,9 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
         Say( "正在检查每个文件…¦Checking every file…" );
     }
 
+    /// <summary>How often the mod was installed or written since the start.</summary>
+    public int Delivered { get; private set; }
+
     private void Deliver( string to ) { if( to == InPenumbra ) Install(); else Write( to ); }
 
     /// <summary>Into Penumbra's folder, or up to date there if it was installed before.</summary>
@@ -226,6 +229,7 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
             }
             finally { File.Delete( temp ); }
         }, () => {
+            Delivered++;
             var name = Path.GetFileName( result.Folder );
             Say( ( result.Updated ? $"已更新 Penumbra 里的 {name}¦{name} is up to date in Penumbra" : $"已装进 Penumbra：{name}¦Installed in Penumbra: {name}" ) );
             Status += Gui.T( told ? ( result.Updated ? "" : "。在 Penumbra 里启用它就能看到¦. Switch it on in Penumbra to see it" ) : "。游戏没开或没有回应：进游戏后在 Penumbra 里重新扫描模组¦. The game did not answer: rediscover the mods in Penumbra" );
@@ -261,6 +265,7 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
     private void Write( string output ) {
         var pack = Pack.Clone();
         Run( "正在写出…¦Writing…", () => pack.Write( output, p => Progress = p ), () => {
+            Delivered++;
             Say( $"已导出 {Path.GetFileName( output )}，在 Penumbra 里导入即可¦Written: {Path.GetFileName( output )}. Import it in Penumbra" );
             Offer( "打开所在文件夹¦Open folder", () => Process.Start( new ProcessStartInfo( "explorer.exe", $"/select,\"{output}\"" ) { UseShellExecute = true } ) );
             ModWatch.Record( output, [.. pack.Options.SelectMany( o => o.Option.Files.Select( f => f.GamePath ) ).Distinct()] );
@@ -296,6 +301,21 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
             if( notes.Count > 0 ) Status += "\n" + string.Join( "\n", notes );
             then?.Invoke();
         } ) );
+    }
+
+    /// <summary>Fills the empty pack with a mod that has one single choice.</summary>
+    public void Example( string name, string choice, IEnumerable<(string Name, List<(string Path, byte[] Data)> Files)> options ) {
+        Change( () => {
+            Pack.Name = name;
+            var group = Pack.AddGroup( choice, false );
+            foreach( var (called, files) in options ) {
+                var option = ModPack.AddOption( group, called );
+                foreach( var (path, data) in files ) ModPack.SetFile( option, path, data );
+            }
+            SetOn( group, group.Options[0], true );
+            Chosen = group.Options[0].Id;
+        } );
+        Say( $"已放进例子：{name}。看完点“新建”，再做自己的模组¦The example is in: {name}. Click “New” afterwards to make your own mod" );
     }
 
     /// <summary>A finished mod as one option of a single choice (made if there is none).</summary>
@@ -398,6 +418,9 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
 
     private static string NameOf( Edit edit ) => SwapOf( edit ) is { } swap ? $"{swap.Target.Name} → {swap.SourceName}" : Path.GetFileName( edit.Target.Length > 0 ? edit.Target : edit.Key );
 
+    /// <summary>A mod gets the name of what was changed, not of a texture that came with it ("0.atex").</summary>
+    private static string Named( IReadOnlyList<Edit> files ) => Path.GetFileNameWithoutExtension( NameOf( files.FirstOrDefault( f => !HostUi.IsTexture( f.Target ) ) ?? files[0] ) );
+
     private void Put( ModPack.Option option, Edit edit ) {
         // A finished SlotFX effect stays as it was made
         if( SlotFx.Is( edit.Target ) || option.Files.Any( f => f.Whole && f.GamePath == edit.Target ) ) { Say( $"SlotFX 的容器文件只读，没有放进去：{edit.Target}¦SlotFX's own files are read-only; not put in: {edit.Target}", true ); return; }
@@ -421,7 +444,7 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
         var list = files.ToList();
         foreach( var edit in list ) Put( option, edit );
         Tables( option, list );
-        if( Pack.Name.Trim().Length == 0 && list.Count > 0 ) Pack.Name = Path.GetFileNameWithoutExtension( NameOf( list[0] ) );
+        if( Pack.Name.Trim().Length == 0 && list.Count > 0 ) Pack.Name = Named( list );
         var blank = list.Count( e => e.Target.Length == 0 );
         Say( $"已放进 {Pack.Label( option )}：{list.Count} 个文件{( blank > 0 ? "。还要填它替换游戏里的哪个文件" : "" )}¦{list.Count} files put into {Pack.Label( option )}{( blank > 0 ? ". Say which of the game's files it replaces" : "" )}" );
     } );
@@ -446,7 +469,7 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
             Tables( made, files );
             // Someone who installs it should see something: the first real variant is on, not "original"
             if( !group.Multi && group.Options.Count( o => o.Files.Count > 0 ) == 1 ) SetOn( group, made, true );
-            if( Pack.Name.Trim().Length == 0 && files.Count > 0 ) Pack.Name = Path.GetFileNameWithoutExtension( NameOf( files[0] ) );
+            if( Pack.Name.Trim().Length == 0 && files.Count > 0 ) Pack.Name = Named( files );
         } );
         if( made == null ) return;
         (Chosen, FocusName) = (made.Id, name.Length == 0);
@@ -548,10 +571,16 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
         }
         ImGui.Spacing();
         var ready = files.Count > 0;
-        if( ( Modern.Primary( FontAwesomeIcon.Save, "存好，继续编辑¦Save and go on", Modern.Blue, ready ) || enter && ready ) && Save( files ) is { } made ) Done( made );
+        if( ( SaveButton( ready ) || enter && ready ) && Save( files ) is { } made ) Done( made );
         ImGui.SameLine();
         if( Modern.Secondary( FontAwesomeIcon.BoxOpen, "存好去打包¦Save, then pack", ready ) && Save( files ) is { } also ) { Done( also ); look(); }
         ImGui.EndPopup();
+    }
+
+    private static bool SaveButton( bool ready ) {
+        var hit = Modern.Primary( FontAwesomeIcon.Save, "存好，继续编辑¦Save and go on", Modern.Blue, ready );
+        Spots.Mark( "option.save" );
+        return hit;
     }
 
     private ModPack.Option? Save( IReadOnlyList<Edit> files ) {

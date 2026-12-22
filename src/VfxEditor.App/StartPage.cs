@@ -222,7 +222,7 @@ Third-Party Attribution:
 
         ImGui.SetCursorPos( new Vector2( leftW + gap, padY ) );
         ImGui.BeginChild( "##StartRight", new Vector2( rightW, innerH ), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar );
-        DrawRightColumn( rightW, innerH, scale );
+        DrawRightColumn( rightW, scale );
         ImGui.EndChild();
     }
 
@@ -397,7 +397,7 @@ Third-Party Attribution:
         ImGui.PopStyleColor( 2 );
     }
 
-    private void DrawRightColumn( float width, float height, float scale ) {
+    private void DrawRightColumn( float width, float scale ) {
         // ===== Top Row: Workspace Mode Cards (matching Figma) =====
         var cardGap = 12 * scale;
         var cardH = 74 * scale;
@@ -433,9 +433,10 @@ Third-Party Attribution:
         }
 
         ImGui.Dummy( new Vector2( 0, 14 * scale ) );
+        if( Gui.Modern ) ui.Lessons.DrawStrip( width );
 
         // ===== Bottom Large Card: Recent Projects & Files =====
-        var recentH = MathF.Max( 160 * scale, height - cardH - 18 * scale );
+        var recentH = MathF.Max( 160 * scale, ImGui.GetContentRegionAvail().Y - scale );
         ImGui.PushStyleColor( ImGuiCol.ChildBg, new Vector4( 0.125f, 0.125f, 0.130f, 1f ) );
         ImGui.PushStyleColor( ImGuiCol.Border, new Vector4( 0.20f, 0.20f, 0.21f, 1f ) );
         ImGui.PushStyleVar( ImGuiStyleVar.ChildRounding, 8 * scale );
@@ -627,7 +628,7 @@ Third-Party Attribution:
 
     private void DrawEmptyRecentOrTemplates( float scale ) {
         ImGui.Dummy( new Vector2( 0, 8 * scale ) );
-        Gui.TextDisabled( RecentFilter == 0
+        Modern.Hint( RecentFilter == 0
             ? "暂无最近打开记录。打开任意支持格式（.vfxproj / .pmp / .avfx / .pap / .tmb / .scd / .mtrl / .shpk / .mdl / .sklb / .phyb / .tex 等）后会自动出现在这里。¦No recent files yet. Any opened file (.vfxproj, .pmp, .avfx, .pap, .tmb, .scd, .mtrl, .shpk, .mdl, .sklb, .phyb, .tex, etc.) will appear here."
             : "该分类下暂无最近打开记录。¦No recent files in this category." );
 

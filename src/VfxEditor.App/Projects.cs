@@ -22,6 +22,9 @@ internal sealed class Projects( EditorSession session, nint owner, Action<string
     private bool Keeping;
     private string KeepProblem = ""; // why the last automatic copy failed, said once
 
+    /// <summary>How often the user has saved since the start.</summary>
+    public int Saves { get; private set; }
+
     private bool Do( JsonObject result, string done ) {
         var ok = result["ok"]!.GetValue<bool>();
         notify( ok ? done : result["error"]!["message"]!.ToString() );
@@ -32,6 +35,7 @@ internal sealed class Projects( EditorSession session, nint owner, Action<string
         var path = !ask && Current.Length > 0 ? Current : NativeDialogs.SaveFile( owner, "特效工程¦VFX project", "vfxproj", Current.Length > 0 ? Path.GetFileNameWithoutExtension( Current ) : "我的特效" );
         if( path != null && Do( session.SaveProject( path, true ), $"工程已保存: {path}¦Saved: {path}" ) ) {
             Current = path;
+            Saves++;
             onUsed?.Invoke( path );
         }
     }

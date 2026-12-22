@@ -71,6 +71,7 @@ internal sealed class SkillEvent( HostUi ui, PreviewWindow preview, Func<object?
         if( ImGui.IsItemClicked( ImGuiMouseButton.Right ) ) { ImGui.SetClipboardText( path ); ui.Notify( "路径已复制¦Path copied" ); }
         ImGui.TextDisabled( Pages.Fit( $"{Gui.T( kind )}  ·  {path}", ImGui.GetContentRegionAvail().X ) );
         var hit = another && Modern.Primary( FontAwesomeIcon.ExchangeAlt, "换成别的…¦Another instead…", Modern.Blue, true, ImGui.GetContentRegionAvail().X );
+        if( another ) Spots.Mark( "skill.another" );
         if( SkillReplace.Loose.ContainsKey( path.ToLowerInvariant() ) ) {
             Modern.Chip( "已换成别的文件¦Replaced by another file", Modern.Amber, FontAwesomeIcon.ExchangeAlt );
             Modern.Flow( Modern.Width( "恢复原来的¦Put back", true ) );

@@ -48,34 +48,50 @@ internal sealed class ExportWindow( nint owner ) {
         return [.. Rows.Select( r => (r.Place, r.Target, r.Data()) )];
     }
 
+    private static IEnumerable<(IAutomationEditableDocument Document, FileManagerFile File)> OpenFiles() {
+        foreach( var group in Plugin.Groups.OfType<FileManagerGroupBase>() ) {
+            if( group.GetType().GetField( "Managers" )?.GetValue( group ) is not IEnumerable managers ) continue;
+            foreach( var manager in managers ) {
+                if( manager.GetType().GetField( "Documents" )?.GetValue( manager ) is not IEnumerable documents ) continue;
+                foreach( var doc in documents.OfType<IAutomationEditableDocument>() ) if( doc.AutomationFile is FileManagerFile file ) yield return (doc, file);
+            }
+        }
+    }
+
+    /// <summary>Another number once a file was opened, closed, edited or pointed elsewhere: the cheap way to tell whether <see cref="Edited"/> may have changed.</summary>
+    public static int Stamp() {
+        var stamp = new HashCode();
+        foreach( var (doc, file) in OpenFiles() ) {
+            stamp.Add( System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode( file ) );
+            stamp.Add( file.Command.Changes );
+            stamp.Add( doc.AutomationSummary()["replace"]?.ToString() );
+        }
+        stamp.Add( SkillReplace.Changes.Count );
+        stamp.Add( SkillReplace.Loose.Count );
+        return stamp.ToHashCode();
+    }
+
     /// <summary>Every open file whose contents differ from where it was opened from, and every replaced texture.</summary>
     private void Refresh() {
         Rows = [];
         Result = null;
         Status = "";
-        foreach( var group in Plugin.Groups.OfType<FileManagerGroupBase>() ) {
-            if( group.GetType().GetField( "Managers" )?.GetValue( group ) is not IEnumerable managers ) continue;
-            foreach( var manager in managers ) {
-                if( manager.GetType().GetField( "Documents" )?.GetValue( manager ) is not IEnumerable documents ) continue;
-                foreach( var doc in documents.OfType<IAutomationEditableDocument>() ) {
-                    if( doc.AutomationFile is not FileManagerFile file ) continue;
-                    var summary = doc.AutomationSummary();
-                    var source = summary["source"]?.ToString() ?? "";
-                    var local = File.Exists( source );
-                    try {
-                        // Editors read game paths from the game itself, not from the open mod.
-                        var original = local ? File.ReadAllBytes( source ) : Dalamud.DataManager.GetFile( source )?.Data;
-                        if( original != null && file.ToBytes().AsSpan().SequenceEqual( original ) ) continue;
-                    }
-                    catch( Exception e ) {
-                        Status += $"{Path.GetFileName( source )}: {e.Message}\n";
-                        continue;
-                    }
-                    var entry = local ? EffectMod.EntryOf( source ) : EffectMod.Current?.Find( source );
-                    var target = summary["replace"]?.ToString() is { Length: > 0 } replace ? replace : entry?.GamePath ?? ( local ? SkillReplace.GamePathOf( source ) : null ) ?? ( local ? "" : source );
-                    Rows.Add( new Row { Source = Path.GetFileName( source ), Place = source, Target = target, Original = target, Data = file.ToBytes, Entry = entry } );
-                }
+        foreach( var (doc, file) in OpenFiles() ) {
+            var summary = doc.AutomationSummary();
+            var source = summary["source"]?.ToString() ?? "";
+            var local = File.Exists( source );
+            try {
+                // Editors read game paths from the game itself, not from the open mod.
+                var original = local ? File.ReadAllBytes( source ) : Dalamud.DataManager.GetFile( source )?.Data;
+                if( original != null && file.ToBytes().AsSpan().SequenceEqual( original ) ) continue;
             }
+            catch( Exception e ) {
+                Status += $"{Path.GetFileName( source )}: {e.Message}\n";
+                continue;
+            }
+            var entry = local ? EffectMod.EntryOf( source ) : EffectMod.Current?.Find( source );
+            var target = summary["replace"]?.ToString() is { Length: > 0 } replace ? replace : entry?.GamePath ?? ( local ? SkillReplace.GamePathOf( source ) : null ) ?? ( local ? "" : source );
+            Rows.Add( new Row { Source = Path.GetFileName( source ), Place = source, Target = target, Original = target, Data = file.ToBytes, Entry = entry } );
         }
         foreach( var item in SkillReplace.Items( Rows.Select( r => r.Target ).ToList() ) )
             Rows.Add( new Row { Source = Path.GetFileName( item.GamePath ), Target = item.GamePath, Original = item.GamePath, Data = () => item.Data } );

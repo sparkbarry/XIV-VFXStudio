@@ -171,7 +171,7 @@ internal static unsafe class Program {
         Ui = new HostUi( gamePath, Hwnd, firstRun, preview, DpiScale, args.Contains( "--modern" ) ? true : args.Contains( "--classic" ) ? false : null );
         if( int.TryParse( GetArg( args, "--workspace" ), out var wsIdx ) ) Ui.UseWorkspace( wsIdx );
         var droppedAny = false;
-        foreach( var file in args.Where( ( a, i ) => !a.StartsWith( "--" ) && ( i == 0 || args[i - 1] is not ("--penumbra-root" or "--pack" or "--pack-export" or "--slotfx" or "--capture" or "--export" or "--config" or "--game" or "--workspace" or "--size" or "--frames" or "--camera" or "--input" or "--open" or "--skill" or "--set" or "--replace" or "--spec" or "--lights" or "--pose" or "--pose-bone" or "--pose-card" or "--pose-frame" or "--library") ) && File.Exists( a ) ) ) {
+        foreach( var file in args.Where( ( a, i ) => !a.StartsWith( "--" ) && ( i == 0 || args[i - 1] is not ("--penumbra-root" or "--pack" or "--pack-export" or "--slotfx" or "--capture" or "--export" or "--config" or "--game" or "--workspace" or "--size" or "--frames" or "--camera" or "--input" or "--open" or "--skill" or "--set" or "--replace" or "--spec" or "--lights" or "--pose" or "--pose-bone" or "--pose-card" or "--pose-frame" or "--library" or "--lesson") ) && File.Exists( a ) ) ) {
             OpenDropped( file );
             droppedAny = true;
         }
@@ -193,6 +193,7 @@ internal static unsafe class Program {
         if( GetArg( args, "--swap" ) is { } swap ) Ui.OpenSwap( swap, true );
         if( GetArg( args, "--spec" ) is { } specs ) foreach( var spec in specs.Split( ';' ) ) Ui.OpenSpec( spec );
         if( args.Contains( "--blender" ) ) Ui.OpenBlender();
+        if( args.Contains( "--lesson" ) ) Ui.OpenLessons( GetArg( args, "--lesson" ) ?? "" );
         if( GetArg( args, "--templates" ) is { } template ) Ui.OpenTemplates( template );
         if( GetArg( args, "--lights" ) is { } stage ) Ui.OpenLights( stage );
         if( GetArg( args, "--camera" ) is { } cameraArg && cameraArg.Split( ',' ).Select( v => float.Parse( v, System.Globalization.CultureInfo.InvariantCulture ) ).ToArray() is { Length: 6 } cam )
@@ -228,7 +229,7 @@ internal static unsafe class Program {
 
         var hasStartupTarget = droppedAny || opening > 0
             || args.Contains( "--workspace" ) || args.Contains( "--show-source" ) || args.Contains( "--materials" )
-            || args.Contains( "--templates" ) || args.Contains( "--skill" ) || args.Contains( "--replace" ) || args.Contains( "--swap" ) || args.Contains( "--blender" ) || args.Contains( "--spec" )
+            || args.Contains( "--templates" ) || args.Contains( "--skill" ) || args.Contains( "--replace" ) || args.Contains( "--swap" ) || args.Contains( "--blender" ) || args.Contains( "--lesson" ) || args.Contains( "--spec" )
             || args.Contains( "--lights" ) || args.Contains( "--pose" ) || args.Contains( "--arrange" )
             || args.Contains( "--library" ) || args.Contains( "--export" ) || args.Contains( "--input" )
             || args.Contains( "--pack" ) || args.Contains( "--slotfx" ) || args.Contains( "--outliner" ) || args.Contains( "--graph" ) || args.Contains( "--curves" );

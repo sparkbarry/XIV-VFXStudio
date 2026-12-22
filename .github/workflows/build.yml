@@ -43,6 +43,10 @@ jobs:
       - name: Build command line
         run: dotnet build src/VfxEditor.Cli/VfxEditor.Cli.csproj -c Release -p:Platform=x64 --nologo
 
+      - name: Labels named in the lessons
+        shell: pwsh
+        run: ./tools/check-lessons.ps1
+
       - name: Checks without a game install
         shell: pwsh
         env:

@@ -443,7 +443,7 @@ internal sealed class LayerView( EffectSelection selection ) {
             draw.AddRectFilled( new Vector2( w0, corner.Y + ruler * 0.68f ), new Vector2( w1, corner.Y + ruler ), 0xB0EB8026 );
         }
         draw.PopClipRect();
-        draw.AddText( new Vector2( corner.X + 8, corner.Y + 2 ), 0xFF909090, Gui.T( OnlyAnimated ? "只显示有动画的属性 (U)¦Animated only (U)" : "👁 ● 🔒   AE 图层 / 绑定与属性¦AE Layers & Properties" ) );
+        draw.AddText( new Vector2( corner.X + 8, corner.Y + 2 ), 0xFF909090, Gui.T( OnlyAnimated ? "只显示有动画的属性 (U)¦Animated only (U)" : "👁 ● 🔒   图层、绑定与属性¦Layers & properties" ) );
 
         // The rows, scrolling under the ruler
         ImGui.BeginChild( "##rows", new Vector2( size.X, 0 ), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollWithMouse );
