@@ -635,7 +635,8 @@ namespace VfxEditor.FileManager {
             var tall = new Vector2( half, ImGui.GetFrameHeight() * 1.6f );
             if( ImGui.Button( Standalone.Gui.T( "从游戏里选…¦Pick from the game…" ), tall ) ) Manager.ShowSource();
             ImGui.SameLine();
-            if( ImGui.Button( Standalone.Gui.T( "打开本地文件…（Ctrl+O）¦Open a local file… (Ctrl+O)" ), tall ) ) Standalone.Gui.OpenLocal?.Invoke();
+            if( ImGui.Button( Standalone.Gui.T( "打开本地文件…¦Open a local file…" ), tall ) ) Standalone.Gui.OpenLocal?.Invoke();
+            if( ImGui.IsItemHovered() ) Standalone.Gui.SetTooltip( "Ctrl+O" );
             ImGui.Spacing();
             ImGui.TextDisabled( Standalone.Gui.T( "最近打开¦Opened recently" ) );
             var recent = Manager.Configuration.RecentItems;

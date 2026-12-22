@@ -40,8 +40,8 @@ internal sealed unsafe partial class HostUi {
         if( LiveGame ) ImGui.PushStyleColor( ImGuiCol.Text, Gui.AeGreen );
         if( ImGui.Button( $"{tryText}###topTry" ) ) SendToGame();
         if( LiveGame ) ImGui.PopStyleColor();
-        if( ImGui.IsItemHovered() ) Gui.SetTooltip( "把改过的文件作为临时模组放进正在运行的游戏，再在你的角色身上播放" + ( WhatToPlay()?.Label ?? "正在编辑的内容" )
-            + "（需要游戏里的 VFX Studio 插件，/vfxstudio 查看状态）¦Puts the changed files into the running game as a temporary mod, then plays what is being edited on your character (needs the VFX Studio plugin in the game; /vfxstudio shows it)" );
+        if( ImGui.IsItemHovered() ) Gui.SetTooltip( "把改过的文件作为临时模组放进正在运行的游戏，再播放" + ( WhatToPlay()?.Label ?? "正在编辑的内容" )
+            + "（需要游戏里的 VFX Studio 插件，/vfxstudio 查看状态）¦Puts the changed files into the running game as a temporary mod, then plays what is being edited (needs the VFX Studio plugin in the game; /vfxstudio shows it)" );
         ImGui.SameLine( 0, 1 * s );
         if( ImGui.Button( $"{down}###topTryMore" ) ) ImGui.OpenPopup( "##tryMore" );
         Below();
@@ -49,6 +49,8 @@ internal sealed unsafe partial class HostUi {
             if( Gui.MenuItem( "实时同步¦Live sync", "", LiveGame ) ) { LiveGame = !LiveGame; if( LiveGame ) SyncedChanges = -1; }
             if( ImGui.IsItemHovered() ) Gui.SetTooltip( "每次改动停手 0.6 秒后自动发送到游戏并重新播放¦Sends each change to the game 0.6 s after it and plays it again" );
             if( Gui.MenuItem( "停止游戏里的播放¦Stop what plays in the game" ) ) StopInGame();
+            ImGui.Separator();
+            Staging.DrawItems();
             ImGui.EndPopup();
         }
         ImGui.SameLine( 0, 4 * s );
