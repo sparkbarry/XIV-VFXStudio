@@ -67,7 +67,7 @@
 | AVFX 图层时间轴 / 节点图 / 大纲 / 曲线图 / 程序化素材库 | ✅ | 高帧率缓存绘制 |
 | 动作摆拍 / 动作时间轴 / IK 与物理风力 / 3D `.phyb` 拖拽 | ✅ | 自动展开时间轴与 3D 交互 |
 | 技能排布 / 技能替换 / Penumbra 模组浏览器 / 导出中心 | ✅ | 非破坏浏览、备份还原与校验 |
-| `.mtrl` 材质编辑 / `.shpk` `.shcd` 着色器查看 | 🟡 | 已加 7.0 汉化、预览球与热刷新；着色器可查看汇编、导出与替换（支持 `.hlsl` 编译），改动仅在游戏内生效；表单排版仍为原版 |
+| `.mtrl` 材质编辑 / `.shpk` `.shcd` 着色器查看 | 🟡 | 已加 7.0 汉化、预览球与热刷新；着色器可查看汇编、导出与替换（支持 `.hlsl` 编译），改动仅在游戏内生效；材质属性页列出着色器支持的全部常量和默认值，可一键恢复，设置可存为自己的预设 |
 | `.avfx` 属性页（发射器/粒子/绑定器等） | ✅ | 一页式属性面板，旧版页签可切回 |
 | **`.sklb` 骨骼详屏 / `.phyb` 右侧物理数值表 / `.mdl` 网格详屏** | ⬜ | 3D 视图可用，右侧参数表单未重建 |
 | **`.scd` 音频波形详屏 / `.uld` UI 可视化画布** | ⬜ | 支持基础播放导入与数据编辑，无波形/画布界面 |
@@ -141,7 +141,7 @@ A **standalone desktop** authoring suite built on [VFXEditor](https://github.com
 | AVFX Layer Timeline / Node Graph / Outliner / Curve Graph / Material Library | ✅ | Cached high-FPS rendering |
 | Pose Studio / Pose Timeline / IK & Physics Wind / 3D `.phyb` Dragging | ✅ | Auto-opening timeline & 3D gizmos |
 | Skill Arrange / Skill Replace / Penumbra Mod Browser / Export Center | ✅ | Non-destructive `.pmp` tools & validation |
-| `.mtrl` Material Editor / `.shpk` `.shcd` Shader Inspector | 🟡 | Adds 7.0 localization, preview sphere & live reload; shaders can be viewed as assembly, exported and replaced (`.hlsl` compiled for you), changes show in-game only; form layout remains upstream |
+| `.mtrl` Material Editor / `.shpk` `.shcd` Shader Inspector | 🟡 | Adds 7.0 localization, preview sphere & live reload; shaders can be viewed as assembly, exported and replaced (`.hlsl` compiled for you), changes show in-game only; the material page lists every constant its shader takes with its default, and keeps setups as presets of your own |
 | `.avfx` Property Pages (Emitter / Particle / Binder, etc.) | ✅ | One-page properties; the old tabs can be switched back on |
 | **`.sklb` Bone Panel / `.phyb` Value Tables / `.mdl` Mesh Inspector** | ⬜ | 3D viewport works; right-side parameter forms not rebuilt |
 | **`.scd` Audio Waveform View / `.uld` Visual UI Canvas** | ⬜ | Basic playback/import & data tree only; no waveform/canvas UI |

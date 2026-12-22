@@ -107,11 +107,17 @@ jobs:
           $out = & "$root\vfx.exe" --game "$env:RUNNER_TEMP\no-game" doctor 2>&1 | Out-String
           if ($LASTEXITCODE -ne 0 -or -not $out.Contains($env:VERSION)) { throw "vfx.exe does not start: $out" }
           if (-not (Test-Path "$root\data")) { throw "data\ is not in the package's folder" }
+          # The plugin in the package is the one built from this source
+          Expand-Archive "$root\plugins\VfxStudio.zip" -DestinationPath "$env:RUNNER_TEMP\try plugin"
+          $plugin = (Get-Content "$env:RUNNER_TEMP\try plugin\VfxStudio.json" -Raw | ConvertFrom-Json).AssemblyVersion
+          $source = ([xml](Get-Content bridge/VfxStudio/VfxStudio.csproj)).SelectSingleNode("//Version").InnerText
+          if ($plugin -ne $source) { throw "The package has plugin $plugin, the source is $source" }
+          Write-Host "Game plugin $plugin"
           Write-Host $out
 
       # Without the game nothing can be made, but the way there runs: the .cmd, Windows PowerShell, the bundled .NET, the command
       - name: Try the in-game test in the package
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || contains(steps.ver.outputs.version, '-')
         shell: pwsh
         env:
           VERSION: ${{ steps.ver.outputs.version }}

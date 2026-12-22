@@ -12,6 +12,7 @@ public sealed class GameTestFolder {
     public string Materials => Path.Combine( Root, "素材" );
     public string Ruler => Path.Combine( Root, "标尺" );
     public string Records => Path.Combine( Root, "记录" );
+    public string Pictures => Path.Combine( Root, "截图" );
     public string At( string name ) => Path.Combine( Root, name );
 
     private GameTestFolder( string root ) => Root = root;
@@ -26,7 +27,7 @@ public sealed class GameTestFolder {
             if( Inside( folder.Root, other ) || Inside( other, folder.Root ) ) throw new ArgumentException( $"测试文件夹不能和这里重叠：{other}" );
         // make.ps1 may have made the settings folders already
         if( Directory.Exists( folder.Root ) && Directory.EnumerateFileSystemEntries( folder.Root ).Any( e => Path.GetFileName( e ) != "程序数据" ) ) throw new ArgumentException( $"这个文件夹里已经有东西，请换一个新的：{folder.Root}" );
-        foreach( var made in new[] { folder.Root, folder.Config, folder.Cache, folder.Materials, folder.Records } ) Directory.CreateDirectory( made );
+        foreach( var made in new[] { folder.Root, folder.Config, folder.Cache, folder.Materials, folder.Records, folder.Pictures } ) Directory.CreateDirectory( made );
         File.WriteAllText( folder.At( Mark ), "XIV-VFXStudio 实测文件夹，测完可以整个删掉。\n" );
         return folder;
     }
