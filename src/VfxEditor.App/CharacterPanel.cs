@@ -11,15 +11,15 @@ namespace VfxEditor.App;
 /// model files (.mdl, FBX, glTF), and the slot equipment effects bind to.
 /// </summary>
 internal sealed class CharacterPanel( nint owner ) {
-    public static string RaceName( string code ) => Races.FirstOrDefault( r => r.Code == code ).Name ?? code;
-
-    private static readonly (string Code, string Name)[] Races = [
-        ("c0101", "人族男¦Hyur Midlander ♂"), ("c0201", "人族女¦Hyur Midlander ♀"), ("c0301", "人族男¦Highlander ♂"), ("c0401", "人族女¦Highlander ♀"),
+    public static readonly (string Code, string Name)[] Races = [
+        ("c0101", "中原人族男¦Hyur Midlander ♂"), ("c0201", "中原人族女¦Hyur Midlander ♀"), ("c0301", "高地人族男¦Highlander ♂"), ("c0401", "高地人族女¦Highlander ♀"),
         ("c0501", "精灵族男¦Elezen ♂"), ("c0601", "精灵族女¦Elezen ♀"), ("c0701", "猫魅族男¦Miqo'te ♂"), ("c0801", "猫魅族女¦Miqo'te ♀"),
         ("c0901", "鲁加族男¦Roegadyn ♂"), ("c1001", "鲁加族女¦Roegadyn ♀"), ("c1101", "拉拉菲尔族男¦Lalafell ♂"), ("c1201", "拉拉菲尔族女¦Lalafell ♀"),
         ("c1301", "敖龙族男¦Au Ra ♂"), ("c1401", "敖龙族女¦Au Ra ♀"), ("c1501", "硌狮族男¦Hrothgar ♂"), ("c1601", "硌狮族女¦Hrothgar ♀"),
         ("c1701", "维埃拉族男¦Viera ♂"), ("c1801", "维埃拉族女¦Viera ♀"),
     ];
+
+    public static string RaceName( string code ) => Races.FirstOrDefault( r => r.Code == code ).Name ?? code;
 
     private static readonly Dictionary<EquipSlot, string> SlotNames = new() {
         [EquipSlot.Head] = "头¦Head", [EquipSlot.Body] = "身体¦Body", [EquipSlot.Hands] = "手¦Hands", [EquipSlot.Legs] = "腿¦Legs",
@@ -124,7 +124,7 @@ internal sealed class CharacterPanel( nint owner ) {
         DrawPreset( setup );
 
         ImGui.SetNextItemWidth( 240 * ImGuiHelpers.GlobalScale );
-        var raceName = Races.FirstOrDefault( r => r.Code == setup.Race ).Name ?? setup.Race;
+        var raceName = RaceName( setup.Race );
         if( Gui.BeginCombo( "种族¦Race", raceName ) ) {
             foreach( var (code, name) in Races ) {
                 if( Gui.Selectable( $"{Gui.T( name )}  {code}", code == setup.Race ) ) { setup.Race = code; Apply( setup ); }

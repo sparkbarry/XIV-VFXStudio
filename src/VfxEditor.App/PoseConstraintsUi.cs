@@ -129,7 +129,7 @@ internal sealed partial class PoseWindow {
         ImGui.SameLine( width );
     }
 
-    private static string Named( string bone ) => PoseIk.IsChain( bone ) ? Gui.T( PoseIk.Label( bone ) ) : BoneNames.Of( bone ) is { } name ? $"{bone}  {name}" : bone;
+    private static string Named( string bone ) => PoseIk.IsChain( bone ) ? Gui.T( PoseIk.Label( bone ) ) : BoneNames.Full( bone );
 
     private void BonePicker( Standalone.Core.HavokSkeleton skeleton, string? now, Action<string> pick ) {
         if( ImGui.IsWindowAppearing() ) { ConstraintSearch = ""; ImGui.SetKeyboardFocusHere(); }
@@ -138,7 +138,7 @@ internal sealed partial class PoseWindow {
         foreach( var name in skeleton.Names ) {
             var label = Named( name );
             if( ConstraintSearch.Length > 0 && !label.Contains( ConstraintSearch, StringComparison.OrdinalIgnoreCase ) ) continue;
-            if( ConstraintSearch.Length == 0 && !PoseTools.OnPage( name, Page ) ) continue; // this page's bones, or search for others
+            if( ConstraintSearch.Length == 0 && !Shows( name ) ) continue; // this page's bones, or search for others
             if( ImGui.Selectable( label, name == now ) ) pick( name );
         }
     }

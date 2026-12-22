@@ -349,6 +349,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             frame.AddText( imagePos + new Vector2( size.X - ImGui.CalcTextSize( note ).X - 10, size.Y - ImGui.GetTextLineHeight() - 8 ), Playback.RecordColor, note );
         }
 
+        if( Gui.Modern && Corner != null ) DrawCorner( imagePos );
         if( ModelShown != null || ModelNote.Length > 0 ) {
             var note = Gui.T( ModelNote ) + "\n" + Gui.T( "拖动旋转视角，滚轮缩放¦Drag to turn the view, wheel to zoom" ) + Gui.T(
                 OnOption || GearAlone && !OnlyPiece ? "；没有找到游戏，所以只有模型，没有角色¦; no game found, so it is the model alone, without a character"
@@ -1092,6 +1093,15 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         }
     }
 
+    /// <summary>The one a skill is aimed at: in the way while posing.</summary>
+    public void ShowTarget( bool on ) => Renderer.ShowTarget = on;
+
+    /// <summary>Looks at the whole character from a little to the side, filling most of the picture's height.</summary>
+    public void FramePerson() {
+        var tall = PreviewScene.ActorModel is { Height: > 0.2f } model ? model.Height : Caster is { Skeleton: { } skeleton } ? skeleton.WorldMatrices().Max( m => m.Translation.Y ) : 1.75f;
+        Split.Show( new( "", new Vector3( 0, tall / 2, 0 ), 0.45f, 0.08f, tall / 0.7f / ( 2 * MathF.Tan( Camera.Fov / 2 ) ), false ) );
+    }
+
     /// <summary>Stands the default character in idle stance when entering Pose Mode with nothing loaded yet.</summary>
     public void EnsureIdleCharacter() {
         if( Caster != null ) return;
@@ -1101,6 +1111,12 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
 
     private void StandFor( string source ) {
         SkeletonShown = source;
+        if( StandInBody.On ) {
+            if( PreviewScene.ActorSkeleton == null ) CharacterSetup.Current.Apply();
+            Play( source, () => SkillTimeline.Still( source, 120 ) );
+            if( Skill != null ) Skill.Endless = true;
+            return;
+        }
         var motions = PhysicsStage.Motions( null );
         if( motions.Count == 0 ) return;
         var (_, pap, clip) = motions.FirstOrDefault( m => m.Label.Contains( "Idle" ) && !m.Label.Contains( "Battle" ) ) is { Pap: not null } idle ? idle : motions[0];
@@ -1179,10 +1195,26 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         var file = global::VfxEditor.Standalone.Core.EffectMod.Resolve( path );
         foreach( var manager in Plugin.AvfxManager.Managers ) foreach( var doc in manager.Documents ) {
             var source = doc.AutomationSummary()["source"]?.ToString();
-            if( doc.File != null && source != null && ( source.Equals( path, StringComparison.OrdinalIgnoreCase ) || source.Equals( file, StringComparison.OrdinalIgnoreCase ) ) ) return doc.File;
+            // One's own effect that was put in place of the skill's names the skill's path as what it replaces
+            if( doc.File != null && ( path.Equals( doc.AutomationSummary()["replace"]?.ToString(), StringComparison.OrdinalIgnoreCase )
+                || source != null && ( source.Equals( path, StringComparison.OrdinalIgnoreCase ) || source.Equals( file, StringComparison.OrdinalIgnoreCase ) ) ) ) return doc.File;
         }
         return null;
     }
+
+    /// <summary>Reads the playing skill's files again, staying at the frame and paused or playing as it is.</summary>
+    public void ReloadSkill() {
+        if( Skill == null || Physics.Path.Length > 0 ) return;
+        var (at, running, error) = (SeekTarget >= 0 ? SeekTarget : ( int )Skill.Time, Playing, SkillError);
+        Again();
+        (SeekTarget, Playing) = (at, running);
+    }
+
+    /// <summary>The preview shows the open effect by itself again.</summary>
+    public void LeaveSkill() { if( Skill != null && Physics.Path.Length == 0 ) CloseSkill(); }
+
+    /// <summary>Why the last skill did not play; empty when it did.</summary>
+    public string SkillProblem => SkillError;
 
     private void UpdateSkill( float deltaSeconds ) {
         if( SkillRace != CharacterSetup.Current.Race ) Again();

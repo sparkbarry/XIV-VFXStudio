@@ -34,6 +34,9 @@ internal abstract class Workspace {
     /// <summary>The same for the layout from before 0.5.</summary>
     public virtual string OldFront => Front;
 
+    /// <summary>The panel that is in front on the right before any editor was used there; empty for the first of the editors.</summary>
+    public virtual string RightFront => "";
+
     /// <summary>Opens the workspace's panels; all others have just been put away. Files stay open.</summary>
     public abstract void Open( HostUi ui );
 

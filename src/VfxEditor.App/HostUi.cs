@@ -217,6 +217,7 @@ internal sealed unsafe partial class HostUi {
         if( Presets != null ) Presets.IsOpen = false;
         if( Pose != null ) { Pose.IsOpen = false; Pose.CloseTimeline(); }
         if( Arrange != null ) Arrange.IsOpen = false;
+        CloseSkills();
         if( Lights != null ) Lights.IsOpen = false;
         if( Exports != null ) Exports.IsOpen = false;
         if( Replacing != null ) Replacing.IsOpen = false;
@@ -235,7 +236,7 @@ internal sealed unsafe partial class HostUi {
 
     private void FollowEditor() {
         if( !Gui.Modern || Preview == null || Gui.ShownEditor is not { } shown ) return;
-        if( Workspace.At( Bench.Current ) is PackWorkspace ) return; // packing: a file opened from there is only a tab beside it
+        if( Workspace.At( Bench.Current ) is PackWorkspace or SkillWorkspace ) return; // a file opened from there is only a tab beside its panels
         // An animation in front: the pose studio opens as a tab beside the outliner
         var pap = shown.Group == ( object? )Plugin.PapManager;
         if( pap && !PapInFront ) {
@@ -319,6 +320,7 @@ internal sealed unsafe partial class HostUi {
         foreach( var (name, draw) in new (string, Action?)[] { ("Mods", Mods == null ? null : Mods.Draw), ("ModelSwap", Swapping == null ? null : Swapping.Draw), ("Blender", BlenderAddons == null ? null : BlenderAddons.Draw), ("Export", Exports == null ? null : Exports.Draw), ("Pack", Pack == null ? null : Pack.Draw), ("SlotFx", Slot == null ? null : Slot.Draw), ("Replace", Replacing == null ? null : Replacing.Draw), ("MotionWizard", Importing == null ? null : Importing.Draw), ("Templates", Templates == null ? null : Templates.Draw), ("Motions", Motions == null ? null : Motions.Draw), ("Texture", Textures == null ? null : Textures.Draw),
             ("Lights", Lights == null ? null : Lights.Draw), ("Pose", Pose == null ? null : Pose.Draw), ("Arrange", Arrange == null ? null : Arrange.Draw), ("Library", Library == null ? null : Library.Draw), ("Character", Character == null ? null : Character.Draw), ("Materials", Materials == null ? null : Materials.Draw), ("Outliner", Outliner == null ? null : Outliner.Draw), ("Graph", Graph == null ? null : Graph.Draw),
             ("Timeline", Timeline == null ? null : Timeline.Draw), ("Curves", Curves == null ? null : Curves.Draw), ("Presets", Presets == null ? null : Presets.Draw) } ) if( draw != null ) Safely.Draw( name, draw );
+        if( Preview != null ) Safely.Draw( "Skills", DrawSkills );
         WatchSpec();
         Blender?.Work();
         if( !ToldOutdated && Blender?.AddonOutdated == true ) {
@@ -450,9 +452,11 @@ internal sealed unsafe partial class HostUi {
 
     public void OpenArrange( bool toggle = false ) {
         Arrange ??= new( Preview ) {
-            OpenFile = path => OpenGameFile( path, newTab: true ),
-            EditMotion = ( pap, clip ) => Preview.EditMotion( pap, clip ),
-            OpenPose = () => OpenPose(),
+            OpenFile = EditFromSkill,
+            EditMotion = ( pap, clip ) => EditMotionFromSkill( pap, clip ),
+            OpenPose = PoseFromSkill,
+            OnPick = SkillPicked,
+            SettingsElsewhere = () => Gui.Modern && Event?.IsOpen == true,
             OpenTmb = () => { if( Preview.PlayingSkillPath.Length > 0 ) OpenGameFile( Preview.PlayingSkillPath, newTab: true ); },
             Move = MoveSkillEntry,
         };
@@ -471,7 +475,7 @@ internal sealed unsafe partial class HostUi {
     public void PoseFrame( int frame ) { if( Pose != null ) Pose.PendingFrame = frame; }
 
     public void OpenPose( bool toggle = false ) {
-        Pose ??= new( Preview, Hwnd ) { OpenWizard = () => OpenImport() };
+        Pose = MakePose();
         var wasOpen = Pose.IsOpen;
         Pose.IsOpen = !toggle || !Pose.IsOpen;
         Pose.Front = 4;
@@ -546,7 +550,7 @@ internal sealed unsafe partial class HostUi {
     }
 
     /// <summary>Lets the user point at their install (official launcher, Steam…) when it was not found by itself; used from the next start.</summary>
-    private void ChooseGameFolder() {
+    internal void ChooseGameFolder() {
         if( NativeDialogs.OpenFile( Hwnd, "FF14 游戏程序 (ffxiv_dx11.exe / ffxivgame.ver)¦FFXIV game (ffxiv_dx11.exe / ffxivgame.ver)", "ffxiv_dx11.exe;ffxivgame.ver;ffxivboot.exe;*.exe;*.ver" ) is not { } picked ) return;
         if( GameLocator.RootOf( picked ) is not { } root ) {
             Notify( "这不是 FF14 的安装目录：选游戏目录 game 文件夹里的 ffxiv_dx11.exe 或 ffxivgame.ver¦That is not an FFXIV install: pick ffxiv_dx11.exe or ffxivgame.ver in its game folder" );
@@ -941,7 +945,7 @@ internal sealed unsafe partial class HostUi {
         return gamePath.Equals( summary["replace"]?.ToString(), StringComparison.OrdinalIgnoreCase ) || gamePath.Equals( summary["source"]?.ToString(), StringComparison.OrdinalIgnoreCase );
     }
 
-    private static global::VfxEditor.PapFormat.PapFile OpenPap( string gamePath ) =>
+    internal static global::VfxEditor.PapFormat.PapFile OpenPap( string gamePath ) =>
         ( Plugin.PapManager?.Managers ?? [] ).SelectMany( m => m.Documents ).FirstOrDefault( d => d.File != null && Names( d, gamePath ) )?.File;
 
     private static global::VfxEditor.TmbFormat.TmbFile OpenTmbFile( string gamePath ) =>
@@ -952,23 +956,12 @@ internal sealed unsafe partial class HostUi {
     /// is not), as a change that can be undone there; the skill then plays again from the same frame.
     /// </summary>
     private void MoveSkillEntry( (int Actor, int Track, int Entry) place, int frame ) {
-        var path = Preview.PlayingSkillPath;
-        if( path.Length == 0 ) return;
-        var tmb = OpenTmbFile( path );
-        if( tmb == null ) {
-            OpenGameFile( path, newTab: true );
-            tmb = OpenTmbFile( path );
-        }
-        if( tmb == null || place.Actor >= tmb.Actors.Count || place.Track >= tmb.Actors[place.Actor].Tracks.Count || place.Entry >= tmb.Actors[place.Actor].Tracks[place.Track].Entries.Count ) {
+        if( OpenSkillTimeline() is not { } tmb || EventAt( tmb, place ) is not { } entry ) {
             Notify( "没能在 TMB 编辑器里找到这一项¦Could not find this event in the TMB editor" );
             return;
         }
-        var entry = tmb.Actors[place.Actor].Tracks[place.Track].Entries[place.Entry];
         frame = Math.Clamp( frame, 0, short.MaxValue );
         tmb.Command.AddAndExecute( new global::VfxEditor.Parsing.ParsedSimpleCommand<int>( entry.Time, frame ) );
-        var at = Playback.Host?.Frame ?? 0;
-        Preview.PlaySkill( path );
-        Playback.Host?.Seek( ( int )at );
         Notify( $"{entry.DisplayName} 移到第 {frame} 帧，在 TMB 编辑器里保存或导出后生效¦{entry.DisplayName} moved to frame {frame}; save or export the TMB to keep it" );
     }
 
