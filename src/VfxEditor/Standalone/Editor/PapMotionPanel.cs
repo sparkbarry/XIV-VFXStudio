@@ -172,11 +172,6 @@ namespace VfxEditor.Standalone.Editor {
                     ImGui.SameLine();
                 }
             }
-            // The pose window's changes, written into this animation
-            if( Bake is { } want && want.Clip == item.GetName() ) {
-                Bake = null;
-                Try( () => Edit( file, pap => { Report( Standalone.Preview.PoseLayer.Bake( pap, index, Race( file ), want.Start, want.From, want.Speed, AddTracks ) ); return index; } ), "已写入姿势¦Pose written" );
-            }
             if( Standalone.Preview.PoseLayer.Any ) {
                 if( Gui.Button( "写入姿势窗口里的改动¦Write the pose window's changes" ) )
                     Try( () => Edit( file, pap => { Report( Standalone.Preview.PoseLayer.Bake( pap, index, Race( file ), BakeStart, addTracks: AddTracks ) ); return index; } ), "已写入姿势¦Pose written" );
@@ -256,8 +251,21 @@ namespace VfxEditor.Standalone.Editor {
 
         private static string RaceNote = "";
 
-        /// <summary>A bake asked for from the pose window: done once the animation is shown.</summary>
-        public static (string Clip, float Start, float From, float Speed)? Bake;
+        /// <summary>Writes the pose window's changes into an animation of an open file, by name (one step to undo).</summary>
+        /// <returns>What was written, or why nothing was.</returns>
+        public static (bool Done, string Note) Write( PapFile file, string clip, float start, float from, float speed ) {
+            var index = file.Animations.FindIndex( a => a.GetName() == clip );
+            if( index < 0 ) return (false, Gui.T( "这个文件里没有这段动作¦The file has no such animation" ));
+            try {
+                Edit( file, pap => { Report( Standalone.Preview.PoseLayer.Bake( pap, index, Race( file ), start, from, speed, AddTracks ) ); return index; } );
+                return (true, BakeNote);
+            }
+            catch( Exception e ) {
+                Dalamud.Error( e, "Animation" );
+                return (false, e.Message);
+            }
+        }
+
         private static float BakeStart;
         public static bool AddTracks = true;
         /// <summary>Frames of a new blank animation (an import longer than the animation fills it in).</summary>

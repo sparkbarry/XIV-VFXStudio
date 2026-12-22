@@ -23,6 +23,9 @@ namespace VfxEditor.Standalone.Core {
         private const long LargestFile = 256L << 20, LargestPack = 1L << 30;
         private const int MostPresets = 2000, MostFiles = 1000, LongestText = 100, LongestDescription = 4000;
 
+        /// <summary>Counts what was added, changed or removed, so that a list on screen knows to read again.</summary>
+        public static int Changes { get; private set; }
+
         /// <summary>A file kept with a preset: its name in the folder, the game path it is put at when the preset is used, and where it came from.</summary>
         public sealed record Bundled( string File, string Path, string Original );
 
@@ -115,6 +118,7 @@ namespace VfxEditor.Standalone.Core {
             if( author != null ) preset.Author = Line( author, "作者 / author" );
             preset.Modified = DateTime.UtcNow;
             Replace( Path.Combine( preset.Folder, About ), Encoding.UTF8.GetBytes( preset.ToJson().ToJsonString( Text ) ) );
+            Changes++;
             return preset;
         }
 
@@ -122,12 +126,14 @@ namespace VfxEditor.Standalone.Core {
         public static void SetThumbnail( Preset preset, byte[] png ) {
             if( png == null ) File.Delete( Path.Combine( preset.Folder, Picture ) );
             else Replace( Path.Combine( preset.Folder, Picture ), Png( png ) );
+            Changes++;
         }
 
         public static void Delete( Preset preset ) {
             // Out of the list first: a folder with a locked file in it is then not half a preset
             var going = Path.Combine( Root, $".old-{preset.Id}" );
             Directory.Move( preset.Folder, going );
+            Changes++;
             Directory.Delete( going, true );
         }
 
@@ -216,6 +222,7 @@ namespace VfxEditor.Standalone.Core {
                 if( thumbnail != null ) File.WriteAllBytes( Path.Combine( folder, Picture ), Png( thumbnail ) );
                 File.WriteAllBytes( Path.Combine( folder, About ), Encoding.UTF8.GetBytes( preset.ToJson().ToJsonString( Text ) ) );
                 Directory.Move( folder, preset.Folder );
+                Changes++;
             }
             catch {
                 if( Directory.Exists( folder ) ) Directory.Delete( folder, true );

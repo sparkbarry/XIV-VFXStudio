@@ -21,7 +21,7 @@ namespace VfxEditor.Standalone.Core {
             /// <summary>The height the camera looks at, instead of the view's own.</summary>
             public float? LookAt;
             /// <summary>The place the camera looks at, instead of the view's own.</summary>
-            public Vector3? Centre;
+            public Vector3? Middle;
             public float TargetDistance = 6;
             public bool ShowGrid = true;
             public bool ShowActors = true;
@@ -57,8 +57,8 @@ namespace VfxEditor.Standalone.Core {
                 default: camera.Yaw = 1.1f; camera.Pitch = 0.3f; camera.Distance = Math.Max( 10, r.TargetDistance + 4 ); break; // side
             }
             if( r.Yaw.HasValue ) camera.Yaw = r.Yaw.Value;
-            if( r.Centre is { } centre ) camera.Target = centre;
             if( r.LookAt is { } height ) camera.Target = camera.Target with { Y = height };
+            if( r.Middle is { } place ) camera.Target = place;
             if( r.Pitch.HasValue ) camera.Pitch = Math.Clamp( r.Pitch.Value, -1.5f, 1.5f );
             if( r.Distance.HasValue ) camera.Distance = Math.Clamp( r.Distance.Value, 0.5f, 300 );
             return camera;

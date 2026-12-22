@@ -117,8 +117,8 @@ namespace VfxEditor.Standalone.Preview {
             }
         }
 
-        private static bool Exists( string path ) => SkillReplace.Resolve( path ) != null || Overlay.ContainsKey( path ) || GameOverlay.Resolve( path ) != null || Dalamud.GameFileExists( path );
-        private static byte[] ReadGame( string path ) => SkillReplace.Resolve( path ) is { } swapped ? File.ReadAllBytes( swapped ) : GameOverlay.Resolve( path ) is { } local ? File.ReadAllBytes( local ) : Overlay.TryGetValue( path, out var data ) ? data : Dalamud.DataManager?.GetFile( path )?.Data;
+        private static bool Exists( string path ) => EffectMod.Changed( path ) != null || Overlay.ContainsKey( path ) || GameOverlay.Resolve( path ) != null || Dalamud.GameFileExists( path );
+        private static byte[] ReadGame( string path ) => EffectMod.Changed( path ) is { } swapped ? File.ReadAllBytes( swapped ) : GameOverlay.Resolve( path ) is { } local ? File.ReadAllBytes( local ) : Overlay.TryGetValue( path, out var data ) ? data : Dalamud.DataManager?.GetFile( path )?.Data;
 
         /// <summary>A character file as the base mods have it, else the game; null when there is none.</summary>
         public static byte[] ReadCharacterFile( string path ) => SkillReplace.Resolve( path ) is { } file ? System.IO.File.ReadAllBytes( file ) : Exists( path ) ? ReadGame( path ) : null;
@@ -369,8 +369,8 @@ namespace VfxEditor.Standalone.Preview {
                 try { LoadedPreset = CharaDat.Read( ResolvePreset( Preset ) ); }
                 catch( Exception e ) { LastError = $"Preset: {e.Message}"; }
             }
-            CharacterLook.Current = LoadedMcdf?.ReadLook() is { } worn ? CharacterLook.Of( worn.Clan, worn.Gender, worn.HairColour, worn.Highlight, worn.Highlighted, worn.FeatureColour, worn.Features )
-                : LoadedPreset is { } chosen ? CharacterLook.Of( chosen.Tribe, chosen.Gender, chosen["hair_color"], chosen["highlight_color"], ( chosen["highlight_flags"] & 0x80 ) != 0, chosen["facial_feature_color"], chosen["facial_features"] )
+            CharacterLook.Current = LoadedMcdf?.ReadLook() is { } worn ? CharacterLook.Of( worn.Clan, worn.Gender, worn.HairColour, worn.Highlight, worn.Highlighted, worn.FeatureColour, worn.Features ).With( worn.Clan, worn.Gender, worn.SkinColour, worn.EyeColour )
+                : LoadedPreset is { } chosen ? CharacterLook.Of( chosen.Tribe, chosen.Gender, chosen["hair_color"], chosen["highlight_color"], ( chosen["highlight_flags"] & 0x80 ) != 0, chosen["facial_feature_color"], chosen["facial_features"] ).With( chosen.Tribe, chosen.Gender, chosen["skin_color"], chosen["right_eye_color"] )
                 : CharacterLook.Default with { Features = 0 };
             if( BaseBody && Dalamud.DataManager != null ) {
                 foreach( var (slot, path) in BaseBodyPaths( Race, LoadedPreset ) ) sources[slot] = new PartSource { Kind = "game", Path = path };
@@ -420,6 +420,7 @@ namespace VfxEditor.Standalone.Preview {
                 }
                 catch( Exception e ) { errors.Add( $"Skeleton: {e.Message}" ); LastError = string.Join( "; ", errors ); }
             }
+            else if( StandInBody.On ) pose = ( Skeleton = LoadSkeleton( Race ) ).WorldMatrices();
             PreviewScene.ActorSkeleton = Skeleton;
             PreviewScene.ActorPose = pose;
             PreviewScene.ActorIdle = idle;
@@ -455,6 +456,7 @@ namespace VfxEditor.Standalone.Preview {
 
         /// <summary>Base skeleton of a race, following the body ancestor chain when a race has none of its own.</summary>
         public static HavokSkeleton LoadSkeleton( string race, bool vanilla = false ) {
+            if( StandInBody.On ) return StandInBody.Make( race );
             if( !Creature.IsHuman( race ) ) return Creature.LoadSkeleton( race );
             for( var r = race; r != null; r = Deformer?.Parent( r ) ) {
                 var path = $"chara/human/{r}/skeleton/base/b0001/skl_{r}b0001.sklb";

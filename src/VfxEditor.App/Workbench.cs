@@ -147,9 +147,12 @@ internal sealed unsafe class Workbench {
 
     /// <summary>The workspace's own wish first, then where the panel usually is; null for windows that stay free.</summary>
     private Place? PlaceOf( string title ) => Workspace.At( Now.Workspace ).PlaceOf( title ) ?? title switch {
-        OutlinerWindow.Title or PoseWindow.Title => Place.Left,
+        OutlinerWindow.Title or PoseWindow.Title or SkillList.Title => Place.Left,
         EffectShelf.Title => Place.LeftLow,
         PreviewWindow.Title or TexViewer.Title or PackWindow.Title => Place.Center,
+        PackWindow.TreeTitle => Place.Left,
+        PackWindow.FilesTitle => Place.Bottom,
+        PackWindow.PageTitle => Place.Right,
         NodeGraphWindow.Title or TimelineWindow.Title or ArrangeWindow.Title or CurvesWindow.Title or PoseTimeline.Title => Place.Bottom,
         SlotFxWindow.Title => Place.Right,
         _ when Beside.Any( id => title.EndsWith( "###" + id ) ) => Place.Right,
@@ -157,7 +160,7 @@ internal sealed unsafe class Workbench {
     };
 
     /// <summary>Tools that open as a tab beside the editors.</summary>
-    private static readonly string[] Beside = ["Lights", "ExportMod", "EffectMod", "Motions", "ReplaceSkill", "ModelSwap"];
+    private static readonly string[] Beside = ["Lights", "ExportMod", "EffectMod", "Motions", "MotionWizard", "ReplaceSkill", "ModelSwap", "PoseProps", "SkillEvent"];
 
     /// <summary>The dock at a place; a workspace without that place has the nearest one instead.</summary>
     private uint NodeAt( Place place ) => place switch {
@@ -227,12 +230,14 @@ internal sealed unsafe class Workbench {
         get {
             var space = Workspace.At( Now.Workspace );
             var usual = NewLayout ? space.Layout : space.OldLayout;
-            return Now.Kept.GetValueOrDefault( $"{Now.Workspace}" ) is { } kept ? new( usual.Left > 0 ? kept.Left : 0, usual.LeftLow > 0 ? kept.LeftLow : 0, kept.Right, usual.Bottom > 0 ? kept.Bottom : 0, usual.WideBottom ) : usual;
+            // A place the workspace did not have yet when it was kept (0) has its usual size
+            static float Of( float usual, float kept ) => usual > 0 && kept > 0 ? kept : usual;
+            return Now.Kept.GetValueOrDefault( $"{Now.Workspace}" ) is { } kept ? new( Of( usual.Left, kept.Left ), Of( usual.LeftLow, kept.LeftLow ), kept.Right, Of( usual.Bottom, kept.Bottom ), usual.WideBottom ) : usual;
         }
     }
 
     /// <summary>Every panel that has a place, as it is named.</summary>
-    private static IEnumerable<string> Panels() => new[] { OutlinerWindow.Title, PoseWindow.Title, EffectShelf.Title, PreviewWindow.Title, TexViewer.Title, PackWindow.Title, SlotFxWindow.Title, NodeGraphWindow.Title, TimelineWindow.Title, CurvesWindow.Title, ArrangeWindow.Title, PoseTimeline.Title }
+    private static IEnumerable<string> Panels() => new[] { OutlinerWindow.Title, PoseWindow.Title, EffectShelf.Title, PreviewWindow.Title, TexViewer.Title, PackWindow.Title, PackWindow.TreeTitle, PackWindow.FilesTitle, PackWindow.PageTitle, SlotFxWindow.Title, NodeGraphWindow.Title, TimelineWindow.Title, CurvesWindow.Title, ArrangeWindow.Title, PoseTimeline.Title, SkillList.Title }
         .Concat( Beside.Select( id => "###" + id ) );
     private static IEnumerable<string> Editors() => HostUi.Managers().Select( m => m.WindowName ).Concat( Plugin.TextureManager is { } textures ? [textures.WindowName] : [] );
 
@@ -251,7 +256,7 @@ internal sealed unsafe class Workbench {
         if( leftShare > 0 && shares.LeftLow > 0 ) ImGuiP.DockBuilderSplitNode( left, ImGuiDir.Down, shares.LeftLow, &low, &left );
         if( !shares.WideBottom && shares.Bottom > 0 ) ImGuiP.DockBuilderSplitNode( rest, ImGuiDir.Down, shares.Bottom, &bottom, &rest );
         Built = new( leftShare, shares.LeftLow, rightShare, shares.Bottom );
-        FrontNext = Workspace.At( Now.Workspace ).Front;
+        FrontNext = NewLayout ? Workspace.At( Now.Workspace ).Front : Workspace.At( Now.Workspace ).OldFront;
         (Now.Left, Now.LeftLow, Now.Center, Now.Right, Now.Bottom) = (left, low, rest, right, bottom);
         // Windows that were open before go back to their places too, or to where the user has them in this workspace
         var moved = Now.Kept.GetValueOrDefault( $"{Now.Workspace}" )?.Places ?? [];

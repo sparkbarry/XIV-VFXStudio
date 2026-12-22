@@ -121,7 +121,7 @@ internal sealed partial class PoseWindow {
                 var colour = Faded( before ? BeforeColour : AfterColour, 0.75f - order * 0.18f );
                 for( var i = 0; i < skeleton.Count; i++ ) {
                     var parent = skeleton.Parents[i];
-                    if( parent < 0 || !PoseTools.OnPage( skeleton.Names[i], Page ) ) continue;
+                    if( parent < 0 || !Shows( skeleton.Names[i] ) ) continue;
                     // Only what moves: a bone in the same place as now would hide the body under lines
                     if( Vector3.DistanceSquared( pose[i].Translation, shown[i].Translation ) < 0.006f * 0.006f && Vector3.DistanceSquared( pose[parent].Translation, shown[parent].Translation ) < 0.006f * 0.006f ) continue;
                     if( Screen( pose, i ) is { } a && Screen( pose, parent ) is { } b ) draw.AddLine( a, b, colour, 2.2f * s );

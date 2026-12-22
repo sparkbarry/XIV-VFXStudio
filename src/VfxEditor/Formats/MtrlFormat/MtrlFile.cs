@@ -263,7 +263,7 @@ namespace VfxEditor.Formats.MtrlFormat {
             if( !tabBar ) return;
 
             if( ColorTableEnabled && Table != null ) {
-                using var tab = ImRaii.TabItem( UiText.Label( "Color Table" ) );
+                using var tab = ImRaii.TabItem( UiText.Label( "Color Table" ), Standalone.Reveal.Tab( Table.Holds( Standalone.Reveal.Target ) ) ); // standalone: opens for a row picked in the preview
                 if( tab ) Table?.Draw();
             }
 
@@ -272,7 +272,7 @@ namespace VfxEditor.Formats.MtrlFormat {
             }
 
             using( var tab = ImRaii.TabItem( UiText.Label( "Textures" ) ) ) {
-                if( tab ) TextureView.Draw();
+                if( tab ) DrawTextures(); // standalone
             }
 
             using( var tab = ImRaii.TabItem( UiText.Label( "UV Sets" ) ) ) {

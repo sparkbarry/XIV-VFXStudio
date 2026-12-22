@@ -38,6 +38,7 @@ namespace VfxEditor.Standalone.Core {
         public static List<SkillCatalog.Skill> ForClip( string clip ) => Find( clips, clip?.ToLowerInvariant() );
 
         /// <summary>The animations a skill's timeline starts, by name.</summary>
+        public static List<string> EffectsOf( string timeline ) => effects == null ? [] : [.. effects.Where( e => e.Value.Contains( timeline ) ).Select( e => e.Key )];
         public static List<string> ClipsOf( string timeline ) => clips == null ? [] : [.. clips.Where( c => c.Value.Contains( timeline ) ).Select( c => c.Key )];
 
         private static List<SkillCatalog.Skill> Find( Dictionary<string, string[]> index, string key ) {

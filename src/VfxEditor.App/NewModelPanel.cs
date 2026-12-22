@@ -28,6 +28,7 @@ internal sealed unsafe class NewModelPanel( nint owner, Action<ModelSwap.Swap, b
 
     public bool IsOpen => Import != null && !Quiet;
     public ModelSwap.Thing? For => Import?.Target;
+    public string Model => Import?.File ?? "";
     public bool Working => Reading != null || Making != null;
 
     // ===== What the window around it calls =====

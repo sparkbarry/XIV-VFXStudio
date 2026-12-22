@@ -159,7 +159,7 @@ namespace VfxEditor.Standalone.Core {
 
                     // One camera for both, far enough away for the larger one
                     var (low, high) = before is { Visible: true } ? after.Visible ? (Vector3.Min( before.Low, after.Low ), Vector3.Max( before.High, after.High )) : (before.Low, before.High) : after.Visible ? (after.Low, after.High) : (new( -1, 0, -1 ), new Vector3( 1, 2, 1 ));
-                    var request = new RenderRequest { Width = Width, Height = Height, View = view, TargetDistance = targetDistance, Light = light, Centre = ( low + high ) / 2, Distance = Math.Clamp( ( high - low ).Length() * 0.75f + 0.8f, 2.5f, 80 ) };
+                    var request = new RenderRequest { Width = Width, Height = Height, View = view, TargetDistance = targetDistance, Light = light, Middle = ( low + high ) / 2, Distance = Math.Clamp( ( high - low ).Length() * 0.75f + 0.8f, 2.5f, 80 ) };
                     Validate( request, 640 * 480 );
 
                     var rows = new List<(Document Doc, EffectMeasure Measure)>();

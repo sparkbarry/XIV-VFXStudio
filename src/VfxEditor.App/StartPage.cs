@@ -278,7 +278,7 @@ Third-Party Attribution:
             ImGui.Dummy( new Vector2( 0, 3 * scale ) );
             if( ImGui.Button( $"{FontAwesomeIcon.ExchangeAlt.ToIconString()}  {Gui.T( "替换装备、宠物、坐骑模型…¦Replace a Gear, Minion or Mount Model…" )}##StartSwap", new Vector2( innerW, btnH ) ) ) {
                 Dismiss();
-                ui.UseWorkspace( 3 );
+                ui.UseWorkspace( 2 );
                 ui.OpenSwap( front: true );
             }
             ImGui.EndDisabled();
@@ -902,7 +902,7 @@ Third-Party Attribution:
         if( ImGui.Button( Gui.T( "打开游戏里的特效…（Ctrl+G）¦Open a game effect… (Ctrl+G)" ), tall ) ) ui.OpenGameDialog = true;
         ImGui.SameLine();
         if( ImGui.Button( Gui.T( "从技能开始…¦Start from a skill…" ), tall ) ) ui.OpenReplace();
-        if( ImGui.Button( Gui.T( "替换装备、宠物、坐骑的模型…¦Replace the model of gear, a minion or a mount…" ), new Vector2( width, tall.Y ) ) ) { ui.UseWorkspace( 3 ); ui.OpenSwap( front: true ); }
+        if( ImGui.Button( Gui.T( "替换装备、宠物、坐骑的模型…¦Replace the model of gear, a minion or a mount…" ), new Vector2( width, tall.Y ) ) ) { ui.UseWorkspace( 2 ); ui.OpenSwap( front: true ); }
         ImGui.Spacing();
 
         Gui.TextDisabled( "最近打开¦Opened recently" );

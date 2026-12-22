@@ -15,6 +15,8 @@ namespace VfxEditor.App;
 internal sealed class SlotFxWindow( nint owner, Func<List<(string Name, string Source, byte[] Data)>> effects, Func<string, byte[]?> find, Action<string, string> openFile, Func<List<(string Place, string Target, byte[] Data)>> edited, Action<string> addProduct ) {
     public const string Title = "SlotFX 装备特效¦SlotFX gear effects###SlotFx";
     public bool IsOpen;
+    /// <summary>Drawn as a page of the pack (see <see cref="Page"/>) instead of in a window of its own.</summary>
+    public bool Inside;
 
     private static string Draft => Path.Combine( ModPack.Folder, "slotfx.zip" );
     private SlotFx.Project? Loaded;
@@ -148,10 +150,16 @@ internal sealed class SlotFxWindow( nint owner, Func<List<(string Name, string S
     // ===== Drawing =====
 
     public void Draw() {
-        if( !IsOpen ) return;
-        if( !ImGui.IsAnyItemActive() ) Settle();
+        if( !IsOpen || Inside ) return;
         ImGui.SetNextWindowSize( new Vector2( 620, 760 ) * S, ImGuiCond.FirstUseEver );
-        if( Gui.Begin( Title, ref IsOpen ) ) {
+        if( Gui.Begin( Title, ref IsOpen ) ) Page();
+        ImGui.End();
+    }
+
+    /// <summary>The four steps, in whatever window is being drawn.</summary>
+    public void Page() {
+        if( !ImGui.IsAnyItemActive() ) Settle();
+        {
             if( ImGui.IsWindowHovered( ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem ) ) HoveredFrame = ImGui.GetFrameCount();
             if( ImGui.IsWindowFocused( ImGuiFocusedFlags.RootAndChildWindows ) && ImGui.GetIO().KeyCtrl && !ImGui.IsAnyItemActive() && Playback.LastUndoFrame != ImGui.GetFrameCount() ) {
                 if( ImGui.IsKeyPressed( ImGuiKey.Z ) ) { Playback.LastUndoFrame = ImGui.GetFrameCount(); Step( Undo, Redo ); }
@@ -169,7 +177,6 @@ internal sealed class SlotFxWindow( nint owner, Func<List<(string Name, string S
             }
             ImGui.EndChild();
         }
-        ImGui.End();
     }
 
     /// <summary>One step; its number turns into a green tick once it is done.</summary>

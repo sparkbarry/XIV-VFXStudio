@@ -84,7 +84,7 @@ internal static unsafe class LocalFiles {
 
     /// <summary>A button that opens the rules; true when one was changed.</summary>
     public static bool Rules() {
-        if( Modern.Secondary( FontAwesomeIcon.Tags, "命名规则…¦Naming rules…" ) ) ImGui.OpenPopup( "##rules" );
+        if( Modern.Secondary( FontAwesomeIcon.Tags, "命名…¦Names…" ) ) ImGui.OpenPopup( "##rules" );
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "文件名里有什么字，就当成什么贴图或哪个种族的模型¦What in a file's name makes it which texture, or which race's model" );
         ImGui.SetNextWindowSize( new Vector2( 480, 0 ) * S );
         ImGui.PushStyleVar( ImGuiStyleVar.WindowPadding, new Vector2( 14, 12 ) * S );

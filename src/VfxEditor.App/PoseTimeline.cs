@@ -221,7 +221,7 @@ internal sealed partial class PoseTimeline( PoseWindow studio ) {
             }
             if( ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked( ImGuiMouseButton.Left ) ) SelectRow( bone );
             if( ImGui.IsItemHovered() ) Gui.SetTooltip( "单击选中骨骼，双击选中这一行的全部关键帧（Ctrl 加选）¦Click to choose the bone, double click for all its keys (Ctrl adds)" );
-            var label = bone == null ? Gui.T( "◆ 全部（摘要）¦◆ All (summary)" ) : PoseIk.IsChain( bone ) ? "     " + Gui.T( PoseIk.Label( bone ) ) : $"{( PoseTools.IsLeft( bone ) ? Gui.T( "左 ¦L " ) : PoseTools.IsRight( bone ) ? Gui.T( "右 ¦R " ) : "     " )}{bone}{( BoneNames.Of( bone ) is { } cn ? "  " + cn : "" )}";
+            var label = bone == null ? Gui.T( "◆ 全部（摘要）¦◆ All (summary)" ) : PoseIk.IsChain( bone ) ? "     " + Gui.T( PoseIk.Label( bone ) ) : $"{( PoseTools.IsLeft( bone ) ? Gui.T( "左 ¦L " ) : PoseTools.IsRight( bone ) ? Gui.T( "右 ¦R " ) : "     " )}{BoneNames.Full( bone )}";
             sheet.PushClipRect( new Vector2( top.X, y ), new Vector2( top.X + names - 6, y + rowHeight ), true );
             sheet.AddText( new Vector2( top.X + 6, y + ( rowHeight - ImGui.GetTextLineHeight() ) / 2 ), bone == null ? 0xFFFFFFFF : chosenRow ? Chosen : 0xFFD8D8D8, label );
             sheet.PopClipRect();
@@ -457,8 +457,8 @@ internal sealed partial class PoseTimeline( PoseWindow studio ) {
         if( Modern.Icon( FontAwesomeIcon.BezierCurve, "曲线预设：缓入、缓出、回弹、预备……¦Curve presets: ease in, out, overshoot, anticipate…", "presets", Modern.Purple ) ) ImGui.OpenPopup( "##presets" );
         PresetMenu();
 
-        Group( 230 );
-        if( Modern.Primary( FontAwesomeIcon.FileExport, "导出这一帧为 Brio 姿势¦Export frame as Brio pose", Modern.Blue ) ) studio.ExportAt( Frame );
+        Group( Gui.Modern ? 90 : 230 );
+        if( Gui.Modern ? Modern.Icon( FontAwesomeIcon.FileExport, "导出这一帧为 Brio 姿势¦Export frame as Brio pose", "brio", Modern.Blue ) : Modern.Primary( FontAwesomeIcon.FileExport, "导出这一帧为 Brio 姿势¦Export frame as Brio pose", Modern.Blue ) ) studio.ExportAt( Frame );
         ImGui.SameLine();
         if( Modern.Icon( FontAwesomeIcon.Cog, "显示设置：只看选中骨骼、旋转插值、缩放¦View: chosen bones only, turning, zoom", "settings" ) ) ImGui.OpenPopup( "##timelinesettings" );
         if( ImGui.BeginPopup( "##timelinesettings" ) ) {
@@ -492,9 +492,9 @@ internal sealed partial class PoseTimeline( PoseWindow studio ) {
         Sound?.Invoke();
         if( Modern.Icon( FontAwesomeIcon.StepForward, "下一个关键帧 (↓)¦Next key (Down)", "nextkey" ) ) GoKey( true, bones );
         ImGui.SameLine();
-        // Auto key, as the record button beside Blender's play controls (the same switch as in the studio)
-        if( Modern.Icon( studio.AutoKey ? FontAwesomeIcon.Circle : FontAwesomeIcon.DotCircle, studio.AutoKey ? "自动关键帧：开（改动记在当前帧）¦Auto key: on (changes are keyed at this frame)" : "自动关键帧：关¦Auto key: off", "autokey", studio.AutoKey ? Playback.RecordColorV : Modern.Grey ) ) studio.AutoKey = !studio.AutoKey;
-        ImGui.SameLine();
+        // Auto key, as the record button beside Blender's play controls (the same switch as in the studio; docked, it is under the preview)
+        if( !Gui.Modern && Modern.Icon( studio.AutoKey ? FontAwesomeIcon.Circle : FontAwesomeIcon.DotCircle, studio.AutoKey ? "自动关键帧：开（改动记在当前帧）¦Auto key: on (changes are keyed at this frame)" : "自动关键帧：关¦Auto key: off", "autokey", studio.AutoKey ? Playback.RecordColorV : Modern.Grey ) ) studio.AutoKey = !studio.AutoKey;
+        if( !Gui.Modern ) ImGui.SameLine();
         var capNow = Playback.Host?.Length ?? 300;
         var isCustomCap = Playback.Host?.HasCustomLength == true;
         if( Modern.ChipButton( "##poseFrameCap", $"第 {Frame} 帧 / {capNow}¦Frame {Frame} / {capNow}", isCustomCap ? Modern.Blue : Modern.Grey, FontAwesomeIcon.Clock ) ) ImGui.OpenPopup( "##poseFrameCapPop" );
@@ -526,8 +526,10 @@ internal sealed partial class PoseTimeline( PoseWindow studio ) {
             if( ImGui.SmallButton( Gui.T( "恢复自动¦Reset auto" ) ) ) Playback.Host?.SetLength( null );
             ImGui.EndPopup();
         }
-        ImGui.SameLine();
-        studio.LayerChip();
+        if( !Gui.Modern ) { // docked, the layers are listed on the left
+            ImGui.SameLine();
+            studio.LayerChip();
+        }
         if( Playback.Host is { } speedHost ) {
             ImGui.SameLine();
             ImGui.SetNextItemWidth( 64 * s );

@@ -13,7 +13,8 @@ namespace VfxEditor.App;
 /// its port and a random password in a small file in <see cref="Folder"/>; the other side reads that file to call it. A web
 /// page can't read the file, so it can't call either side. Calls are HTTP with JSON:
 /// Blender answers GET /status and POST /import {"kind", "path", "id", "name"}: an effect description (.json), or an animation or
-/// skeleton (.glb) to bring in; the editor answers GET /status and POST /back {"kind", "path", "id"}: what Blender exported for that id.
+/// skeleton (.glb) to bring in; the editor answers GET /status and POST /back {"kind", "path", "id"}: what Blender exported for that id,
+/// or, as kind "new-model", a model (.glb) made there from nothing, which has none.
 /// </summary>
 internal sealed class BlenderLink : IDisposable {
     public const int Protocol = 1;
@@ -38,6 +39,10 @@ internal sealed class BlenderLink : IDisposable {
     /// <summary>Blender answered the last time it was asked (every two seconds).</summary>
     public bool Connected { get; private set; }
     public string Problem { get; private set; } = "";
+    /// <summary>The version of the add-on in the connected Blender; empty for those before 1.4.0, which do not say.</summary>
+    public string AddonVersion { get; private set; } = "";
+    /// <summary>The connected Blender has an older add-on than the one that comes along.</summary>
+    public bool AddonOutdated => Connected && global::VfxEditor.Standalone.Core.BlenderAddon.Outdated( AddonVersion );
     private DateTime Asked = DateTime.MinValue;
     private bool Asking;
 
@@ -48,6 +53,8 @@ internal sealed class BlenderLink : IDisposable {
         Port = ( ( IPEndPoint )Listener.LocalEndpoint ).Port;
         Directory.CreateDirectory( Folder );
         var file = new JsonObject { ["app"] = "ffxiv-vfx-studio", ["protocol"] = Protocol, ["port"] = Port, ["token"] = Token, ["pid"] = Environment.ProcessId };
+        // So that the add-on can build mods without being told where the command line is: beside us, or the launcher above app/
+        if( new[] { Path.Combine( AppContext.BaseDirectory, "..", "vfx.exe" ), Path.Combine( AppContext.BaseDirectory, "vfx.exe" ) }.FirstOrDefault( File.Exists ) is { } vfx ) file["vfx"] = Path.GetFullPath( vfx );
         File.WriteAllText( Mine + ".tmp", file.ToJsonString() );
         File.Move( Mine + ".tmp", Mine, true );
         new Thread( Listen ) { IsBackground = true, Name = "Blender link" }.Start();
@@ -62,6 +69,7 @@ internal sealed class BlenderLink : IDisposable {
         Task.Run( async () => {
             try {
                 var reply = await Call( HttpMethod.Get, "/status", null, TimeSpan.FromSeconds( 1 ) );
+                AddonVersion = reply?["addon"]?.ToString() ?? "";
                 Connected = reply?["app"]?.ToString() == "blender";
             }
             catch( Exception ) { Connected = false; }

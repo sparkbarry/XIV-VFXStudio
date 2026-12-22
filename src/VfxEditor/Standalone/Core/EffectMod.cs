@@ -33,6 +33,7 @@ namespace VfxEditor.Standalone.Core {
 
         /// <summary>Decoded textures are cached by game path; what stands behind a path may have changed.</summary>
         public static void ForgetTextures() {
+            if( Plugin.TextureManager == null ) return; // none decoded yet
             ( typeof( Formats.TextureFormat.TextureManager ).GetField( "Previews", BindingFlags.Instance | BindingFlags.NonPublic )?.GetValue( Plugin.TextureManager ) as System.Collections.IDictionary )?.Clear();
         }
 
@@ -55,8 +56,20 @@ namespace VfxEditor.Standalone.Core {
             Current == null || localPath == null || !Path.GetFullPath( localPath ).StartsWith( Path.GetFullPath( Cache ), StringComparison.OrdinalIgnoreCase ) ? null
                 : Current.Entries.FirstOrDefault( e => Hash( e.FilePath ) == Path.GetFileName( Path.GetDirectoryName( localPath ) ) );
 
+        /// <summary>While one option of a pack is looked at: its files on disk by game path. They count instead of everything else that stands in.</summary>
+        public static IReadOnlyDictionary<string, string> Shown { get; private set; }
+
+        public static void Show( IReadOnlyDictionary<string, string> files ) {
+            Shown = files;
+            ForgetTextures();
+            Preview.MdlMaterials.Forget();
+        }
+
         /// <summary>What stands in for a game path, as a file on disk: a skill replacement, else the mod's file; null when neither.</summary>
-        public static string Resolve( string gamePath ) => SkillReplace.Resolve( gamePath ) ?? Original( gamePath );
+        public static string Resolve( string gamePath ) => Changed( gamePath ) ?? ( Shown == null ? Original( gamePath ) : null );
+
+        /// <summary>The same without the open mod: what was replaced here, or belongs to the option looked at.</summary>
+        public static string Changed( string gamePath ) => Shown is { } only ? only.GetValueOrDefault( ( gamePath ?? "" ).Replace( '\\', '/' ).ToLowerInvariant() ) : SkillReplace.Resolve( gamePath );
 
         /// <summary>The mod's replacement of a game path, as a file on disk; null when it has none.</summary>
         public static string Original( string gamePath ) {
