@@ -86,6 +86,26 @@ namespace VfxEditor.Standalone.Preview {
             }
             Report( most <= 2, $"the scene behind effects stays as it was (off by at most {most})" );
 
+            {
+                // A split view: each picture keeps its own size and contents while another is drawn
+                using var renderer = Bare( device );
+                renderer.ShowGround = renderer.ShowGrid = true;
+                using var one = new PreviewRenderer.Targets();
+                using var two = new PreviewRenderer.Targets();
+                byte[] Read() => FrameCapture.ReadRgba( device, renderer.OutputTexture, out _, out _ );
+                byte[] Draw( PreviewRenderer.Targets into, int width, int height, OrbitCamera from ) {
+                    renderer.Use( into );
+                    renderer.Resize( width, height );
+                    renderer.Render( Empty(), from );
+                    return Read();
+                }
+                var (first, second) = (Draw( one, 320, 240, new OrbitCamera() ), Draw( two, 200, 100, new OrbitCamera { Yaw = 0, Pitch = 1.5f, Orthographic = true } ));
+                renderer.Use( one );
+                var kept = first.SequenceEqual( Read() ) && (renderer.Width, renderer.Height) == (320, 240);
+                Report( kept && second.Length == 200 * 100 * 4 && Draw( one, 320, 240, new OrbitCamera() ).SequenceEqual( first ), "split view: a picture stays as it was while another is drawn" );
+                renderer.Use( new() );
+            }
+
             foreach( var (good, text) in QualityChecks() ) Report( good, text );
             return wrong;
         }

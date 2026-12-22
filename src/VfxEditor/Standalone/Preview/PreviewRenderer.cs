@@ -19,7 +19,7 @@ using NMatrix = System.Numerics.Matrix4x4;
 
 namespace VfxEditor.Standalone.Preview {
     /// <summary>Orbit camera, Y up, right-handed (System.Numerics conventions).</summary>
-    public sealed class OrbitCamera {
+    public sealed partial class OrbitCamera {
         // Default: side view framing both the caster (origin) and the target (6 m ahead).
         public NVector3 Target = new( 0, 1, 2.5f );
         public float Yaw = 1.1f;
@@ -140,7 +140,7 @@ namespace VfxEditor.Standalone.Preview {
     /// Offscreen D3D11 renderer for the AVFX preview: ground grid plus camera-facing particle quads, batched by
     /// texture and draw mode. Output is a shader resource view usable as an ImGui texture id.
     /// </summary>
-    public sealed class PreviewRenderer : IDisposable {
+    public sealed partial class PreviewRenderer : IDisposable {
         /// <summary>Texture coordinates for the four layers and the distortion, and how strong that is.</summary>
         [StructLayout( LayoutKind.Sequential )]
         private struct Uvs {

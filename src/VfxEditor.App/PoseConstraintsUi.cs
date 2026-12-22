@@ -162,6 +162,7 @@ internal sealed partial class PoseWindow {
             draw.AddCircle( p, ( over ? 12 : 10 ) * s, colour & 0x80FFFFFF, 0, 1.5f );
             if( over ) PointHovered = n;
         }
+        if( preview.Passive ) return false;
         if( PointDrag == null && hovered && PointHovered is { } grab && !Gizmo.Over && ImGui.IsMouseClicked( ImGuiMouseButton.Left ) ) {
             PoseLayer.Remember();
             (PointDrag, PointMouse, PointFrom) = (grab, mouse, list[grab].Point);

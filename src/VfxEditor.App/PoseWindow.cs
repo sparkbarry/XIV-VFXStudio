@@ -63,6 +63,7 @@ internal sealed partial class PoseWindow {
         var posing = IsOpen && PoseMode;
         preview.PoseMode = posing;
         preview.Above = IsOpen && ( ShowBones || posing ) ? Overlay : null;
+        preview.ChosenBone = () => IsOpen && posing && Bone is { } bone && Skeleton is { } own && own.IndexOf( bone ) >= 0 ? preview.Caster?.Bone( bone ) : null;
         preview.Grabbing = () => IsOpen && ( Gizmo.Dragging || IkDrag != null || PointDrag != null || ControllerPress != null || ControllerHovered != null && ImGui.IsMouseDown( ImGuiMouseButton.Left ) );
         if( Skeleton is { } skeleton ) PoseTools.Skeleton = skeleton;
         ExportPending();
@@ -739,7 +740,7 @@ internal sealed partial class PoseWindow {
             else if( EffectSelection.Key( ImGuiKey.G ) ) Gizmo.StartModal( PoseGizmo.Tool.Move );
             else if( EffectSelection.Key( ImGuiKey.S ) ) Gizmo.StartModal( PoseGizmo.Tool.Scale );
         }
-        if( PoseMode && Chosen.Count > 0 ) {
+        if( PoseMode && Chosen.Count > 0 && !preview.Passive ) { // the handles are where the mouse is
             var bones = Together ? Chosen : [Bone!];
             gizmo = Gizmo.Draw( draw, preview, caster, skeleton, bones, hovered, new( Frame, AutoKey, Follow, Ik, IkDepth, IkIterations, Changed ) );
         }

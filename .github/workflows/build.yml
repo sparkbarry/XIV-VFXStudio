@@ -90,5 +90,5 @@ jobs:
           $vfx = Get-ChildItem -Path src/VfxEditor.Cli/bin -Recurse -Filter vfx.exe | Select-Object -First 1 -ExpandProperty FullName
           .\tests\update.ps1 -Vfx $vfx
 
-      - name: Motion checks (foot pinning, VMD camera)
+      - name: Motion checks (foot pinning, VMD camera, split view)
         run: dotnet run --project tests/VfxEditor.MotionChecks/VfxEditor.MotionChecks.csproj -c Release -p:Platform=x64
