@@ -474,7 +474,7 @@ namespace VfxEditor.Standalone.Preview {
         /// <summary>Base skeleton of a race, following the body ancestor chain when a race has none of its own.</summary>
         public static HavokSkeleton LoadSkeleton( string race, bool vanilla = false ) {
             if( !vanilla && OwnSkeleton( race ) is { } own ) return own;
-            if( StandInBody.On ) return StandInBody.Make( race );
+            if( StandInBody.On && Creature.IsHuman( race ) ) return StandInBody.Make( race );
             // Told to have the game's bones, it has them although a mod underneath brings others
             if( Current?.PlainSkeleton == true && Creature.IsHuman( race ) ) vanilla = true;
             if( !Creature.IsHuman( race ) ) return Creature.LoadSkeleton( race );

@@ -22,8 +22,11 @@ namespace VfxEditor.Standalone.Preview {
 
         private static string Root( string code ) => $"chara/{code[0] switch { 'm' => "monster", 'd' => "demihuman", 'w' => "weapon", _ => "human" }}/{code}";
 
+        public static string SkeletonPath( string code ) => $"{Root( code )}/skeleton/base/b0001/skl_{code}b0001.sklb";
+
         public static HavokSkeleton LoadSkeleton( string code ) {
-            var path = $"{Root( code )}/skeleton/base/b0001/skl_{code}b0001.sklb";
+            if( StandInBody.On ) return StandInBody.MakeCreature( code );
+            var path = SkeletonPath( code );
             return Read( path ) is { } data ? HavokSkeleton.FromSklb( data, path ) : throw new FileNotFoundException( $"{code} 没有骨架 / no skeleton" );
         }
 

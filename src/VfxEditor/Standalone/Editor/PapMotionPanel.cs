@@ -97,8 +97,8 @@ namespace VfxEditor.Standalone.Editor {
 
         private static string Race( PapFile file ) => Standalone.Preview.Creature.CodeOf( ( int )file.ModelType.Value, file.ModelId.Value );
 
-        /// <summary>The race a file's animations are for ("c0101"); null when they are not a person's.</summary>
-        public static string HumanRace( PapFile file ) => Race( file ) is var race && Standalone.Preview.Creature.IsHuman( race ) ? race : null;
+        /// <summary>Whose a file's animations are: a race ("c0101"), a monster ("m0001"), a weapon…</summary>
+        public static string For( PapFile file ) => Race( file );
 
         /// <summary>Plays a whole skill (its timeline) in the preview: the animation with every effect.</summary>
         public static Action<string> PlaySkill;

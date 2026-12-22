@@ -60,19 +60,21 @@ internal sealed partial class PoseWindow {
     private void IkChains( Standalone.Core.HavokSkeleton skeleton ) {
         var s = ImGuiHelpers.GlobalScale;
         ImGui.Spacing();
-        Modern.Title( "常驻四肢 IK¦Limb IK (2-bone)", 1.05f );
-        Modern.Hint( "手或脚始终去够一个目标：可以钉住脚、让手扶在某处，身体怎么动它都不离开¦A hand or foot always reaches a target: pin a foot or rest a hand, and it stays however the body moves" );
-        foreach( var chain in PoseIk.Chains ) {
-            var track = PoseIk.Track( chain );
-            var on = PoseLayer.Bones.ContainsKey( track );
-            if( Modern.Primary( chain.Leg ? FontAwesomeIcon.ShoePrints : FontAwesomeIcon.HandPaper, chain.Name, on ? Modern.Green : Modern.Grey ) ) {
-                PoseLayer.Remember();
-                if( on ) PoseLayer.Clear( track );
-                else if( EndNow( chain ) is { } at ) PoseLayer.Set( track, Frame, default, at, true, null, PoseLayer.MoveKey );
-                Changed();
+        if( Person ) {
+            Modern.Title( "常驻四肢 IK¦Limb IK (2-bone)", 1.05f );
+            Modern.Hint( "手或脚始终去够一个目标：可以钉住脚、让手扶在某处，身体怎么动它都不离开¦A hand or foot always reaches a target: pin a foot or rest a hand, and it stays however the body moves" );
+            foreach( var chain in PoseIk.Chains ) {
+                var track = PoseIk.Track( chain );
+                var on = PoseLayer.Bones.ContainsKey( track );
+                if( Modern.Primary( chain.Leg ? FontAwesomeIcon.ShoePrints : FontAwesomeIcon.HandPaper, chain.Name, on ? Modern.Green : Modern.Grey ) ) {
+                    PoseLayer.Remember();
+                    if( on ) PoseLayer.Clear( track );
+                    else if( EndNow( chain ) is { } at ) PoseLayer.Set( track, Frame, default, at, true, null, PoseLayer.MoveKey );
+                    Changed();
+                }
+                if( ImGui.IsItemHovered() ) Gui.SetTooltip( on ? "点击去掉这条 IK 链¦Click to take this IK chain off" : "点击加上 IK：目标先放在现在的位置¦Click to add IK, its target where the limb is now" );
+                if( chain != PoseIk.Chains[^1] ) Modern.Flow();
             }
-            if( ImGui.IsItemHovered() ) Gui.SetTooltip( on ? "点击去掉这条 IK 链¦Click to take this IK chain off" : "点击加上 IK：目标先放在现在的位置¦Click to add IK, its target where the limb is now" );
-            if( chain != PoseIk.Chains[^1] ) Modern.Flow();
         }
         foreach( var track in PoseIk.Tracks.ToList() ) {
             if( PoseIk.Of( track ) is not { } chain ) continue;

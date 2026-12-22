@@ -15,9 +15,17 @@ internal static class Skeletons {
             File.WriteAllBytes( Path.Combine( folder, $"{race}.sklb" ), Pap.Sklb( StandInBody.Make( race, extra: true ) ) );
             files[$"chara/human/{race}/skeleton/base/b0001/skl_{race}b0001.sklb"] = $"{race}.sklb";
         }
+        File.WriteAllBytes( Path.Combine( folder, "wolf.pap" ), Nod( StandInBody.MakeCreature( "m9003" ) ) );
         File.Copy( Path.Combine( folder, "c0801.sklb" ), Path.Combine( folder, "skl_c0801b0001 my own.sklb" ), true );
         File.WriteAllText( Path.Combine( folder, "meta.json" ), JsonSerializer.Serialize( new { FileVersion = 3, Name = "Skeleton test", Author = "", Description = "", Version = "1", Website = "", ModTags = Array.Empty<string>() } ) );
         File.WriteAllText( Path.Combine( folder, "default_mod.json" ), JsonSerializer.Serialize( new { Name = "", Description = "", Files = files, FileSwaps = new { }, Manipulations = Array.Empty<object>() } ) );
+    }
+
+    /// <summary>A made-up mount's animation: it nods.</summary>
+    private static byte[] Nod( HavokSkeleton wolf ) {
+        int[] bones = [wolf.IndexOf( "n_hara" ), wolf.IndexOf( "j_kubi_a" )];
+        BoneTransform At( int bone, int frame ) => bone == bones[0] ? wolf.ReferencePose[bone] : wolf.ReferencePose[bone] with { Rotation = Quaternion.CreateFromAxisAngle( Vector3.UnitX, 0.4f * MathF.Sin( frame / 30f * MathF.PI ) ) };
+        return Pap.Write( [new( "cbnm_id0", bones, [.. Enumerable.Range( 0, 31 ).Select( f => bones.Select( b => At( b, f ) ).ToArray() )] )], _ => SkillEvents.Timeline( 31, [], [] ), 9003, 1 );
     }
 
     public static void Check( Action<bool, string> report ) {
@@ -93,6 +101,28 @@ internal static class Skeletons {
             var modded = Bytes( [made.IndexOf( "n_hara" ), made.IndexOf( Common ), made.Count - 1], made );
             var played = SkillTimeline.OfClip( modded, 0, "c0101", "test" );
             report( played.Motions[0].Tracks.Count == made.Count, "an animation that moves the mod's bones is counted by the mod's skeleton" );
+
+            // Minions, mounts, monsters, weapons
+            var groups = Posables.All();
+            report( groups.Length == 5 && groups.All( g => g.Count > 0 ) && groups[1][0].Code == "m9003" && groups[3].All( t => t.Type == 'w' ), $"to be posed besides people: {string.Join( ", ", groups.Select( g => g.Count ) )}" );
+            report( Posables.Find( groups[2], "m9107" ) is [{ Name: "测试怪物 7" }] && Posables.Find( groups[2], "怪物 12" ).Length == 1 && Posables.Find( groups[2], " " ).Length == 40, "found by name and by number" );
+            var gear = new ModelSwap.Thing[] { new( "monster", 1, "a", 'm', 1, 1, 1 ), new( "monster", 2, "a", 'm', 1, 1, 2 ), new( "monster", 3, "b", 'm', 1, 1, 1 ), new( "weapon", 4, "stiff", 'w', 5, 1, 1 ), new( "body", 5, "coat", 'e', 5, 1, 1 ) };
+            var sorted = Posables.Sort( gear, code => code != "w0005" );
+            report( sorted[2].Count == 2 && sorted[3].Count == 0 && sorted.Sum( g => g.Count ) == 2, "a colour of the same one is no entry of its own; gear and stiff weapons are left out" );
+            PoseLayer.Clear();
+            PoseLayer.Set( Common, 20, new( 0, 10, 0 ), default, true );
+            var person = JsonSerializer.Serialize( PoseLayer.Bones );
+            var still = Posables.Stand( groups[1][0] );
+            var wolf = still.Actor.Skeleton;
+            report( still.Actor.Code == "m9003" && still.Length > 0 && wolf.IndexOf( "j_mae_a_l" ) > 0 && JsonSerializer.Serialize( PoseLayer.Bones ) == person, "a mount without an idle stands still; the person's keys stay" );
+            report( Enumerable.Range( 0, wolf.Count ).All( b => wolf.Parents[b] < b ) && !groups.SelectMany( g => g ).Any( t => Creature.LoadSkeleton( t.Code ) is not { Count: > 5 } ), "every one has a skeleton" );
+            var nod = Nod( wolf );
+            var own = SkillTimeline.OfClip( nod, 0, "c0101", "wolf" );
+            report( own.Actor?.Code == "m9003" && own.Motions[0].Tracks.Names.SequenceEqual( wolf.Names ), "a mount's own animation plays on the mount" );
+            PoseLayer.Set( "j_kao", 10, new( 0, 0, 40 ), default, true );
+            var edited = new PapEdit( nod );
+            var (_, left2) = PoseLayer.Bake( edited, 0, "m9003", addTracks: true );
+            report( left2.SequenceEqual( [Common] ), $"a mount's pose goes into its animation; what only a person has is named ({string.Join( ", ", left2 )})" );
         }
         finally {
             PoseLayer.Clear();
