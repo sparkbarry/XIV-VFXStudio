@@ -11,6 +11,7 @@ public sealed class GameTestFolder {
     public string Cache => Path.Combine( Root, "程序数据", "缓存" );
     public string Materials => Path.Combine( Root, "素材" );
     public string Ruler => Path.Combine( Root, "标尺" );
+    public string Effects => Path.Combine( Root, "特效" );
     public string Records => Path.Combine( Root, "记录" );
     public string Pictures => Path.Combine( Root, "截图" );
     public string At( string name ) => Path.Combine( Root, name );

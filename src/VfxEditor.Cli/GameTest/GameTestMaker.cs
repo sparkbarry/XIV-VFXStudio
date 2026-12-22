@@ -7,7 +7,7 @@ using VfxEditor.Standalone.Preview;
 namespace VfxEditor.Cli.GameTest;
 
 /// <summary>Makes what the tests need. Each returns files for a mod; none of them knows about the others.</summary>
-public sealed class GameTestMaker( GameTestFolder folder, string race ) {
+public sealed partial class GameTestMaker( GameTestFolder folder, string race ) {
     /// <summary>What one option of a mod holds.</summary>
     public sealed record Made( Dictionary<string, byte[]> Files, List<JObject> Settings, string About = "" );
 
