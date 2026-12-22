@@ -8,8 +8,10 @@ using VfxEditor.Parsing;
 using VfxEditor.PhybFormat;
 using VfxEditor.PhybFormat.Collision;
 using VfxEditor.PhybFormat.Collision.Capsule;
+using VfxEditor.PhybFormat.Collision.Ellipsoid;
 using VfxEditor.PhybFormat.Collision.NormalPlane;
 using VfxEditor.PhybFormat.Collision.Sphere;
+using VfxEditor.PhybFormat.Collision.ThreePointPlane;
 using VfxEditor.PhybFormat.Simulator;
 using VfxEditor.PhybFormat.Simulator.Chain;
 using VfxEditor.PhybFormat.Simulator.CollisionData;
@@ -25,7 +27,7 @@ namespace VfxEditor.Standalone.Core {
     }
 
     /// <summary>Makes and changes the parts of a physics file as whole things: a chain from a bone, a collision shape that fits the body. Each call is one undo step.</summary>
-    public sealed class PhybEdit( PhybFile file, HavokSkeleton skeleton, CharacterModel model, IReadOnlyList<PhybFile> others, string path ) {
+    public sealed partial class PhybEdit( PhybFile file, HavokSkeleton skeleton, CharacterModel model, IReadOnlyList<PhybFile> others, string path ) {
         private readonly Matrix4x4[] Rest = skeleton.WorldMatrices();
 
         public bool Run( Action edit ) {
@@ -70,7 +72,7 @@ namespace VfxEditor.Standalone.Core {
             }
             chain.LastBoneOffset.Value = Tip( bones[^1], bones.Count > 1 ? Vector3.Distance( Rest[bones[^1]].Translation, Rest[bones[^2]].Translation ) : 0.1f );
             for( var i = 0; i < chain.Nodes.Count; i++ ) chain.Nodes[i].ConeAxisOffset.Value = Axis( chain, bones, i );
-            Values( chain, feel, ( value, next ) => value.Value = next );
+            Feel( chain, feel, ( value, next ) => value.Value = next );
             SetList( into.Chains, into.Chains.Append( chain ) );
             return chain;
         }
@@ -102,7 +104,7 @@ namespace VfxEditor.Standalone.Core {
                 if( weight > 0.45f && index < model.Rig.Count && model.Rig[index].Bone == bone ) yield return Vector3.Transform( model.Triangles[i].Position, model.Rig[index].ToBone );
         }
 
-        private static void Values( PhybChain chain, PhysicsFeel feel, Action<ParsedSimpleBase<float>, float> set ) {
+        private static void Feel( PhybChain chain, PhysicsFeel feel, Action<ParsedSimpleBase<float>, float> set ) {
             set( chain.Dampening, feel.Damping );
             for( var i = 0; i < chain.Nodes.Count; i++ ) {
                 var (node, last) = (chain.Nodes[i], i == chain.Nodes.Count - 1);
@@ -114,7 +116,9 @@ namespace VfxEditor.Standalone.Core {
             }
         }
 
-        public bool Apply( PhybChain chain, PhysicsFeel feel ) => Run( () => Values( chain, feel, Set ) );
+        public bool Apply( PhybChain chain, PhysicsFeel feel ) => Run( () => Feel( chain, feel, Set ) );
+
+        public bool ApplyAll( IEnumerable<PhybChain> chains, PhysicsFeel feel ) => Run( () => { foreach( var chain in chains ) Feel( chain, feel, Set ); } );
 
         private PhybSimulator NewSimulator() {
             var made = new PhybSimulator( file );
@@ -145,7 +149,7 @@ namespace VfxEditor.Standalone.Core {
 
         // ===== Collision =====
 
-        public static string NameOf( object part ) => part switch { PhybCapsule c => c.Name.Value, PhybSphere s => s.Name.Value, PhybNormalPlane p => p.Name.Value, PhybChain c => c.Nodes.FirstOrDefault()?.BoneName.Value ?? "", _ => "" };
+        public static string NameOf( object part ) => part is PhybChain c ? c.Nodes.FirstOrDefault()?.BoneName.Value ?? "" : PhybParts.NameField( part )?.Value ?? "";
 
         private static IEnumerable<string> Names( PhybCollision c ) => c.Capsules.Select( x => x.Name.Value ).Concat( c.Spheres.Select( x => x.Name.Value ) ).Concat( c.NormalPlanes.Select( x => x.Name.Value ) ).Concat( c.Ellipsoids.Select( x => x.Name.Value ) ).Concat( c.ThreePointPlanes.Select( x => x.Name.Value ) );
 
@@ -228,7 +232,9 @@ namespace VfxEditor.Standalone.Core {
 
         /// <summary>Keeps a chain off a shape, or lets it through.</summary>
         public bool Avoid( PhybChain chain, string name, bool on ) => Run( () => Keep( chain, name, on ) );
-        public bool AvoidAll( string name ) => Run( () => { foreach( var chain in Chains ) Keep( chain, name, true ); } );
+        public bool AvoidAll( params string[] names ) => Run( () => { foreach( var name in names ) foreach( var chain in Chains ) Keep( chain, name, true ); } );
+        /// <summary>Keeps several chains off several shapes, or lets them through.</summary>
+        public bool Avoid( IEnumerable<PhybChain> chains, IEnumerable<string> names, bool on ) => Run( () => { foreach( var name in names ) foreach( var chain in chains ) Keep( chain, name, on ); } );
 
         private void Keep( PhybChain chain, string name, bool on ) {
             var list = chain.Simulator.CollisionObjects;
@@ -254,7 +260,10 @@ namespace VfxEditor.Standalone.Core {
 
         // ===== Both =====
 
-        public void Delete( object part ) => Run( () => {
+        public void Delete( object part ) => Run( () => Remove( part ) );
+
+        private void Remove( object part ) {
+            if( RemoveRare( part ) ) return;
             if( part is PhybChain chain ) {
                 var simulator = chain.Simulator;
                 var at = simulator.Chains.IndexOf( chain );
@@ -271,9 +280,7 @@ namespace VfxEditor.Standalone.Core {
                 return;
             }
             var name = NameOf( part );
-            if( part is PhybCapsule capsule ) SetList( file.Collision.Capsules, file.Collision.Capsules.Where( c => c != capsule ) );
-            else if( part is PhybSphere sphere ) SetList( file.Collision.Spheres, file.Collision.Spheres.Where( c => c != sphere ) );
-            else if( part is PhybNormalPlane plane ) SetList( file.Collision.NormalPlanes, file.Collision.NormalPlanes.Where( c => c != plane ) );
+            Take( part );
             foreach( var simulator in file.Simulation.Simulators ) {
                 var at = simulator.CollisionObjects.FindIndex( c => c.CollisionName.Value == name );
                 if( at < 0 ) continue;
@@ -282,13 +289,19 @@ namespace VfxEditor.Standalone.Core {
                 foreach( var flag in simulator.Chains.SelectMany( c => c.Nodes ).SelectMany( n => new[] { n.CollisionFlag, n.ContinuousCollisionFlag } ).Concat( simulator.Connectors.SelectMany( c => new[] { c.CollisionFlag, c.ContinuousCollisionFlag } ) ) )
                     Set( flag, flag.Value & ( 1u << at ) - 1 | ( at >= 31 ? 0 : flag.Value >> at + 1 << at ) );
             }
-        } );
+        }
 
-        private static string Opposite( string name ) => Regex.Replace( name, "_([lr])(?=$|_)", m => m.Groups[1].Value == "l" ? "_r" : "_l" );
+        private static string Opposite( string name ) => PhybParts.Opposite( name );
         private static readonly Vector3 Flip = new( -1, 1, 1 );
 
         /// <summary>The same on the other side of the body. Null when there is no other side.</summary>
         public object Mirror( object part ) {
+            object made = null;
+            Run( () => made = Reflect( part ) );
+            return made;
+        }
+
+        private object Reflect( object part ) {
             int Other( string bone ) => skeleton.IndexOf( Opposite( bone ) );
             (string, Vector3) Across( string bone, Vector3 offset ) {
                 var to = Other( bone );
@@ -299,7 +312,7 @@ namespace VfxEditor.Standalone.Core {
             if( part is PhybChain chain && chain.Nodes.Count > 1 ) {
                 var taken = Taken();
                 if( chain.Nodes.SkipLast( 1 ).Any( n => Opposite( n.BoneName.Value ) == n.BoneName.Value || Other( n.BoneName.Value ) < 0 || taken.Contains( Opposite( n.BoneName.Value ) ) ) ) return null;
-                Run( () => {
+                {
                     var copy = new PhybChain( file, chain.Simulator );
                     foreach( var (to, from) in new[] { (copy.Dampening, chain.Dampening), (copy.MaxSpeed, chain.MaxSpeed), (copy.Friction, chain.Friction), (copy.CollisionDampening, chain.CollisionDampening), (copy.RepulsionStrength, chain.RepulsionStrength) } ) to.Value = from.Value;
                     copy.Type.Value = chain.Type.Value;
@@ -318,9 +331,9 @@ namespace VfxEditor.Standalone.Core {
                     SetList( chain.Simulator.Chains, chain.Simulator.Chains.Append( copy ) );
                     foreach( var name in Shapes.ToList() ) if( Avoids( chain, name ) ) Keep( copy, Shapes.Contains( Opposite( name ) ) ? Opposite( name ) : name, true );
                     made = copy;
-                } );
+                }
             }
-            else if( part is PhybCapsule capsule ) Run( () => {
+            else if( part is PhybCapsule capsule ) {
                 var copy = new PhybCapsule( file );
                 copy.Name.Value = Free( Opposite( capsule.Name.Value ) );
                 (copy.StartBone.Value, copy.StartOffset.Value) = Across( capsule.StartBone.Value, capsule.StartOffset.Value );
@@ -328,15 +341,24 @@ namespace VfxEditor.Standalone.Core {
                 copy.Radius.Value = capsule.Radius.Value;
                 SetList( file.Collision.Capsules, file.Collision.Capsules.Append( copy ) );
                 made = copy;
-            } );
-            else if( part is PhybSphere sphere ) Run( () => {
+            }
+            else if( part is PhybSphere sphere ) {
                 var copy = new PhybSphere( file );
                 copy.Name.Value = Free( Opposite( sphere.Name.Value ) );
                 (copy.Bone.Value, copy.BoneOffset.Value) = Across( sphere.Bone.Value, sphere.BoneOffset.Value );
                 copy.Thickness.Value = sphere.Thickness.Value;
                 SetList( file.Collision.Spheres, file.Collision.Spheres.Append( copy ) );
                 made = copy;
-            } );
+            }
+            else if( part is PhybNormalPlane plane ) {
+                var copy = new PhybNormalPlane( file );
+                copy.Name.Value = Free( Opposite( plane.Name.Value ) );
+                (copy.Bone.Value, copy.BoneOffset.Value) = Across( plane.Bone.Value, plane.BoneOffset.Value );
+                copy.Normal.Value = this.Across( plane.Bone.Value, copy.Bone.Value, plane.Normal.Value );
+                copy.Thickness.Value = plane.Thickness.Value;
+                SetList( file.Collision.NormalPlanes, file.Collision.NormalPlanes.Append( copy ) );
+                made = copy;
+            }
             return made;
         }
     }

@@ -60,6 +60,7 @@ namespace VfxEditor.DirectX.Model {
         protected override void ResizeResources() {
             ProjMatrix = MatrixHelper.PerspectiveFovLH( ( float )Math.PI / 4.0f, Width / ( float )Height, 0.1f, 100.0f );
 
+            if( Device == null ) return; // standalone: nothing is drawn
             RenderTexture?.Dispose();
             RenderTexture = new Texture2D( Device, new() {
                 Format = Format.B8G8R8A8_UNorm,

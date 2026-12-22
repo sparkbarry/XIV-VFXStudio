@@ -21,6 +21,10 @@ namespace VfxEditor.Standalone.Editor {
         public static Action<AvfxFile> EffectPage { get; set; }
         /// <summary>The material editor's Properties page, from the host.</summary>
         public static Action<Formats.MtrlFormat.MtrlFile> MaterialPage { get; set; }
+        /// <summary>The physics editor's Properties page, from the host.</summary>
+        public static Action<PhybFormat.PhybFile> PhysicsPage { get; set; }
+        /// <summary>The skeleton editor's Properties page, from the host.</summary>
+        public static Action<SklbFormat.SklbFile> SkeletonPage { get; set; }
         /// <summary>Whether the rows that choose what is loaded and what it replaces are open.</summary>
         public static bool SourceOpen { get; set; }
 

@@ -400,15 +400,16 @@ namespace VfxEditor.Standalone.Preview {
             BoneTransform[] idle = null;
             if( Dalamud.DataManager != null ) {
                 try {
-                    Skeleton = LoadSkeleton( Race );
+                    var opened = Opened().ToList();
+                    Skeleton = AsEdited( LoadSkeleton( Race ), opened );
                     if( Skeleton != null ) {
                         FaceSkeleton = null;
-                        foreach( var (slot, part) in sources ) if( PartialSkeleton( Race, slot, part.Path ) is { } partial ) {
+                        foreach( var (slot, part) in sources ) if( AsEdited( PartialSkeleton( Race, slot, part.Path ), opened ) is { } partial ) {
                             Skeleton = Skeleton.Merge( partial );
                             if( slot == EquipSlot.Face ) FaceSkeleton = partial;
                         }
                         // Skeletons open in the editor (a mod's cape or tail bones) join in, so their physics can be watched
-                        foreach( var extra in Opened() ) {
+                        foreach( var extra in opened.Where( o => !o.Source.Replace( '\\', '/' ).Contains( "/skeleton/base/" ) ) ) {
                             try { Skeleton = Skeleton.Merge( extra ); }
                             catch( Exception e ) { errors.Add( $"{System.IO.Path.GetFileName( extra.Source )}: {e.Message}" ); }
                         }
@@ -420,7 +421,10 @@ namespace VfxEditor.Standalone.Preview {
                 }
                 catch( Exception e ) { errors.Add( $"Skeleton: {e.Message}" ); LastError = string.Join( "; ", errors ); }
             }
-            else if( StandInBody.On ) pose = ( Skeleton = LoadSkeleton( Race ) ).WorldMatrices();
+            else if( StandInBody.On ) {
+                Skeleton = LoadSkeleton( Race );
+                pose = ( Skeleton = AsEdited( new HavokSkeleton { Source = $"skl_{Race}b0001.sklb", Names = Skeleton.Names, Parents = Skeleton.Parents, ReferencePose = Skeleton.ReferencePose }, [.. Opened()] ) ).WorldMatrices();
+            }
             PreviewScene.ActorSkeleton = Skeleton;
             PreviewScene.ActorPose = pose;
             PreviewScene.ActorIdle = idle;
@@ -453,6 +457,12 @@ namespace VfxEditor.Standalone.Preview {
 
         /// <summary>Partial skeletons open in the skeleton editor (not a race's base one).</summary>
         public static Func<IEnumerable<HavokSkeleton>> Opened = () => [];
+
+        /// <summary>The same skeleton as it is in the editor, when its file is open there.</summary>
+        private static HavokSkeleton AsEdited( HavokSkeleton skeleton, List<HavokSkeleton> opened ) {
+            static string Name( HavokSkeleton s ) => System.IO.Path.GetFileName( s.Source.Replace( " (mod)", "" ).Replace( '\\', '/' ) );
+            return skeleton == null ? null : opened.Find( o => Name( o ).Equals( Name( skeleton ), StringComparison.OrdinalIgnoreCase ) ) ?? skeleton;
+        }
 
         /// <summary>Base skeleton of a race, following the body ancestor chain when a race has none of its own.</summary>
         public static HavokSkeleton LoadSkeleton( string race, bool vanilla = false ) {

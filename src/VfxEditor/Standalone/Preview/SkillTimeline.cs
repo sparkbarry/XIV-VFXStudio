@@ -60,7 +60,7 @@ namespace VfxEditor.Standalone.Preview {
         /// <summary>Animation folder of the weapon it is performed with (bt_2kt_emp, …), or null.</summary>
         public string Weapon => WeaponMounts.FolderOf( Key );
 
-        private string Race, Key;
+        private string Race, Key = "";
         private readonly Dictionary<string, PapClips> Paps = [];
         private Dictionary<string, (PapClips.Clip Clip, string Race)> ModClips;
 

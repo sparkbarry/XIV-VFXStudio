@@ -17,7 +17,7 @@ namespace VfxEditor.Ui.Components.SplitViews {
 
         protected override bool DrawLeftItem( T item, int idx ) {
             using( var _ = ImRaii.PushId( idx ) ) {
-                if( ImGui.Selectable( UiText.Label( GetText( item, idx ) ), item == Selected ) ) Selected = item;
+                if( ImGui.Selectable( UiText.Label( GetText( item, idx ) ), item == Selected ) ) { Selected = item; VfxEditor.Standalone.Reveal.Click( item ); } // standalone: the preview marks it
             }
 
             if( AllowReorder && UiUtils.DrawDragDrop( Items, item, GetText( item, Items.IndexOf( item ) ), ref DraggingItem, $"{Id}-SPLIT", RecordReorder() ) ) return true;

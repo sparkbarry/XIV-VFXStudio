@@ -12,6 +12,8 @@ namespace VfxEditor.Standalone.Core {
         private readonly byte[] Data;
         private List<(SklbBone Bone, State State)> Original = [];
         public HavokSkeleton Skeleton { get; }
+        /// <summary>The other skeletons mapped to this one, and with how many bones.</summary>
+        public List<string> Mappings { get; }
 
         private sealed record State( string Name, SklbBone Parent, Vector4 Position, Quaternion Rotation, Vector4 Scale, int Lock ) {
             public static State Of( SklbBone b ) => new( b.Name.Value, b.Parent, b.Position.Value, b.Rotation.Quaternion, b.Scale.Value, b.LockTranslation.Value );
@@ -19,7 +21,10 @@ namespace VfxEditor.Standalone.Core {
 
         public SkeletonEdit( byte[] havok ) {
             Data = havok;
-            Skeleton = HavokSkeleton.FromHkaSkeleton( Find( HavokTagFile.Open( havok ) ) );
+            var file = HavokTagFile.Open( havok );
+            Skeleton = HavokSkeleton.FromHkaSkeleton( Find( file ) );
+            Mappings = [.. file.All.Where( o => o.Type == "hkaSkeletonMapper" ).Select( o => o.Get<HkObject>( "mapping" ) ).Where( m => m != null )
+                .Select( m => $"{m.Get<HkObject>( "skeletonA" )?.Get<string>( "name" )} → {m.Get<HkObject>( "skeletonB" )?.Get<string>( "name" )} ({m.List( "simpleMappings" ).Count})" )];
         }
 
         /// <summary>The skeleton the animations use, not the ones it is mapped to.</summary>
@@ -56,7 +61,14 @@ namespace VfxEditor.Standalone.Core {
                 }
                 newBones.Add( written );
                 var (t, r, s) = (state.Position, state.Rotation, state.Scale);
-                newPoses.Add( old != null && (old.Position, old.Rotation, old.Scale) == (t, r, s) ? oldPoses[from] : new[] { t.X, t.Y, t.Z, t.W, r.X, r.Y, r.Z, r.W, s.X, s.Y, s.Z, s.W } );
+                float[] now = [t.X, t.Y, t.Z, t.W, r.X, r.Y, r.Z, r.W, s.X, s.Y, s.Z, s.W];
+                if( old != null ) {
+                    // Every number that was not changed stays exactly as it was in the file: the fourth of a position is not shown, a rotation is made even when it is read
+                    var (a, b, c) = (old.Position, old.Rotation, old.Scale);
+                    float[] shown = [a.X, a.Y, a.Z, a.W, b.X, b.Y, b.Z, b.W, c.X, c.Y, c.Z, c.W];
+                    for( var n = 0; n < now.Length; n++ ) if( now[n] == shown[n] && ( n is < 4 or > 7 || r == b ) ) now[n] = ( ( float[] )oldPoses[from] )[n];
+                }
+                newPoses.Add( now );
             }
             HkList Like( string member, IEnumerable<object> items ) => new( items, ( target[member] as HkList )?.Encoding ?? 2 );
             target.Set( "bones", Like( "bones", newBones ) );

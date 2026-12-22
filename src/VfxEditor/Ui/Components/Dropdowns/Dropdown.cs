@@ -19,7 +19,7 @@ namespace VfxEditor.Ui.Components {
             using var color = ImRaii.PushColor( ImGuiCol.Text, col, isColored );
             using var _ = ImRaii.PushId( idx );
 
-            if( ImGui.Selectable( UiText.Label( GetText( item, idx ) ), item == Selected ) ) Selected = item;
+            if( ImGui.Selectable( UiText.Label( GetText( item, idx ) ), item == Selected ) ) { Selected = item; VfxEditor.Standalone.Reveal.Click( item ); } // standalone: the preview marks it
         }
 
         protected virtual bool DoColor( T item, out Vector4 color ) {
@@ -42,7 +42,7 @@ namespace VfxEditor.Ui.Components {
             if( Selected == null && Items.Count > 0 && VfxEditor.Standalone.Gui.Modern ) Selected = Items[0]; // standalone: shown at once, not after another click
 
             if( Standalone.Editor.Pages.New ) { // standalone
-                Standalone.Editor.Pages.Picker( Items, Selected, GetText, item => Selected = item, DrawControls, () => {
+                Standalone.Editor.Pages.Picker( Items, Selected, GetText, item => { Selected = item; VfxEditor.Standalone.Reveal.Click( item ); }, DrawControls, () => {
                     for( var idx = 0; idx < Items.Count; idx++ ) if( !Standalone.Editor.Pages.Hides( GetText( Items[idx], idx ) ) ) DrawSelectItem( Items[idx], idx );
                 } );
                 ImGui.Dummy( new Vector2( 0, 2 ) );

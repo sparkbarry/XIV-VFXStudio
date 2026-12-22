@@ -8,7 +8,7 @@ using VfxEditor.Standalone.Core;
 namespace VfxEditor.Standalone.Preview {
     /// <summary>Finds who a physics file (.phyb) belongs to, and dresses and moves them so it can be watched.</summary>
     public static class PhysicsStage {
-        private static readonly Regex FileName = new( @"phy_([cdmw]\d{4})([a-z])(\d{4})\.phyb$", RegexOptions.IgnoreCase );
+        private static readonly Regex FileName = new( @"(?:phy|skl)_([cdmw]\d{4})([a-z])(\d{4})\.(?:phyb|sklb)$", RegexOptions.IgnoreCase );
 
         public static bool Knows( string path ) => FileName.IsMatch( path ?? "" );
 
@@ -37,7 +37,7 @@ namespace VfxEditor.Standalone.Preview {
             return found;
         }
 
-        /// <summary>Has the preview character wear what a physics file moves. The user's own character is kept for later.</summary>
+        /// <summary>Has the preview character wear what a physics file moves, or a skeleton file is of. The user's own character is kept for later.</summary>
         public static void Dress( string path ) {
             if( FileName.Match( path ?? "" ) is not { Success: true } m || !Creature.IsHuman( m.Groups[1].Value.ToLowerInvariant() ) ) return;
             string race = m.Groups[1].Value.ToLowerInvariant(), kind = m.Groups[2].Value.ToLowerInvariant();

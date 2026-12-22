@@ -27,7 +27,7 @@ internal sealed partial class PoseWindow {
     private void Column( ActorRig caster, Standalone.Core.HavokSkeleton skeleton ) {
         var s = ImGuiHelpers.GlobalScale;
         ColumnTop( skeleton );
-        if( Working == ( object? )Plugin.PhybManager && preview.PhysicsPanel() ) return;
+        if( preview.RigPanel( Working ) ) return;
         // The panel has the room a person needs; the layers and clips get the rest, and at least a few lines
         var width = ImGui.GetContentRegionAvail().X;
         var body = 12 * ( Math.Clamp( width / 12.5f, BoneLayout.Least * s, 38 * s ) + 3 * s ) + 2 * s;

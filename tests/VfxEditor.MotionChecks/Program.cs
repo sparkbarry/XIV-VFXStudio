@@ -9,6 +9,13 @@ if( args is ["--skill-mod", var folder] ) { SkillEvents.WriteMod( folder ); retu
 var failed = 0;
 void Report( bool ok, string what ) { if( !ok ) failed++; Console.WriteLine( $"{( ok ? "PASS" : "FAIL" )}  {what}" ); }
 
+// "rigging" alone: only the physics and skeleton panels' part, while working on them
+if( args.Length > 0 && args[0] == "rigging" ) {
+    if( args.Length > 1 ) { Rigging.Samples( args[1] ); return 0; } // sample files to open in the program
+    Rigging.Run( Report );
+    return failed == 0 ? 0 : 1;
+}
+
 var skeleton = Body.Make();
 int Bone( string name ) => skeleton.IndexOf( name );
 Matrix4x4[] PoseAt( int f ) => PoseTools.PoseAt( skeleton, null, f );
@@ -236,6 +243,8 @@ Console.WriteLine( "Camera" );
 
 Console.WriteLine( "Split view" );
 SplitChecks.Run( Report );
+
+Rigging.Run( Report );
 
 Console.WriteLine( failed == 0 ? "MOTION CHECKS PASSED" : $"{failed} FAILED" );
 return failed == 0 ? 0 : 1;

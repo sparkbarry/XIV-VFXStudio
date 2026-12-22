@@ -123,6 +123,7 @@ namespace VfxEditor.PhybFormat {
         }
 
         public override void Draw() {
+            if( Standalone.Editor.Pages.New && Standalone.Editor.Pages.PhysicsPage != null ) { Standalone.Editor.Pages.PhysicsPage( this ); return; } // standalone: one page, the list beside it
             ImGui.Separator();
             ImGui.SetCursorPosY( ImGui.GetCursorPosY() + 2 );
 

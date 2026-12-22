@@ -14,6 +14,7 @@ namespace VfxEditor.DirectX {
         public int CurrentRenderId { get; set; } = -1;
 
         public RenderInstance() {
+            if( Plugin.DirectXManager == null ) return; // standalone: files are also read where nothing is drawn (checks)
             Device = Plugin.DirectXManager.Device;
             Ctx = Plugin.DirectXManager.Ctx;
             Plugin.DirectXManager.Instances.Add( this );
@@ -22,7 +23,7 @@ namespace VfxEditor.DirectX {
         protected abstract void ResizeResources();
 
         public virtual void Dispose() {
-            Plugin.DirectXManager.Instances.Remove(this);
+            Plugin.DirectXManager?.Instances.Remove(this);
         }
     }
 }

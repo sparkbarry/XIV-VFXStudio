@@ -158,6 +158,9 @@ namespace VfxEditor.PhybFormat.Simulator {
             return ms.ToArray();
         }
 
+        /// <summary>standalone: the shapes its chains may keep off, for the physics page.</summary>
+        public void DrawCollisions( bool connections ) { if( connections ) CollisionConnectorSplitView.Draw(); else CollisionSplitView.Draw(); }
+
         /// <summary>standalone: whether a chain is one of this simulator's.</summary>
         public bool Holds( object part ) => part is PhybChain chain && Chains.Contains( chain );
 
