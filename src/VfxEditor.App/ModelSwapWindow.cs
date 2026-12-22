@@ -8,8 +8,7 @@ using Thing = VfxEditor.Standalone.Core.ModelSwap.Thing;
 namespace VfxEditor.App;
 
 /// <summary>Makes gear, a minion or a mount look like another: pick what changes, pick what it becomes, see it, keep it as an option.</summary>
-/// <param name="show">Shows a thing in the preview, as it is now or as the game has it; null puts the character back.</param>
-internal sealed unsafe partial class ModelSwapWindow( nint owner, Action<Thing?, bool> show, Action saveOption, Action pack ) {
+internal sealed unsafe partial class ModelSwapWindow {
     public const string Title = "替换模型¦Replace model###ModelSwap";
     public bool IsOpen;
 
@@ -28,6 +27,16 @@ internal sealed unsafe partial class ModelSwapWindow( nint owner, Action<Thing?,
     private int Total;
     private bool Showing;
 
+    private readonly nint owner;
+    private readonly Action<Thing?, bool> show;
+    private readonly Action saveOption, pack;
+
+    /// <param name="show">Shows a thing in the preview, as it is now or as the game has it; null puts the character back.</param>
+    public ModelSwapWindow( nint owner, Action<Thing?, bool> show, Action saveOption, Action pack ) {
+        (this.owner, this.show, this.saveOption, this.pack) = (owner, show, saveOption, pack);
+        New = new( owner, Placed );
+    }
+
     private static float S => ImGuiHelpers.GlobalScale;
 
     /// <summary>Self-test: "kind|what changes|what it becomes".</summary>
@@ -38,7 +47,7 @@ internal sealed unsafe partial class ModelSwapWindow( nint owner, Action<Thing?,
         Choose( ModelSwap.Find( kind, target ) );
         if( parts.Length < 3 ) return;
         if( parts[2] == "local" ) Local = true;
-        else if( File.Exists( parts[2] ) ) { Local = true; Use( parts[2] ); }
+        else if( File.Exists( parts[2] ) ) { Local = true; if( VfxEditor.Standalone.Core.GearImport.Is( parts[2] ) ) New.Start( Target!, parts[2], [] ); else Use( parts[2] ); }
         else Choose( ModelSwap.Find( SourceKind = parts.ElementAtOrDefault( 3 ) ?? kind, parts[2] ) );
     }
 
@@ -108,6 +117,7 @@ internal sealed unsafe partial class ModelSwapWindow( nint owner, Action<Thing?,
         if( kind == Kind ) return;
         (Kind, SourceKind, Target, Source, PickingSource, Query, Status) = (kind, kind, null, null, false, "", "");
         Unplaced.Clear();
+        New.Close();
     }
 
     private static string NameOf( string kind ) => ModelSwap.Kinds.First( k => k.Id == kind ).Name;
@@ -119,6 +129,7 @@ internal sealed unsafe partial class ModelSwapWindow( nint owner, Action<Thing?,
         Finish();
         FinishLocal();
         TakeDropped();
+        New.Finish();
         if( Local ) Watch();
         var group = Array.FindIndex( Groups, g => g.Kinds.Contains( Kind ) );
         var picked = LocalFiles.Pills( "groups", [.. Groups.Select( g => g.Name )], group );

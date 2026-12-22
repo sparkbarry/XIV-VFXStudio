@@ -209,7 +209,7 @@ namespace VfxEditor.Formats.ShpkFormat.Shaders {
             if( ImGui.Button( UiText.Label( "Export" ) ) ) {
                 FileBrowserManager.SaveFileDialog( "Select a Save Location", $".{Extension}", "shader_" + Prefix, Extension, ( ok, res ) => {
                     if( !ok ) return;
-                    File.WriteAllBytes( res, Data );
+                    VfxEditor.Standalone.Core.SlotFxMod.TryWrite( res, Data );
                 } );
             }
 

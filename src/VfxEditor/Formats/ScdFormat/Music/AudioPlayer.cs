@@ -288,7 +288,7 @@ namespace VfxEditor.ScdFormat {
         private void SaveAsDefaultFormatDialog() {
             FileBrowserManager.SaveFileDialog( "Select a Save Location", $".{Entry.Data.GetDefaultExtension()}", "ExportedSound", Entry.Data.GetDefaultExtension(), ( ok, res ) => {
                 if( ok ) {
-                    File.WriteAllBytes( res, Entry.Data.GetDefaultExtensionData() );
+                    VfxEditor.Standalone.Core.SlotFxMod.TryWrite( res, Entry.Data.GetDefaultExtensionData() );
                 }
             } );
         }

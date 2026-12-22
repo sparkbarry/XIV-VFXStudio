@@ -32,6 +32,7 @@ internal sealed class ModWindow( Action<string, string> openFile, Action<string>
     }
 
     private Dictionary<string, List<string>> Skills = [];
+    private bool OnlyEditable;
 
     private void Refresh() {
         Skills = EffectMod.Files( "tmb" ).Where( e => Standalone.Preview.SkillTimeline.IsSkill( e.GamePath ) ).GroupBy( e => e.Option ).ToDictionary( g => g.Key, g => g.Select( e => e.GamePath ).ToList() );
@@ -138,6 +139,8 @@ internal sealed class ModWindow( Action<string, string> openFile, Action<string>
                 ImGui.End();
                 return;
             }
+            var slot = EffectMod.Current.Slot;
+            SlotFxMarks.Card( slot );
             DrawTry( ImGuiHelpers.GlobalScale );
             ImGui.SetNextItemWidth( 120 * ImGuiHelpers.GlobalScale );
             if( Gui.BeginCombo( "##ext", FilterLabel( Extension ) ) ) {
@@ -150,19 +153,30 @@ internal sealed class ModWindow( Action<string, string> openFile, Action<string>
             ImGui.SameLine();
             ImGui.SetNextItemWidth( -1 );
             if( Gui.InputTextWithHint( "##query", "搜索技能或文件名¦Search", ref Query, 128 ) ) Refresh();
+            if( slot != null ) Gui.Checkbox( "只看可改的特效¦Only what can be edited", ref OnlyEditable );
             ImGui.BeginChild( "##files" );
             foreach( var group in Groups ) {
-                if( !ImGui.TreeNodeEx( $"{group.Key} ({group.Count()})###grp_{group.Key}", Query.Length > 0 || Groups.Count <= 2 ? ImGuiTreeNodeFlags.DefaultOpen : ImGuiTreeNodeFlags.None ) ) continue;
+                var shown = group.Where( e => slot == null || !OnlyEditable || slot.Editable( e.FilePath ) ).ToList();
+                if( shown.Count == 0 ) continue;
+                if( !ImGui.TreeNodeEx( $"{group.Key} ({shown.Count})###grp_{group.Key}", Query.Length > 0 || Groups.Count <= 2 ? ImGuiTreeNodeFlags.DefaultOpen : ImGuiTreeNodeFlags.None ) ) continue;
                 if( Skills.TryGetValue( group.Key, out var skills ) ) foreach( var skill in skills ) {
                     if( Gui.SmallButton( $"播放技能 {Path.GetFileNameWithoutExtension( skill )}¦Play {Path.GetFileNameWithoutExtension( skill )}##{skill}" ) ) playSkill( skill );
                 }
-                foreach( var entry in group ) {
+                foreach( var entry in shown ) {
                     var extTag = Path.GetExtension( entry.GamePath ).TrimStart( '.' ).ToUpperInvariant();
                     var label = string.IsNullOrEmpty( Extension ) && extTag.Length > 0
                         ? $"[{extTag}] {Path.GetFileName( entry.GamePath )}##{entry.FilePath}"
                         : $"{Path.GetFileName( entry.GamePath )}##{entry.FilePath}";
+                    var editable = slot?.Editable( entry.FilePath ) != false;
+                    if( slot != null ) {
+                        var (icon, colour) = SlotFxMarks.Mark( editable );
+                        ImGui.TextColored( colour, icon.ToIconString() );
+                        ImGui.SameLine( 0, 6 * ImGuiHelpers.GlobalScale );
+                    }
+                    if( !editable ) ImGui.PushStyleColor( ImGuiCol.Text, Modern.Grey );
                     if( Gui.Selectable( label, false, ImGuiSelectableFlags.AllowDoubleClick ) ) openFile( EffectMod.Extract( entry ), entry.GamePath );
-                    if( ImGui.IsItemHovered() ) Gui.SetTooltip( entry.GamePath );
+                    if( !editable ) ImGui.PopStyleColor();
+                    if( ImGui.IsItemHovered() ) Gui.SetTooltip( slot == null ? entry.GamePath : $"{entry.GamePath}\n{SlotFxMarks.Tip( slot, entry.FilePath )}" );
                 }
                 ImGui.TreePop();
             }

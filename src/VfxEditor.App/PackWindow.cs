@@ -323,6 +323,7 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
         }, () => Change( () => {
             if( Pack.Find( id ) is not { } to ) return;
             foreach( var (path, stored, file) in read ) {
+                if( to.Files.Any( f => f.Whole && f.GamePath == path ) ) { failed.Add( Plain( $"{path}：SlotFX 成品的文件不能单独换¦{path}: a file of a finished SlotFX effect is not replaced by itself" ) ); continue; }
                 if( path.Length > 0 && to.Files.Find( f => f.GamePath == path ) is { } old ) (old.Stored, old.FromMod, old.From) = (stored, false, file);
                 else to.Files.Add( new() { GamePath = path, Stored = stored, From = file } );
             }
@@ -333,6 +334,7 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
     }
 
     private void Swap( ModPack.PackFile row, string file ) {
+        if( row.Whole ) { Say( "SlotFX 成品的文件不能单独换，请把整个成品重新加进来¦A file of a finished SlotFX effect is not replaced by itself; add the whole mod again", true ); return; }
         try {
             var stored = Stored( file, row.GamePath );
             Change( () => (row.Stored, row.FromMod, row.From) = (stored, false, file) );
@@ -390,6 +392,8 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
     private static string NameOf( Edit edit ) => SwapOf( edit ) is { } swap ? $"{swap.Target.Name} → {swap.SourceName}" : Path.GetFileName( edit.Target.Length > 0 ? edit.Target : edit.Key );
 
     private void Put( ModPack.Option option, Edit edit ) {
+        // A finished SlotFX effect stays as it was made
+        if( SlotFx.Is( edit.Target ) || option.Files.Any( f => f.Whole && f.GamePath == edit.Target ) ) { Say( $"SlotFX 的容器文件只读，没有放进去：{edit.Target}¦SlotFX's own files are read-only; not put in: {edit.Target}", true ); return; }
         var old = Opened.TryGetValue( edit.Key, out var from ) && from.Option == option.Id ? Home( from ) : null;
         old ??= edit.Target.Length > 0 ? option.Files.Find( f => f.GamePath == edit.Target ) : null;
         var stored = ModPack.Keep( edit.Data, edit.Target.Length > 0 ? edit.Target : edit.Key );
@@ -1135,7 +1139,8 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
             ImGui.TableNextColumn();
             var top = ImGui.GetCursorScreenPos();
             var (icon, colour) = Modern.Kind( file.GamePath.Length > 0 ? file.GamePath : file.Stored );
-            var slot = SlotFx.Is( file.GamePath );
+            var whole = file.Whole; // part of a finished SlotFX effect: all of it or nothing
+            var slot = whole || SlotFx.Is( file.GamePath );
             if( slot ) (icon, colour) = (FontAwesomeIcon.Star, Modern.Orchid);
             var failed = file.GamePath.Length == 0 || bad.GetValueOrDefault( file.GamePath );
             if( failed ) (icon, colour) = (FontAwesomeIcon.ExclamationTriangle, Modern.Red);
@@ -1143,13 +1148,15 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
             ImGui.PushStyleColor( ImGuiCol.Button, Vector4.Zero );
             ImGui.Button( $"{icon.ToIconString()}##drag", new Vector2( 28 * S, 0 ) );
             ImGui.PopStyleColor( 2 );
-            if( ImGui.IsItemHovered() ) Gui.SetTooltip( "拖到左边别的选项上，就移过去¦Drag it onto another option on the left to move it there" );
-            if( ImGui.BeginDragDropSource() ) { Drag( file ); ImGui.TextUnformatted( Path.GetFileName( file.GamePath ) ); ImGui.EndDragDropSource(); }
+            if( !whole && ImGui.IsItemHovered() ) Gui.SetTooltip( "拖到左边别的选项上，就移过去¦Drag it onto another option on the left to move it there" );
+            if( !whole && ImGui.BeginDragDropSource() ) { Drag( file ); ImGui.TextUnformatted( Path.GetFileName( file.GamePath ) ); ImGui.EndDragDropSource(); }
             ImGui.SameLine( 0, 2 * S );
             ImGui.SetNextItemWidth( -1 );
+            ImGui.BeginDisabled( whole );
             ImGui.PushStyleColor( ImGuiCol.FrameBg, file.GamePath.Length == 0 ? new Vector4( 0.5f, 0.15f, 0.15f, 0.5f ) : Vector4.Zero );
             if( Gui.InputTextWithHint( "##path", file.From.Length > 0 ? $"{Path.GetFileName( file.From )}：填要替换的游戏路径¦{Path.GetFileName( file.From )}: the game path to replace" : "填要替换的游戏路径，例如 vfx/common/eff/xxx.avfx¦The game path to replace", ref file.GamePath, 256, slot ? ImGuiInputTextFlags.ReadOnly : 0 ) ) Dirty = true;
             ImGui.PopStyleColor();
+            ImGui.EndDisabled();
             if( ImGui.IsItemDeactivatedAfterEdit() ) {
                 file.GamePath = ModPack.Game( file.GamePath );
                 // A picture given a texture's path becomes that texture
@@ -1157,7 +1164,7 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
                     try { file.Stored = Stored( ModPack.PathOf( file.Stored ), file.GamePath ); } catch( Exception e ) { Say( e.Message, true ); }
                 Dirty = true;
             }
-            if( ImGui.IsItemHovered() && ImGui.CalcTextSize( file.GamePath ).X > ImGui.GetItemRectSize().X - 8 * S ) ImGui.SetTooltip( file.GamePath );
+            if( ImGui.IsItemHovered( ImGuiHoveredFlags.AllowWhenDisabled ) && ImGui.CalcTextSize( file.GamePath ).X > ImGui.GetItemRectSize().X - 8 * S ) ImGui.SetTooltip( file.GamePath );
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
             ImGui.TextDisabled( Bytes( ModPack.Size( file.Stored ) ) );
@@ -1167,14 +1174,16 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
             if( ImGui.IsItemHovered( ImGuiHoveredFlags.AllowWhenDisabled ) ) Gui.SetTooltip( slot ? "SlotFX 成品不能直接改¦Finished SlotFX files are not edited" : "在编辑器里打开。改完回来，点“更新”就放回这里¦Open in its editor. Back here, \"Update\" puts the changes in" );
             ImGui.EndDisabled();
             ImGui.SameLine();
+            ImGui.BeginDisabled( whole );
             if( Modern.Icon( FontAwesomeIcon.ExchangeAlt, "换成别的文件…¦Use another file…", "swap" ) && NativeDialogs.OpenFile( owner, "替换成¦Replace with", TexImport.IsGame( file.GamePath ) ? TexImport.Patterns : $"*{Path.GetExtension( file.GamePath )}" ) is { } other ) Swap( file, other );
+            ImGui.EndDisabled();
             ImGui.SameLine();
-            if( Modern.Icon( FontAwesomeIcon.TrashAlt, "从选项里移除¦Take out of the option", "remove" ) ) gone = file;
+            if( Modern.Icon( FontAwesomeIcon.TrashAlt, whole ? "移除整个 SlotFX 成品：它的文件不能只留一部分¦Take out the whole SlotFX effect: its files only work together" : "从选项里移除¦Take out of the option", "remove" ) ) gone = file;
             var mouse = ImGui.GetIO().MousePos;
             if( mouse.Y >= top.Y && mouse.Y < top.Y + ImGui.GetFrameHeightWithSpacing() && ImGui.IsWindowHovered( ImGuiHoveredFlags.AllowWhenBlockedByActiveItem ) ) Hovered = file;
             ImGui.PopID();
         }
         ImGui.EndTable();
-        if( gone != null ) Remove( Path.GetFileName( gone.GamePath ), () => option.Files.Remove( gone ) );
+        if( gone != null ) Remove( Path.GetFileName( gone.GamePath ), () => option.Files.RemoveAll( f => f == gone || gone.Whole && f.Whole ) );
     }
 }
