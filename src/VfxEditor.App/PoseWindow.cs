@@ -172,6 +172,7 @@ internal sealed partial class PoseWindow {
             if( Modern.Primary( FontAwesomeIcon.User, "加载默认角色开始摆姿势¦Load default character to pose", Modern.Blue ) ) preview.EnsureIdleCharacter();
             return;
         }
+        FinishPlant( caster, skeleton );
         Toolbar( caster, skeleton );
         if( Status.Length > 0 ) {
             ImGui.PushStyleColor( ImGuiCol.Text, StatusBad ? Modern.Red : Modern.Green );

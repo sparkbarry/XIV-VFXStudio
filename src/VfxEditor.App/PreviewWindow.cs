@@ -326,6 +326,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         var statusHeight = Gui.Modern ? Math.Max( Under, ImGui.GetFrameHeightWithSpacing() ) : ImGui.GetFrameHeightWithSpacing() + ( ShowTransform ? TransformPanel.Height : 0 );
         var size = new Vector2( MathF.Max( 16, avail.X ), MathF.Max( 16, avail.Y - statusHeight ) );
         var rendering = FrameProfile.Now;
+        FollowTrack();
         var outlined = OutlineSelection();
         Look.Render( size, () => {
             if( Skill != null ) Renderer.Render( Skill.Effects, Skill.Scene, Camera );
@@ -672,6 +673,32 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         Camera.FlatByView = true;
     }
 
+    // ===== A camera animation (MMD) =====
+
+    /// <summary>The view there was before the camera animation took it, and how often the view had been turned by hand by then.</summary>
+    private (OrbitCamera.Bookmark View, float Fov, int ByHand)? BeforeTrack;
+
+    /// <summary>While a motion plays with a camera animation, the view is the animation's; turning it by hand lets go and carries on from there.</summary>
+    private void FollowTrack() {
+        var motion = Physics.Path.Length == 0 && ModelShown == null && ( Skill != null || PoseMode );
+        if( BeforeTrack is { } taken && Camera.ByHand != taken.ByHand ) {
+            CameraTrack.Follow = false;
+            BeforeTrack = null;
+            Camera.Fov = taken.Fov;
+            if( !Camera.FlatByView ) Camera.Orthographic = taken.View.Orthographic;
+        }
+        if( motion && CameraTrack.Follow && CameraTrack.Current?.At( Skill?.Time ?? Runtime?.Time ?? 0 ) is { } shot ) {
+            BeforeTrack ??= (Camera.Mark( "" ), Camera.Fov, Camera.ByHand);
+            Camera.Show( Caster is { } caster ? shot.Placed( Matrix4x4.CreateFromQuaternion( caster.Rotation ) * Matrix4x4.CreateTranslation( caster.Position ) ) : shot );
+        }
+        else if( BeforeTrack is { } before ) {
+            BeforeTrack = null;
+            Camera.Fov = before.Fov;
+            Camera.Up = Vector3.UnitY;
+            Camera.GoTo( before.View );
+        }
+    }
+
     // ===== Saved views =====
 
     private static string BookmarksFile => System.IO.Path.Combine( global::VfxEditor.Dalamud.PluginInterface?.ConfigDirectory?.ToString() ?? ".", "cameras.json" );
@@ -710,6 +737,12 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         for( var i = 0; i < sides.Length; i++ ) {
             if( i % 3 != 0 ) ImGui.SameLine();
             if( ImGui.Button( Gui.T( sides[i].Name ), new Vector2( 70 * s, 0 ) ) ) SetView( sides[i].Yaw, sides[i].Pitch );
+        }
+        if( CameraTrack.Current is { } track ) {
+            ImGui.SeparatorText( Gui.T( "镜头动画¦Camera animation" ) );
+            var follow = CameraTrack.Follow;
+            if( ImGui.Checkbox( $"{Gui.T( "跟随¦Follow" )} {track.Name}###followtrack", ref follow ) ) CameraTrack.Follow = follow;
+            if( ImGui.IsItemHovered() ) Gui.SetTooltip( "播放动作时预览按导入的镜头走。手动转动视角会自动取消¦The preview follows the imported camera while the motion plays. Turning the view by hand lets go" );
         }
         ImGui.SeparatorText( Gui.T( "镜头书签¦Saved views" ) );
         var views = Bookmarks;
@@ -1189,6 +1222,8 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     public Action<bool> SetLive = _ => { };
     /// <summary>What "send to game" plays, for its tooltip.</summary>
     public Func<string?> GamePlays = () => null;
+    /// <summary>Where an effect plays in the game, and whether it loops.</summary>
+    public GameStagingMenu? Staging;
 
     /// <summary>Starts a new row when the button would not fit after what is already on this one.</summary>
     private static void Fit( string label ) {
@@ -1213,9 +1248,14 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             Fit( "发送到游戏¦Send to game" );
             var what = GamePlays();
             if( Gui.Button( "发送到游戏¦Send to game" ) ) SendGame();
-            if( ImGui.IsItemHovered() ) Gui.SetTooltip( "把改过的文件作为临时模组放进正在运行的游戏，再在你的角色身上播放" + ( what ?? "正在编辑的内容" )
-                + "（需要游戏里的 VFX Studio 插件，/vfxstudio 查看状态）¦Puts the changed files into the running game as a temporary mod, then plays what is being edited on your character (needs the VFX Studio plugin in the game; /vfxstudio shows it)" );
+            if( ImGui.IsItemHovered() ) Gui.SetTooltip( "把改过的文件作为临时模组放进正在运行的游戏，再播放" + ( what ?? "正在编辑的内容" )
+                + "（需要游戏里的 VFX Studio 插件，/vfxstudio 查看状态）¦Puts the changed files into the running game as a temporary mod, then plays what is being edited (needs the VFX Studio plugin in the game; /vfxstudio shows it)" );
             ImGui.SameLine();
+            if( Staging != null ) {
+                Fit( Staging.Label );
+                Staging.Draw();
+                ImGui.SameLine();
+            }
             Fit( "实时同步¦Live" );
             var live = IsLive();
             if( Gui.Checkbox( "实时同步¦Live", ref live ) ) SetLive( live );
@@ -1223,7 +1263,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             ImGui.SameLine();
             Fit( "停止¦Stop" );
             if( Gui.Button( "停止¦Stop##game" ) ) StopGame?.Invoke();
-            if( ImGui.IsItemHovered() ) Gui.SetTooltip( "停止游戏里正在播放的内容¦Stops what plays in the game" );
+            if( ImGui.IsItemHovered() ) Gui.SetTooltip( "停止游戏里正在播放的内容，循环的特效也会停下¦Stops what plays in the game, looping effects too" );
         }
     }
 

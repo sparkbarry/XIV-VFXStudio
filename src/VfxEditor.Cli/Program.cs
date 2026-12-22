@@ -11,6 +11,7 @@ using VfxEditor;
 using VfxEditor.Cli;
 using VfxEditor.Standalone.Core;
 using VfxEditor.Utils;
+using VfxEditor.Cli;
 
 Console.OutputEncoding = Encoding.UTF8;
 
@@ -58,6 +59,9 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx spec <json> [--out x.pmp|x.avfx] [--render x.png]   build an effect described by Blender
           vfx spec <effect.avfx> --out x.json   take an effect's meshes and their movement to Blender
           vfx template [id] [--main #rrggbb --accent #rrggbb --size 1 --length 1] [--replaces path] [--out x.pmp|x.avfx] [--render x.png]   start from a ready-made effect; no id lists them
+          vfx preset                          list my presets   (save <effect> --name x [--category x --about x] [--nodes particle:0,emitter:*]: keep an effect or parts of it)
+          vfx preset make <preset> [--main #rrggbb --accent #rrggbb --size 1 --length 1] [--into effect] [--out x.pmp|x.avfx] [--render x.png]   use one again
+          vfx preset edit <preset> [--name x --category x --about x] | delete <preset> | export <x.vfxpreset> [preset…] | import <x.vfxpreset>
           vfx project <vfxproj> [--out x.pmp]   show a project, or make a mod from it
           vfx skills <name>                   find skills by name or job
           vfx swap [kind] [what changes] [what it becomes | model.mdl|.glb|.fbx] [--from kind] [--out <pmp>]   replace the model of gear, a minion or a mount
@@ -71,8 +75,9 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx mod <pmp> [text] [--ext avfx]   list a mod's files by option
           vfx mod <pmp> --check               parse + write back every supported file of a mod
           vfx game status|recent|stop|clear   the running game (needs the VFX Studio plugin)
-          vfx game push <game path=local file>... [--play effect|timeline|emote --target X]   show files in the game, then play
+          vfx game push <game path=local file>... [--play effect|timeline|emote --target X] [--on … --loop]   show files in the game, then play
           vfx game play effect|timeline|emote <target>   play on your character (.avfx, .tmb/.pap/timeline key, emote name)
+          vfx game play effect <avfx> [--on self|target|ground] [--loop] [--every <seconds>]   follow you or your target, or stay on the ground; loops until stop
           vfx game timelines <text>           find action timeline keys
           vfx game-test make|play|record <folder>   a round of tests for the game: mod, launchers, a page to tick off (tools/game-test/make.ps1)
           vfx mcdf <file.mcdf> [--extract dir] [--design]   what a Mare character file holds
@@ -1611,6 +1616,12 @@ switch( command ) {
         Console.WriteLine( handed.ToJsonString( pretty ) );
         return handed["ok"]!.GetValue<bool>() ? 0 : 2;
     }
+    case "preset-check": return PresetCommands.Check( Option( "--out" ) ); // vfx preset-check [--out folder]
+    case "preset": {
+        // vfx preset [save|make|edit|delete|export|import] …
+        var presetOptions = new[] { "--main", "--accent", "--size", "--length", "--name", "--replaces", "--into", "--out", "--render", "--view", "--category", "--about", "--nodes", "--kind" }.ToDictionary( o => o, Option );
+        return PresetCommands.Run( argList.Skip( 1 ).ToList(), presetOptions, Flag( "--overwrite" ) );
+    }
     case "spec": {
         // vfx spec <x.json> … [--out x.pmp|x.avfx] [--render x.png]: builds an effect from a description
         var (specOut, specRender, specOver) = (Option( "--out" ), Option( "--render" ), Flag( "--overwrite" ));
@@ -1678,11 +1689,14 @@ switch( command ) {
         return packed["ok"]!.GetValue<bool>() ? 0 : 2;
     }
     case "game": {
-        // vfx game status | recent | character | stop | pose <file.pose>|release | clear | timelines <text> | play <kind> <target> | push <game path=file>… [--play kind --target X]
+        // vfx game status | recent | character | stop | pose <file.pose>|release | clear | timelines <text> | play <kind> <target> | push <game path=file>… [--play kind --target X]; effects: [--on self|target|ground] [--loop] [--every seconds]
         var (playKind, playTarget) = (Option( "--play" ), Option( "--target" ));
+        var (playOn, playLoop, playEvery) = (Option( "--on" ), Flag( "--loop" ), Option( "--every" ));
         var words = argList.Skip( 1 ).ToList();
         JsonObject reply;
         try {
+            var staging = new EffectStaging( EffectStaging.PlaceOf( playOn ), playLoop, playEvery == null ? null
+                : double.TryParse( playEvery, System.Globalization.CultureInfo.InvariantCulture, out var seconds ) ? seconds : throw new ArgumentException( $"--every: {playEvery} is not a number of seconds" ) );
             reply = words.FirstOrDefault() switch {
                 "status" => GameBridge.Status(),
                 "recent" => GameBridge.Send( new JsonObject { ["command"] = "recent" } ),
@@ -1692,10 +1706,10 @@ switch( command ) {
                 "pose" when words.Count > 1 && File.Exists( words[1] ) => GameBridge.Pose( File.ReadAllText( words[1] ) ),
                 "clear" => GameBridge.Send( new JsonObject { ["command"] = "clear" } ),
                 "timelines" when words.Count > 1 => GameBridge.Timelines( string.Join( " ", words.Skip( 1 ) ) ),
-                "play" when words.Count > 2 => GameBridge.Play( words[1], string.Join( " ", words.Skip( 2 ) ) ),
+                "play" when words.Count > 2 => GameBridge.Play( words[1], string.Join( " ", words.Skip( 2 ) ), staging ),
                 "push" when words.Count > 1 => GameBridge.Push( words.Skip( 1 ).Select( pair => pair.Split( '=', 2 ) is [var game, var local] && File.Exists( local )
                     ? new ModExport.Item( game.Trim().Replace( '\\', '/' ).ToLowerInvariant(), File.ReadAllBytes( local ) )
-                    : throw new ArgumentException( $"expected <game path>=<local file>: {pair}" ) ).ToList(), playKind == null ? null : GameBridge.PlayRequest( playKind, playTarget ?? "" ) ),
+                    : throw new ArgumentException( $"expected <game path>=<local file>: {pair}" ) ).ToList(), playKind == null ? null : GameBridge.PlayRequest( playKind, playTarget ?? "", staging ) ),
                 _ => throw new ArgumentException( "vfx game status | recent | character | stop | pose <file.pose>|release | clear | timelines <text> | play <effect|timeline|emote> <target> | push <game path=file>…" ),
             };
         }

@@ -128,6 +128,28 @@ namespace VfxEditor.Standalone.Preview {
         /// <summary>Something wrong over some frames: which foot (or none), how bad at worst (metres).</summary>
         public sealed record Finding( Problem Kind, int Side, int From, int To, float Worst );
 
+        /// <summary>A foot's middle on the ground.</summary>
+        public static Vector3 Middle( Foot foot ) => ( foot.Heel + foot.Toe ) / 2;
+
+        /// <summary>Each stretch one foot is planted (down and nearly still) and still goes further along the ground than <see cref="Slide"/>.</summary>
+        public static List<(int From, int To, float Worst)> Slides( IReadOnlyList<Foot?> feet ) {
+            bool Still( int i, int k ) => k < 0 || k >= feet.Count || feet[k] is not { } other || Vector3.Distance( Middle( feet[i]!.Value ), Middle( other ) ) < Planted;
+            bool Stands( int i ) => feet[i] is { Down: true } && Still( i, i - 1 ) && Still( i, i + 1 );
+            var found = new List<(int, int, float)>();
+            var start = -1;
+            for( var i = 0; i <= feet.Count; i++ ) {
+                var down = i < feet.Count && Stands( i );
+                if( down && start < 0 ) start = i;
+                if( down || start < 0 ) continue;
+                var first = Middle( feet[start]!.Value );
+                var worst = 0f;
+                for( var k = start + 1; k < i; k++ ) worst = Math.Max( worst, Vector3.Distance( Middle( feet[k]!.Value ), first ) );
+                if( i - start >= 4 && worst > Slide ) found.Add( (start, i - 1, worst) );
+                start = -1;
+            }
+            return found;
+        }
+
         /// <summary>
         /// Goes through the frames: planted feet that slide along the ground, feet through it, and the centre of mass
         /// outside the planted feet for a while (more than a quarter second, 5 cm out) while standing.
@@ -138,27 +160,9 @@ namespace VfxEditor.Standalone.Preview {
             for( var f = from; f <= to; f++ ) states.Add( poseAt( f ) is { } pose ? At( skeleton, pose, world, soles ) : new State( new Foot?[2], null, [], 0 ) );
             var found = new List<Finding>();
             for( var side = 0; side < 2; side++ ) {
-                // Each stretch the foot is planted (down and nearly still): how far it went along the ground
-                bool Planted( int i ) {
-                    if( states[i].Feet[side] is not { Down: true } foot ) return false;
-                    var near = new[] { i - 1, i + 1 }.Where( k => k >= 0 && k < states.Count && states[k].Feet[side] != null ).Select( k => states[k].Feet[side]!.Value );
-                    return near.All( other => Vector3.Distance( ( foot.Heel + foot.Toe ) / 2, ( other.Heel + other.Toe ) / 2 ) < PoseBalance.Planted );
-                }
+                var feet = states.Select( x => x.Feet[side] ).ToList();
+                found.AddRange( Slides( feet ).Select( x => new Finding( Problem.Slide, side, from + x.From, from + x.To, x.Worst ) ) );
                 var start = -1;
-                for( var i = 0; i <= states.Count; i++ ) {
-                    var down = i < states.Count && Planted( i );
-                    if( down && start < 0 ) start = i;
-                    if( down || start < 0 ) continue;
-                    var first = states[start].Feet[side]!.Value;
-                    var worst = 0f;
-                    for( var k = start + 1; k < i; k++ ) {
-                        var foot = states[k].Feet[side]!.Value;
-                        worst = Math.Max( worst, Vector3.Distance( ( foot.Heel + foot.Toe ) / 2, ( first.Heel + first.Toe ) / 2 ) );
-                    }
-                    if( i - start >= 4 && worst > Slide ) found.Add( new Finding( Problem.Slide, side, from + start, from + i - 1, worst ) );
-                    start = -1;
-                }
-                start = -1;
                 var deepest = 0f;
                 for( var i = 0; i <= states.Count; i++ ) {
                     var under = i < states.Count && states[i].Feet[side] is { Under: true };
