@@ -48,6 +48,7 @@ internal sealed partial class PoseWindow {
         this.preview = preview;
         this.owner = owner;
         Timeline = new( this );
+        preview.ShowMore = ViewButtons;
     }
 
     private static int Frame => Playback.Host?.Frame ?? 0;
@@ -63,6 +64,7 @@ internal sealed partial class PoseWindow {
         var posing = IsOpen && PoseMode;
         preview.PoseMode = posing;
         preview.Above = IsOpen && ( ShowBones || posing ) ? Overlay : null;
+        preview.UnderPose = IsOpen && Gui.Modern ? Strip : null;
         preview.Grabbing = () => IsOpen && ( Gizmo.Dragging || IkDrag != null || PointDrag != null || ControllerPress != null || ControllerHovered != null && ImGui.IsMouseDown( ImGuiMouseButton.Left ) );
         if( Skeleton is { } skeleton ) PoseTools.Skeleton = skeleton;
         ExportPending();
@@ -76,6 +78,7 @@ internal sealed partial class PoseWindow {
             Body();
         }
         ImGui.End();
+        if( Gui.Modern ) DrawProps();
         LookPopup();
         // The studio docked in the main window comes forward with it; the timeline floating over it stays in sight
         if( raised && Timeline.IsOpen ) ImGui.SetNextWindowFocus();
@@ -137,6 +140,7 @@ internal sealed partial class PoseWindow {
             Chosen.Add( bone );
         }
         if( reveal ) Reveal = true;
+        if( Gui.Modern && Chosen.Contains( bone ) ) { PanelPage = BoneLayout.PageOf( bone ); ShowProps(); }
         if( PoseTools.PageOf( bone ) is var page && !PoseTools.OnPage( bone, Page ) ) { Page = page; Framed = false; }
     }
 
@@ -152,6 +156,7 @@ internal sealed partial class PoseWindow {
         else if( EffectSelection.Key( ImGuiKey.K ) && Chosen.Count > 0 ) { PoseLayer.Remember(); PoseLayer.KeyAll( Frame, Chosen ); Changed(); }
         else if( EffectSelection.Key( ImGuiKey.M ) ) Follow = ( PoseTools.Side )( ( ( int )Follow + 1 ) % 4 );
         else if( EffectSelection.Key( ImGuiKey.UpArrow, ctrl: true ) && Bone != null && Skeleton is { } sk && sk.IndexOf( Bone ) is >= 0 and var i && i < sk.Parents.Length && sk.Parents[i] is >= 0 and var pIdx && pIdx < sk.Names.Length ) Choose( sk.Names[pIdx], false );
+        else if( EffectSelection.Key( ImGuiKey.DownArrow, ctrl: true ) ) ChooseChild();
     }
 
     // ===== The window =====
@@ -162,6 +167,7 @@ internal sealed partial class PoseWindow {
             Pending = null;
             if( PendingFrame is { } goTo && Playback.Host is { } host ) { host.Playing = false; host.Seek( goTo ); PendingFrame = null; }
         }
+        if( Gui.Modern && preview.Caster?.Skeleton == null ) ColumnTop( null );
         if( preview.Caster?.Skeleton == null && global::VfxEditor.Dalamud.DataManager == null ) {
             Modern.Hint( FontAwesomeIcon.InfoCircle, "摆姿势要用游戏里的角色和骨架，但没有找到游戏目录。在 界面 > 设置游戏目录 里指定后重新启动。¦Posing needs the game's characters and skeletons, and no game install was found. Set it in View > Game Folder and restart.", Modern.Amber );
             return;
@@ -173,6 +179,7 @@ internal sealed partial class PoseWindow {
             return;
         }
         FinishPlant( caster, skeleton );
+        if( Gui.Modern ) { Column( caster, skeleton ); return; }
         Toolbar( caster, skeleton );
         if( Status.Length > 0 ) {
             ImGui.PushStyleColor( ImGuiCol.Text, StatusBad ? Modern.Red : Modern.Green );
@@ -181,7 +188,7 @@ internal sealed partial class PoseWindow {
         }
         ImGui.Spacing();
         Pages();
-        BodyMap( caster, skeleton );
+        BodyMap( caster, skeleton, 185 * ImGuiHelpers.GlobalScale );
         Search( skeleton );
         ImGui.Spacing();
         DrawVerticalProperties( caster, skeleton );
@@ -375,9 +382,9 @@ internal sealed partial class PoseWindow {
     /// The page's bones seen from the front, as Brio's posing pages show them: left side blue, right side orange, the
     /// middle white; keyed bones ringed, chosen ones yellow. Click to choose, Ctrl-click to add, wheel zooms, right drag pans.
     /// </summary>
-    private void BodyMap( ActorRig caster, Standalone.Core.HavokSkeleton skeleton ) {
+    private void BodyMap( ActorRig caster, Standalone.Core.HavokSkeleton skeleton, float height ) {
         var s = ImGuiHelpers.GlobalScale;
-        var size = new Vector2( ImGui.GetContentRegionAvail().X, 185 * s );
+        var size = new Vector2( ImGui.GetContentRegionAvail().X, height );
         var corner = ImGui.GetCursorScreenPos();
         ImGui.InvisibleButton( "##map", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight );
         var hovered = ImGui.IsItemHovered();
@@ -539,18 +546,21 @@ internal sealed partial class PoseWindow {
             var other = PoseTools.MirrorBone( Bone );
             if( other != Bone && skeleton.IndexOf( other ) >= 0 ) {
                 ImGui.SameLine();
-                if( Modern.Secondary( FontAwesomeIcon.ExchangeAlt, "镜像到另一侧¦Mirror across" ) ) {
-                    PoseLayer.Remember();
-                    PoseLayer.Clear( other );
-                    foreach( var key in PoseLayer.Bones.GetValueOrDefault( Bone ) ?? [] ) {
-                        PoseLayer.Set( other, key.Frame, PoseTools.MirrorChange( Bone, new( key.Turn, key.Move, key.Size ) ), true, key.Channels );
-                        var made = PoseLayer.Bones[other].Find( k => k.Frame == key.Frame )!;
-                        (made.Ease, made.Curve) = (key.Ease, key.Curve?.ToArray());
-                    }
-                    Changed();
-                }
+                if( Modern.Secondary( FontAwesomeIcon.ExchangeAlt, "镜像到另一侧¦Mirror across" ) ) MirrorAcross( Bone, other );
             }
         } );
+    }
+
+    /// <summary>Gives the bone of the other side this one's keys, as in a mirror.</summary>
+    private void MirrorAcross( string bone, string other ) {
+        PoseLayer.Remember();
+        PoseLayer.Clear( other );
+        foreach( var key in PoseLayer.Bones.GetValueOrDefault( bone ) ?? [] ) {
+            PoseLayer.Set( other, key.Frame, PoseTools.MirrorChange( bone, new( key.Turn, key.Move, key.Size ) ), true, key.Channels );
+            var made = PoseLayer.Bones[other].Find( k => k.Frame == key.Frame )!;
+            (made.Ease, made.Curve) = (key.Ease, key.Curve?.ToArray());
+        }
+        Changed();
     }
 
     private bool Editing;
@@ -572,7 +582,7 @@ internal sealed partial class PoseWindow {
 
     private void IkCard( Standalone.Core.HavokSkeleton skeleton ) {
         if( ShowCard == "ik" ) ImGui.SetNextItemOpen( true );
-        var open = ImGui.CollapsingHeader( $"{FontAwesomeIcon.ProjectDiagram.ToIconString()}  IK / FK", ImGuiTreeNodeFlags.DefaultOpen );
+        var open = ImGui.CollapsingHeader( $"{FontAwesomeIcon.ProjectDiagram.ToIconString()}  IK / FK", Gui.Modern ? 0 : ImGuiTreeNodeFlags.DefaultOpen );
         if( ShowCard == "ik" ) { ImGui.SetScrollHereY( 0 ); ShowCard = null; }
         if( !open ) return;
         IkChains( skeleton );
@@ -599,18 +609,24 @@ internal sealed partial class PoseWindow {
 
     private void Bake() {
         if( !ImGui.CollapsingHeader( $"{FontAwesomeIcon.FileVideo.ToIconString()}  {Gui.T( "写入游戏动作 (pap)¦Write into the game animation (.pap)" )}" ) ) return;
-        var motion = preview.PlayingSkill?.Skill is { } skill ? skill.Motions.Where( m => m.Start <= Frame ).OrderByDescending( m => m.Start ).FirstOrDefault() ?? skill.Motions.FirstOrDefault() : null;
+        var motion = MotionNow();
         ImGui.BeginDisabled( motion == null || !PoseLayer.Any );
-        if( Gui.Button( motion == null ? "写入动作（先播放一个技能）¦Write into the animation (play a skill first)" : $"写入动作 {motion.Clip.Name}¦Write into {motion.Clip.Name}" ) && motion != null ) {
-            if( preview.PlayingSkill!.Skill.PapOf( motion ) is { } pap ) {
-                PapMotionPanel.Bake = (motion.Clip.Name, motion.Start, motion.From, motion.Speed);
-                preview.EditMotion( pap, motion.Clip.Name );
-                Say( "已在动作编辑器里写入；导出模组时会带上¦Written in the animation editor; it goes into the exported mod" );
-            }
-            else Say( "找不到这段动作的 pap¦The animation's .pap was not found", true );
-        }
+        if( Gui.Button( motion == null ? "写入动作（先播放一个技能）¦Write into the animation (play a skill first)" : $"写入动作 {motion.Clip.Name}¦Write into {motion.Clip.Name}" ) && motion != null ) WriteInto( motion );
         ImGui.EndDisabled();
         if( ImGui.IsItemHovered( ImGuiHoveredFlags.AllowWhenDisabled ) ) Gui.SetTooltip( "把摆的姿势和关键帧烘焙进游戏动作（pap）的每一帧，做成模组。只能改这段动作本来就动到的骨骼¦Bakes the posing and its keys into every frame of the game animation (.pap), so a mod carries it. Only bones the animation already moves can change" );
+    }
+
+    /// <summary>The animation that moves the character at this frame.</summary>
+    private SkillTimeline.Motion? MotionNow() =>
+        preview.PlayingSkill?.Skill is { } skill ? skill.Motions.Where( m => m.Start <= Frame ).OrderByDescending( m => m.Start ).FirstOrDefault() ?? skill.Motions.FirstOrDefault() : null;
+
+    private void WriteInto( SkillTimeline.Motion motion ) {
+        if( preview.PlayingSkill!.Skill.PapOf( motion ) is { } pap ) {
+            PapMotionPanel.Bake = (motion.Clip.Name, motion.Start, motion.From, motion.Speed);
+            preview.EditMotion( pap, motion.Clip.Name );
+            Say( "已在动作编辑器里写入；导出模组时会带上¦Written in the animation editor; it goes into the exported mod" );
+        }
+        else Say( "找不到这段动作的 pap¦The animation's .pap was not found", true );
     }
 
     // ===== Files =====
@@ -669,7 +685,7 @@ internal sealed partial class PoseWindow {
     private Vector2? Turning;
 
     /// <summary>A ball to turn the bone with: drag sideways for Y, up and down for X, with Shift for Z.</summary>
-    private bool Trackball( ref Vector3 degrees ) {
+    private bool Trackball( ref Vector3 degrees, bool hints = true ) {
         var side = 110 * ImGuiHelpers.GlobalScale;
         var corner = ImGui.GetCursorScreenPos();
         ImGui.InvisibleButton( "##ball", new Vector2( side ) );
@@ -691,11 +707,12 @@ internal sealed partial class PoseWindow {
                 last = at;
             }
         }
-        ImGui.SameLine();
-        ImGui.BeginGroup();
-        Modern.Hint( "拖动球来转动：左右 Y，上下 X，按住 Shift 为 Z¦Drag the ball: sideways turns Y, up and down X, Shift for Z" );
-        Modern.Hint( "预览里：R 旋转 · G 移动 · S 缩放 · T 切换轴向 · K 打关键帧 · Ctrl 吸附¦In the preview: R turn · G move · S size · T axes · K key · Ctrl snaps" );
-        ImGui.EndGroup();
+        if( !hints && ImGui.IsItemHovered() ) Gui.SetTooltip( "拖动球来转动：左右 Y，上下 X，按住 Shift 为 Z¦Drag the ball: sideways turns Y, up and down X, Shift for Z" );
+        if( hints ) ImGui.SameLine();
+        if( hints ) ImGui.BeginGroup();
+        if( hints ) Modern.Hint( "拖动球来转动：左右 Y，上下 X，按住 Shift 为 Z¦Drag the ball: sideways turns Y, up and down X, Shift for Z" );
+        if( hints ) Modern.Hint( "预览里：R 旋转 · G 移动 · S 缩放 · T 切换轴向 · K 打关键帧 · Ctrl 吸附¦In the preview: R turn · G move · S size · T axes · K key · Ctrl snaps" );
+        if( hints ) ImGui.EndGroup();
         var active = ImGui.IsMouseDown( ImGuiMouseButton.Left ) && Turning != null;
         if( ImGui.IsMouseClicked( ImGuiMouseButton.Left ) && Vector2.Distance( ImGui.GetMousePos(), middle ) <= r ) Turning = ImGui.GetMousePos();
         if( !ImGui.IsMouseDown( ImGuiMouseButton.Left ) ) Turning = null;
@@ -713,11 +730,13 @@ internal sealed partial class PoseWindow {
         var mouse = ImGui.GetMousePos();
         string? nearest = null;
         var best = 10f * ImGuiHelpers.GlobalScale;
+        UnderMouse.Clear();
+        ViewOver = null;
         if( ShowBones || PoseMode ) {
             for( var i = 0; i < skeleton.Count; i++ ) {
                 var name = skeleton.Names[i];
                 if( preview.ScreenOf( caster.Bone( name ) ) is not { } at ) continue;
-                var onPage = PoseTools.OnPage( name, Page ) || Page == PoseTools.Page.All;
+                var onPage = Shows( name );
                 var parent = i < skeleton.Parents.Length ? skeleton.Parents[i] : -1;
                 if( parent >= 0 && parent < skeleton.Names.Length && preview.ScreenOf( caster.Bone( skeleton.Names[parent] ) ) is { } up ) draw.AddLine( up, at, onPage ? 0x70FFFFFFu : 0x28FFFFFFu );
                 var chosen = Chosen.Contains( name );
@@ -726,6 +745,7 @@ internal sealed partial class PoseWindow {
                 draw.AddCircleFilled( at, chosen ? 5 : onPage ? 3 : 1.8f, onPage || chosen ? colour : colour & 0x50FFFFFF );
                 if( !onPage && !chosen ) continue;
                 var distance = Vector2.Distance( at, mouse );
+                if( distance < 10 * ImGuiHelpers.GlobalScale ) UnderMouse.Add( (name, distance) );
                 if( distance < best ) (best, nearest) = (distance, name);
             }
         }
@@ -746,14 +766,20 @@ internal sealed partial class PoseWindow {
         if( hovered && PoseMode && !ImGui.GetIO().WantTextInput && !Gizmo.Over ) SharedKeys();
         if( PoseMode && IkHandles( draw, caster, skeleton, hovered ) ) gizmo = true;
         if( PoseMode && ConstraintHandles( draw, caster, hovered ) ) gizmo = true;
+        if( Gui.Modern ) {
+            RightClickList( hovered );
+            DrawPanelOver( draw, caster, skeleton );
+            PanelOver = [];
+            if( hovered ) ViewOver = ControllerHovered ?? nearest;
+        }
         if( !hovered || gizmo || nearest == null ) return;
         if( preview.ScreenOf( caster.Bone( nearest ) ) is { } there ) {
-            var label = nearest + ( BoneNames.Of( nearest ) is { } c ? " " + c : "" );
+            var label = BoneNames.Full( nearest );
             draw.AddRectFilled( there + new Vector2( 6, -10 ), there + new Vector2( 10, -6 ) + ImGui.CalcTextSize( label ), 0xC0101010, 3 );
             draw.AddText( there + new Vector2( 8, -8 ), 0xFFFFFFFF, label );
         }
         // A click (not a drag that turns the camera) picks the bone
         var picked = PoseMode ? ImGui.IsMouseReleased( ImGuiMouseButton.Left ) && ImGui.GetMouseDragDelta( ImGuiMouseButton.Left, 0 ).Length() < 4 : ImGui.IsMouseClicked( ImGuiMouseButton.Left ) && ImGui.GetIO().KeyAlt;
-        if( picked ) Choose( nearest, ImGui.GetIO().KeyCtrl );
+        if( picked ) Pick( nearest );
     }
 }

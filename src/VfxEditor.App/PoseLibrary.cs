@@ -209,7 +209,7 @@ internal sealed partial class PoseWindow {
             var (changes, _, _) = PoseLayer.ReadPose( pose.Path, skeleton, rest );
             Func<string, bool> only = LibraryScope switch {
                 1 => b => Chosen.Contains( b ),
-                2 => b => PoseTools.OnPage( b, Page ),
+                2 => Shows,
                 _ => _ => true,
             };
             if( LibraryScope == 1 && Chosen.Count == 0 ) { Say( "先选中要套用的骨骼¦Choose the bones to put it on first", true ); return; }

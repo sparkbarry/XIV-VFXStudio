@@ -1085,6 +1085,15 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         }
     }
 
+    /// <summary>The one a skill is aimed at: in the way while posing.</summary>
+    public void ShowTarget( bool on ) => Renderer.ShowTarget = on;
+
+    /// <summary>Looks at the whole character from a little to the side, filling most of the picture's height.</summary>
+    public void FramePerson() {
+        var tall = PreviewScene.ActorModel is { Height: > 0.2f } model ? model.Height : Caster is { Skeleton: { } skeleton } ? skeleton.WorldMatrices().Max( m => m.Translation.Y ) : 1.75f;
+        Camera.GoTo( new( "", new Vector3( 0, tall / 2, 0 ), 0.45f, 0.08f, tall / 0.7f / ( 2 * MathF.Tan( Camera.Fov / 2 ) ), false ) );
+    }
+
     /// <summary>Stands the default character in idle stance when entering Pose Mode with nothing loaded yet.</summary>
     public void EnsureIdleCharacter() {
         if( Caster != null ) return;
@@ -1094,6 +1103,12 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
 
     private void StandFor( string source ) {
         SkeletonShown = source;
+        if( StandInBody.On ) {
+            if( PreviewScene.ActorSkeleton == null ) CharacterSetup.Current.Apply();
+            Play( source, () => SkillTimeline.Still( source, 120 ) );
+            if( Skill != null ) Skill.Endless = true;
+            return;
+        }
         var motions = PhysicsStage.Motions( null );
         if( motions.Count == 0 ) return;
         var (_, pap, clip) = motions.FirstOrDefault( m => m.Label.Contains( "Idle" ) && !m.Label.Contains( "Battle" ) ) is { Pap: not null } idle ? idle : motions[0];

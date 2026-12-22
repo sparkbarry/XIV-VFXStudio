@@ -420,6 +420,7 @@ namespace VfxEditor.Standalone.Preview {
                 }
                 catch( Exception e ) { errors.Add( $"Skeleton: {e.Message}" ); LastError = string.Join( "; ", errors ); }
             }
+            else if( StandInBody.On ) pose = ( Skeleton = LoadSkeleton( Race ) ).WorldMatrices();
             PreviewScene.ActorSkeleton = Skeleton;
             PreviewScene.ActorPose = pose;
             PreviewScene.ActorIdle = idle;
@@ -455,6 +456,7 @@ namespace VfxEditor.Standalone.Preview {
 
         /// <summary>Base skeleton of a race, following the body ancestor chain when a race has none of its own.</summary>
         public static HavokSkeleton LoadSkeleton( string race, bool vanilla = false ) {
+            if( StandInBody.On ) return StandInBody.Make( race );
             if( !Creature.IsHuman( race ) ) return Creature.LoadSkeleton( race );
             for( var r = race; r != null; r = Deformer?.Parent( r ) ) {
                 var path = $"chara/human/{r}/skeleton/base/b0001/skl_{r}b0001.sklb";

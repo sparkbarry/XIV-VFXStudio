@@ -64,7 +64,7 @@ internal sealed partial class PoseWindow {
         var best = 7 * s;
         for( var i = 0; i < skeleton.Count && i < pose.Length; i++ ) {
             var name = skeleton.Names[i];
-            if( ControllersOnPage && Page != PoseTools.Page.All && !PoseTools.OnPage( name, Page ) && !Chosen.Contains( name ) ) continue;
+            if( ControllersOnPage && !Shows( name ) && !Chosen.Contains( name ) ) continue;
             var at = pose[i].Translation;
             var child = ChildOf( skeleton, i );
             var along = child >= 0 && child < pose.Length ? pose[child].Translation - at : Vector3.Zero;
@@ -103,6 +103,7 @@ internal sealed partial class PoseWindow {
             foreach( var points in loops )
                 for( var k = 0; k + 1 < points.Length; k++ ) {
                     var d = DistanceToSegment( mouse, points[k], points[k + 1] );
+                    if( d < 7 * s ) UnderMouse.Add( (name, d) );
                     if( d < best ) (best, ControllerHovered) = (d, name);
                 }
         }
@@ -117,7 +118,7 @@ internal sealed partial class PoseWindow {
         if( hovered && ControllerHovered != null && ImGui.IsMouseClicked( ImGuiMouseButton.Right ) && !Gizmo.Dragging ) RightPress = mouse;
         if( RightPress is { } right && ImGui.IsMouseReleased( ImGuiMouseButton.Right ) ) {
             RightPress = null;
-            if( Vector2.Distance( mouse, right ) < 4 * s && ControllerHovered != null ) EditLook( ControllerHovered );
+            if( Vector2.Distance( mouse, right ) < 4 * s && ControllerHovered != null && !Gui.Modern ) EditLook( ControllerHovered );
         }
         else if( RightPress != null && !ImGui.IsMouseDown( ImGuiMouseButton.Right ) ) RightPress = null;
 
@@ -128,7 +129,7 @@ internal sealed partial class PoseWindow {
             if( !ImGui.IsMouseDown( ImGuiMouseButton.Left ) ) {
                 // Let go without dragging: a click
                 ControllerPress = null;
-                Choose( press.Bone, ImGui.GetIO().KeyCtrl );
+                Pick( press.Bone );
             }
             else if( Vector2.Distance( mouse, press.Mouse ) > 4 * s ) {
                 ControllerPress = null;
@@ -139,7 +140,7 @@ internal sealed partial class PoseWindow {
             }
         }
         if( ControllerHovered != null && ControllerPress == null && !Gizmo.Dragging && hovered )
-            Gui.SetTooltip( $"{ControllerHovered}{( BoneNames.Of( ControllerHovered ) is { } cn ? "  " + cn : "" )}\n{Gui.T( LookOf( ControllerHovered, 0 )?.Moves == true ? "单击选中，拖动移动整个角色¦Click to choose, drag to move the whole character" : "单击选中，拖动旋转（松开保留，右键或 Esc 取消，拖动中按 X/Y/Z 锁轴）¦Click to choose, drag to turn (let go to keep, right click or Esc to cancel, X/Y/Z lock an axis while dragging)" )}\n{Gui.T( "右键：改这个控制器的形状、大小、颜色¦Right click: this controller's shape, size, colour" )}" );
+            Gui.SetTooltip( $"{BoneNames.Full( ControllerHovered )}\n{Gui.T( LookOf( ControllerHovered, 0 )?.Moves == true ? "单击选中，拖动移动整个角色¦Click to choose, drag to move the whole character" : "单击选中，拖动旋转（松开保留，右键或 Esc 取消，拖动中按 X/Y/Z 锁轴）¦Click to choose, drag to turn (let go to keep, right click or Esc to cancel, X/Y/Z lock an axis while dragging)" )}\n{Gui.T( Gui.Modern ? "再点一次选它后面的骨骼；右键列出这里所有的骨骼¦Click again for the bone behind it; right click lists every bone here" : "右键：改这个控制器的形状、大小、颜色¦Right click: this controller's shape, size, colour" )}" );
         return ControllerHovered != null || ControllerPress != null;
     }
 

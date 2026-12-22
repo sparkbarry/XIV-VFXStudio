@@ -439,6 +439,8 @@ float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
         /// <summary>Particles drawn last frame that the ground hides (below it, with depth testing), by node.</summary>
         public readonly Dictionary<VfxEditor.AvfxFormat.AvfxNode, int> BelowGround = new( ReferenceEqualityComparer.Instance );
         public bool ShowCharacters = true;
+        /// <summary>The one a skill is aimed at.</summary>
+        public bool ShowTarget = true;
         private PreviewScene EmptyScene;
         /// <summary>Lets effects shake the camera and blur the picture.</summary>
         public bool ShowCamera = true;
@@ -1311,7 +1313,7 @@ float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
             var lit = Pack( lights );
             // Character meshes first: opaque, depth-writing, so effects are hidden behind the body where they should be.
             // The mesh is uploaded once per model (shaded in actor space); each actor only supplies its world matrix.
-            var meshes = new[] { scene.Caster, scene.Target }.Where( a => a.Model != null && !Stage.HideActors ).Select( a => (Actor: a, a.Model, Bones: a.Model.SkinMatrices( a.Pose, weapons: a == scene.Caster )) )
+            var meshes = new[] { scene.Caster, scene.Target }.Where( a => ( ShowTarget || a != scene.Target ) && a.Model != null && !Stage.HideActors ).Select( a => (Actor: a, a.Model, Bones: a.Model.SkinMatrices( a.Pose, weapons: a == scene.Caster )) )
                 .Concat( scene.Props.Select( p => (scene.Caster, p.Model, p.Bones) ) );
             if( Stage.Current is { } stage ) meshes = meshes.Append( (scene.Caster, stage.Model, stage.Bones) );
             NMatrix Placed( ActorRig actor ) => NMatrix.CreateFromQuaternion( actor.Rotation ) * NMatrix.CreateTranslation( actor.Position );
@@ -1386,6 +1388,7 @@ float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
 
             Vertices.Clear();
             if( !Stage.HideActors ) foreach( var (actor, color) in new[] { (scene.Caster, new NVector4( 0.55f, 0.8f, 1f, 0.55f )), (scene.Target, new NVector4( 1f, 0.55f, 0.5f, 0.45f )) } ) {
+                if( !ShowTarget && actor == scene.Target ) continue;
                 foreach( var (from, to) in ActorRig.Segments ) {
                     if( actor.Skeleton != null && ( actor.Skeleton.IndexOf( from ) < 0 || actor.Skeleton.IndexOf( to ) < 0 ) ) continue; // not a person
                     Vertices.Add( new( actor.Bone( from ), default, color ) );

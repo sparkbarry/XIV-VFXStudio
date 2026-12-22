@@ -454,7 +454,7 @@ internal sealed unsafe partial class HostUi {
     public void PoseFrame( int frame ) { if( Pose != null ) Pose.PendingFrame = frame; }
 
     public void OpenPose( bool toggle = false ) {
-        Pose ??= new( Preview, Hwnd );
+        Pose = MakePose();
         var wasOpen = Pose.IsOpen;
         Pose.IsOpen = !toggle || !Pose.IsOpen;
         Pose.Front = 4;

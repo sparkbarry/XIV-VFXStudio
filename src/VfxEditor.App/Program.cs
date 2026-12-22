@@ -164,6 +164,8 @@ internal static unsafe class Program {
             DeviceHandle = Device.NativePointer,
         } );
 
+        // Self-test: a made-up character to pose where there is no game
+        global::VfxEditor.Standalone.Preview.StandInBody.On = args.Contains( "--stand-in" ) && gamePath == null;
         var preview = new PreviewWindow( Device, Hwnd );
         Ui = new HostUi( gamePath, Hwnd, firstRun, preview, DpiScale, args.Contains( "--modern" ) ? true : args.Contains( "--classic" ) ? false : null );
         if( int.TryParse( GetArg( args, "--workspace" ), out var wsIdx ) ) Ui.UseWorkspace( wsIdx );

@@ -14,11 +14,18 @@ namespace VfxEditor.App;
 internal sealed unsafe partial class PreviewWindow {
     /// <summary>The workspace the preview is in, which says what belongs under it.</summary>
     public Workspace Space = Workspace.All[0];
+    /// <summary>The posing tools and the chosen bone's values, while posing.</summary>
+    public Action? UnderPose;
+    /// <summary>More for the Show menu, from what is being worked on.</summary>
+    public Action? ShowMore;
     /// <summary>Opens or closes the lights.</summary>
     public Action? ToggleLights;
     public Func<bool> LightsOpen = () => false;
     /// <summary>The contents of the split view menu. The button is there once this is set.</summary>
     public Action? SplitMenu;
+
+    /// <summary>Opens the character's settings, from a button elsewhere.</summary>
+    public bool PickCharacter;
 
     private bool Full;
     private int FullFrames;
@@ -37,6 +44,7 @@ internal sealed unsafe partial class PreviewWindow {
         } );
         if( SplitMenu != null ) Menu( FontAwesomeIcon.ThLarge, "分屏¦Split", "同时从几个方向看¦Look from several sides at once", "##split", SplitMenu );
         if( ImGui.Button( $"{FontAwesomeIcon.User.ToIconString()} {Gui.T( "角色¦Character" )} {FontAwesomeIcon.CaretDown.ToIconString()}##characterbutton" ) ) Gui.OpenPopup( "##character" );
+        if( PickCharacter ) { PickCharacter = false; Gui.OpenPopup( "##character" ); }
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "预览里的角色：种族、装备、外观¦The character in the preview: race, gear, looks" );
         Characters.DrawPopup();
         ImGui.SameLine( 0, 4 * s );
@@ -55,6 +63,7 @@ internal sealed unsafe partial class PreviewWindow {
     private void DrawShow() {
         var s = ImGuiHelpers.GlobalScale;
         Gui.Checkbox( "角色¦Actors", ref Renderer.ShowCharacters );
+        if( Renderer.ShowCharacters ) Gui.Checkbox( "目标假人¦Target dummy", ref Renderer.ShowTarget );
         Gui.Checkbox( "地面¦Ground", ref Renderer.ShowGround );
         Gui.Checkbox( "网格¦Grid", ref Renderer.ShowGrid );
         Gui.Checkbox( "模型显示材质贴图¦Models with their textures", ref Renderer.ShowTextures );
@@ -81,6 +90,7 @@ internal sealed unsafe partial class PreviewWindow {
             var distance = scene.TargetDistance;
             if( Gui.SliderFloat( "##target", ref distance, 1, 30, "目标距离 %.1f 米¦target at %.1f m" ) ) scene.TargetDistance = distance;
         }
+        if( UnderPose != null && ShowMore is { } more && Gui.BeginMenu( "骨骼、洋葱皮和轨迹¦Bones, onion skin and paths" ) ) { more(); ImGui.EndMenu(); }
         ImGui.Separator();
         if( Gui.BeginMenu( "校准¦Calibrate" ) ) { DrawCalibration(); ImGui.EndMenu(); }
     }
@@ -146,7 +156,8 @@ internal sealed unsafe partial class PreviewWindow {
 
     private void DrawUnder() {
         var top = ImGui.GetCursorPosY();
-        if( ShowTransform ) Transform.Draw();
+        if( UnderPose is { } pose && ( Space is PoseWorkspace || !ShowTransform ) ) pose();
+        else if( ShowTransform ) Transform.Draw();
         if( Skill != null || Space.Skills ) DrawSkillRow();
         if( PickSkill ) { PickSkill = false; SearchSkills(); Gui.OpenPopup( "##skills" ); }
         SkillPicker();
