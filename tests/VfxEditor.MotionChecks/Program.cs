@@ -153,6 +153,8 @@ Console.WriteLine( "Feet" );
 
 Console.WriteLine( "Other bodies" );
 failed += Retargeting.Run( skeleton );
+Console.WriteLine( "Packing" );
+failed += Packing.Run( skeleton );
 
 Console.WriteLine( "Camera" );
 {

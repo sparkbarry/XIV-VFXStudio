@@ -157,6 +157,17 @@ namespace VfxEditor.Standalone.Preview {
             return layer.Bones.Values.Sum( k => k.Count );
         }
 
+        /// <summary>Puts a plan straight into poses (one a frame, from frame 0; a transform for every bone in its parent's space), leaving the pose layers alone.</summary>
+        public static void Bake( Plan plan, HavokSkeleton skeleton, BoneTransform[][] poses ) {
+            if( !plan.Any ) return;
+            var carrier = skeleton.IndexOf( plan.Carrier );
+            var hips = new Dictionary<string, List<PoseLayer.Key>> { [plan.Carrier] = plan.Hips };
+            for( var f = 0; f < poses.Length; f++ ) {
+                poses[f][carrier].Translation += PoseLayer.At( hips, plan.Carrier, f ).Move;
+                PoseIk.Solve( poses[f], skeleton, f, plan.Feet );
+            }
+        }
+
         /// <summary>How far to move the foot at each frame: onto one spot while it is held, easing to and from its own motion between.</summary>
         private static void Settle( Leg leg, bool loops ) {
             var count = leg.Held.Length;
