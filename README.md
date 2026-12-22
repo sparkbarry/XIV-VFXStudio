@@ -108,7 +108,7 @@ A **standalone desktop** authoring suite built on [VFXEditor](https://github.com
 - **My Presets** (`vfx preset`, MCP): Keep an effect or some of its parts with the textures, models and sounds that are not the game's own; use it again in other colours, sizes and lengths, as a new effect or inside an open one; sort, rename and share as `.vfxpreset`. The window for it is still to come.
 - **Visual VFX Authoring**: Multi-track layer timeline, node graph (`Tab`), batch outliner (recolor/scale/speed/delay), cached high-FPS playback, and shared-data preservation on type switch.
 - **Property Pages**: One-page properties for every kind of effect node, showing common fields first, with search and all / changed filters; the old tabs are still there.
-- **Model Swap & Local Files**: Swap the look of gear, weapons, minions, mounts and more, or use your own `.mdl`, textures (PNG / DDS converted for you) and materials.
+- **Model Swap & Local Files**: Swap the look of gear, weapons, minions, mounts and more, or use your own `.mdl`, textures (PNG / DDS converted for you) and materials, or new glTF / FBX models from Blender (not yet verified in the game). The Blender add-on installs and updates from within the editor and sends models straight to it.
 - **Option Packs**: Combine several `.pmp` files into one mod with options, and edit SlotFX projects.
 - **Offline Animation & Physics**: Auto-opening Pose Timeline (`10–30000` frame cap), joint IK & pinning, rigid-body physics + 3D wind baking, and animation layers.
 - **Mod-Aware & Connected**: Non-destructive `.pmp` browsing (auto-resolving modded `.mtrl`/textures on `.mdl`), `.vfxproj` 1-min autosave, plus Blender, Dalamud live push, CLI, and AI MCP.
