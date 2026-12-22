@@ -115,7 +115,7 @@ internal sealed unsafe partial class PreviewWindow {
         var hovered = !Passive && ImGui.IsItemHovered();
         if( !Passive ) {
             HandleCameraInput( corner, size );
-            Material.Mouse( ModelShown, corner, size, hovered );
+            Material.Mouse( ModelShown ?? WornGear, corner, size, hovered );
             if( Gui.Modern ) DropTarget( corner, size );
         }
         ImGui.PopID();
