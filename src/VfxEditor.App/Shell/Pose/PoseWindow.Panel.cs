@@ -45,6 +45,7 @@ internal sealed partial class PoseWindow {
         }
         PanelMap( skeleton, height );
         PanelName( skeleton );
+        WaitingBones();
         OwnGroups( skeleton );
     }
 
@@ -111,7 +112,7 @@ internal sealed partial class PoseWindow {
 
         if( under != null ) {
             PanelOver = under.Bones;
-            Gui.SetTooltip( under.Bone is { } bone ? $"{BoneNames.Full( bone )}\n{Gui.T( "单击选中，Ctrl 加选，双击连同下面的一串，拖框多选¦Click chooses, Ctrl adds, double click takes the chain below, drag a box for several" )}"
+            Gui.SetTooltip( under.Bone is { } bone ? $"{BoneNames.Full( bone )}{( ExtraBones.Contains( bone ) ? Gui.T( "  （原版骨架没有，游戏里要装这个骨架模组才会动）¦  (not in the game's skeleton; needs the skeleton mod in the game)" ) : "" )}\n{Gui.T( "单击选中，Ctrl 加选，双击连同下面的一串，拖框多选¦Click chooses, Ctrl adds, double click takes the chain below, drag a box for several" )}"
                 : $"{Gui.T( under.Label )}  {Gui.T( $"{under.Bones.Length} 根骨骼¦{under.Bones.Length} bones" )}" );
         }
         if( hovered && ImGui.IsMouseClicked( ImGuiMouseButton.Left ) ) (BoxFrom, BoxMoved) = (mouse, false);
@@ -158,6 +159,7 @@ internal sealed partial class PoseWindow {
         var text = Fit( Gui.T( button.Label ), button.Size.X );
         var size = ImGui.CalcTextSize( text );
         draw.AddText( min + ( button.Size - size ) / 2, chosen ? 0xFF101010 : 0xFFF0F0F0, text );
+        if( button.Bone != null && ExtraBones.Contains( button.Bone ) ) draw.AddRectFilled( new Vector2( min.X + 5 * s, max.Y - 4 * s ), new Vector2( max.X - 5 * s, max.Y - 2 * s ), 0xFFFFD060, s ); // only a skeleton mod has it
         if( button.Bones.Any( PoseLayer.Bones.ContainsKey ) ) draw.AddCircleFilled( new Vector2( max.X - 5 * s, min.Y + 5 * s ), 3.2f * s, Playback.RecordColor );
     }
 
@@ -188,6 +190,10 @@ internal sealed partial class PoseWindow {
             if( KeyedOnly && !PoseLayer.Bones.ContainsKey( name ) || Query.Length > 0 && !BoneNames.Matches( name, Query ) ) continue;
             any = true;
             BoneRow( name, $"{i}" );
+        }
+        foreach( var name in PoseLayer.Bones.Keys.Where( Lacks ).Where( n => Query.Length == 0 || BoneNames.Matches( n, Query ) ) ) {
+            any = true;
+            Gui.TextDisabled( $"{BoneNames.Full( name )}（这个骨架没有）¦{BoneNames.Full( name )} (not in this skeleton)" );
         }
         if( !any ) Gui.TextDisabled( Query.Length > 0 ? "没有找到这样的骨骼¦No such bone" : "还没有改过任何骨骼¦No bone has been posed yet" );
         ImGui.EndChild();

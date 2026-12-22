@@ -16,7 +16,7 @@ internal static class SkillEvents {
     private static void Set<T>( object entry, string field, T value ) => ( SkillTimeline.Field<T>( entry, field ) ?? throw new ArgumentException( field ) ).Value = value;
 
     /// <summary>A timeline with effects and sounds at the frames asked for.</summary>
-    private static byte[] Timeline( int length, (int At, int Length, string Path, Vector3 Where)[] effects, (int At, string Path)[] sounds, string clip = null ) {
+    internal static byte[] Timeline( int length, (int At, int Length, string Path, Vector3 Where)[] effects, (int At, string Path)[] sounds, string clip = null ) {
         var tmb = Read( File.ReadAllBytes( Path.Combine( AppContext.BaseDirectory, "Files", "default_pap_tmb.tmb" ) ) );
         tmb.AllEntries.Clear();
         foreach( var old in tmb.AllTracks ) old.Entries.Clear();

@@ -6,6 +6,7 @@ using static VfxEditor.Standalone.Preview.PoseBalance;
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 // A mod with skills of its own, for looking at the program where there is no game
 if( args is ["--skill-mod", var folder] ) { SkillEvents.WriteMod( folder ); return 0; }
+if( args is ["--skeletons", var skeletons] ) { Skeletons.Write( skeletons ); return 0; }
 var failed = 0;
 void Report( bool ok, string what ) { if( !ok ) failed++; Console.WriteLine( $"{( ok ? "PASS" : "FAIL" )}  {what}" ); }
 
@@ -245,6 +246,7 @@ Console.WriteLine( "Split view" );
 SplitChecks.Run( Report );
 
 Rigging.Run( Report );
+Skeletons.Check( Report );
 
 Console.WriteLine( failed == 0 ? "MOTION CHECKS PASSED" : $"{failed} FAILED" );
 return failed == 0 ? 0 : 1;

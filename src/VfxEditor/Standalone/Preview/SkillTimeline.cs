@@ -95,7 +95,7 @@ namespace VfxEditor.Standalone.Preview {
                 skill.Actor = Creature.Load( from );
                 race = from;
             }
-            skill.Motions.Add( new Motion( 0, frames, clip, 0, 1, CharacterSetup.LoadSkeleton( from, vanilla: true ), from == race ) );
+            skill.Motions.Add( new Motion( 0, frames, clip, 0, 1, CharacterSetup.TracksOf( from, clip.Animation ), from == race ) );
             skill.Add( clip.Timeline, 0, 0, float.MaxValue, 1, clip.Name, 1 );
             skill.Arrange();
             skill.Length = skill.Effects.Select( e => e.Start + e.Length ).Append( frames ).Max();
@@ -182,7 +182,7 @@ namespace VfxEditor.Standalone.Preview {
                 length = Math.Max( 1, Value<int>( entry, "Duration", 50 ) );
                 if( end > from ) speed = ( end - from ) / length;
             }
-            Motions.Add( new Motion( at, length, found.Clip, from, speed, CharacterSetup.LoadSkeleton( found.Race, vanilla: true ), found.Race == Race ) );
+            Motions.Add( new Motion( at, length, found.Clip, from, speed, CharacterSetup.TracksOf( found.Race, found.Clip.Animation ), found.Race == Race ) );
             Add( found.Clip.Timeline, at, from, from + length * speed, speed, name, depth + 1 );
         }
 

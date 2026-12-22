@@ -90,14 +90,6 @@ internal sealed partial class PoseWindow {
         SkeletonRow( width );
     }
 
-    /// <summary>Whose skeleton is in the preview.</summary>
-    private void SkeletonRow( float width ) {
-        var name = CharacterPanel.RaceName( CharacterSetup.Current.Race );
-        var mods = CharacterSetup.Current.BaseMods.Count > 0 ? "自定义骨架¦custom skeleton" : "原版骨架¦the game's skeleton";
-        if( ImGui.Button( $"{FontAwesomeIcon.Bone.ToIconString()}  {Fit( $"{Gui.T( name )} · {Gui.T( mods )}", width - 50 * ImGuiHelpers.GlobalScale )} {FontAwesomeIcon.CaretDown.ToIconString()}###skeleton", new Vector2( width, 0 ) ) ) CharacterMenu();
-        if( ImGui.IsItemHovered() ) Gui.SetTooltip( "预览和骨骼面板用的骨架¦The skeleton the preview and the bone panel use" );
-    }
-
     /// <summary>The animations in the open .pap; the one chosen plays.</summary>
     private static void Clips() {
         if( Plugin.PapManager?.Managers.Select( m => m.ActiveDocument ).FirstOrDefault( d => d?.File != null )?.File is not { } pap || pap.Animations.Count == 0 ) return;

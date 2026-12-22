@@ -798,7 +798,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     public IEnumerable<string> ShaderProblems => Renderer.ShaderProblems;
     public SkillPlayer? PlayingSkill => Skill;
     public string PlayingSkillPath => SkillPath;
-    private string SkillRace = "";
+    private string SkillBones = "";
     private string SkillQuery = "";
     private string SkillError = "";
     private List<(string Path, string Label)> SkillChoices = [];
@@ -867,10 +867,16 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             if( doc?.File is { } pap && pap.Havok.Length >= 16 ) {
                 global::VfxEditor.Standalone.Editor.PapMotionPanel.Choose( pap );
                 if( !global::VfxEditor.Standalone.Editor.PapMotionPanel.Front( pap ) && ( pap.AnimationsDropdown.GetSelected() ?? pap.Animations.FirstOrDefault() ) is { } item ) {
-                    var key = (System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode( pap ), item.GetName());
-                    if( key != ClipShown ) {
+                    var key = (System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode( pap ), item.GetName(), pap.Command.Changes);
+                    var edited = key.Item1 == ClipShown.File && key.Item2 == ClipShown.Clip;
+                    if( key != ClipShown && !( edited && ImGui.IsAnyItemActive() ) ) {
+                        // The same animation, changed (posed, fitted, undone): it goes on from where it is
+                        var (at, running) = (Skill == null ? 0 : ( int )Skill.Time, Playing);
                         ClipShown = key;
-                        try { PlayClip( pap.ToBytes(), pap.Animations.IndexOf( item ), item.GetName() ); }
+                        try {
+                            PlayClip( pap.ToBytes(), pap.Animations.IndexOf( item ), item.GetName() );
+                            if( edited ) (SeekTarget, Playing) = (at, running);
+                        }
                         catch( Exception e ) { Dalamud.Error( e, "Animation preview" ); }
                     }
                 }
@@ -1039,7 +1045,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     }
 
     /// <summary>The animation (file and name) and the skill timeline last shown by themselves, so they start once.</summary>
-    private (int File, string Clip) ClipShown;
+    private (int File, string Clip, int Changes) ClipShown;
     private string TimelineShown = "";
 
     // ===== Something being replaced =====
@@ -1214,7 +1220,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             if( !physics ) Physics.Close();
             Again = () => Play( path, load );
             var distance = ( Skill?.Scene ?? Runtime?.Scene )?.TargetDistance ?? 6;
-            SkillRace = CharacterSetup.Current.Race;
+            SkillBones = CharacterSetup.Current.SkeletonKey;
             PhysicsSway.OpenFile = OpenPhysics;
             HeardSounds.Clear();
             if( path != SkillPath ) CustomLength = null;
@@ -1266,7 +1272,11 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     public string SkillProblem => SkillError;
 
     private void UpdateSkill( float deltaSeconds ) {
-        if( SkillRace != CharacterSetup.Current.Race ) Again();
+        if( SkillBones != CharacterSetup.Current.SkeletonKey ) {
+            // Other bones, the same moment
+            if( Physics.Path.Length > 0 ) Again(); else ReloadSkill();
+            SkillBones = CharacterSetup.Current.SkeletonKey;
+        }
         if( SeekTarget >= 0 ) {
             Skill.Reset();
             while( Skill.Time < SeekTarget ) Skill.Step();

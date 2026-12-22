@@ -359,8 +359,9 @@ public sealed class McpTools( EditorSession session ) {
         [Description( "slot=path entries (game path or local .mdl/.fbx/.glb); slot= clears it / 槽位=路径" )] string[]? parts = null,
         [Description( "Remove every mod/file part first / 先清空槽位" )] bool clearSlots = false,
         [Description( "Fill empty slots with the bare body / 空槽位使用基础身体" )] bool? baseBody = null,
-        [Description( "Mods underneath everything, replacing the list: custom skeletons (IVCS), body replacements; [] for none / 基础模组（骨架、身体）" )] string[]? baseMods = null ) =>
-        Out( session.Character( preset, race, mod, attachSlot, parts, clearSlots, baseBody, baseMods ) );
+        [Description( "Mods underneath everything, replacing the list: custom skeletons (IVCS), body replacements; [] for none / 基础模组（骨架、身体）" )] string[]? baseMods = null,
+        [Description( "Whose bones: 'game', a local .sklb, or a skeleton mod (IVCS) / 用谁的骨架：game 为原版，也可以是本地 .sklb 或骨架模组" )] string? skeleton = null ) =>
+        Out( session.Character( preset, race, mod, attachSlot, parts, clearSlots, baseBody, baseMods, skeleton ) );
 
     [McpServerTool( Name = "vfx_make_texture", Destructive = false, OpenWorld = false )]
     [Description( "Make an effect texture (flare, ring, fire, smoke, lightning, magic circle, noise…) with a generator and return it as PNG with the generator's settings. An unknown type lists all of them. Can save it, or add it to an open effect and put it on particles / 生成特效贴图（光晕、火焰、魔法阵、噪声等），可直接用到粒子上" )]
