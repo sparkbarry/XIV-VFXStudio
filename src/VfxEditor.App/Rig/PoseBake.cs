@@ -53,9 +53,11 @@ internal sealed partial class PoseWindow {
         ImGui.EndChild();
         var picked = free.Where( c => !LeftOut.Contains( c.Chain ) ).ToList();
         var whole = picked.Count == chains.Count;
+        var hint = ImGui.GetCursorPosY();
         ImGui.PushTextWrapPos( ImGui.GetCursorPosX() + 300 * s );
         Modern.Hint( whole ? "全部烘焙后实时物理会关掉（避免摆两次）¦With all of them baked, live physics goes off (so nothing sways twice)" : "没选的继续按物理实时摆；选中的只按关键帧动，静音那一层就恢复¦The others go on swaying live; those chosen move by their keys, until the layer is muted" );
         ImGui.PopTextWrapPos();
+        ImGui.SetCursorPosY( hint + 2 * ImGui.GetTextLineHeight() + 8 * s ); // as tall with either, so that the button stays where it is
         if( !Modern.Primary( FontAwesomeIcon.Wind, $"烘焙 {picked.Count} 条¦Bake {picked.Count}", Modern.Blue, picked.Count > 0 ) ) return;
         ImGui.CloseCurrentPopup();
         PoseLayer.Remember();
