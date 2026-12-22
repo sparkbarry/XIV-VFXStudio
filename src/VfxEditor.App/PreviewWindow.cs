@@ -70,6 +70,8 @@ internal sealed unsafe class PreviewWindow : IDisposable {
     }
 
     private readonly CharacterPanel Characters;
+    /// <summary>The material editor's side of the preview: marks, clicks on gear, dyes.</summary>
+    public readonly MaterialView Material;
     public readonly EffectSelection Selection = new();
     internal readonly ViewportTools Tools;
     private int SeenVersion;
@@ -83,6 +85,11 @@ internal sealed unsafe class PreviewWindow : IDisposable {
         Look = new PreviewLookPanel( device, Renderer );
         Playback.Host = new Controls( this );
         Characters = new CharacterPanel( hwnd );
+        Material = new( Renderer ) { Changed = () => {
+            MtrlStamp++;
+            MdlMaterials.Forget();
+            CharacterSetup.Current.Apply();
+        } };
         Hwnd = hwnd;
         Tools = new ViewportTools( Selection, Camera ) { Seen = place => Renderer.Pick( Runtime, Camera, place ) };
         Transform = new TransformPanel( Selection, Tools );
@@ -323,6 +330,7 @@ internal sealed unsafe class PreviewWindow : IDisposable {
         var rendering = FrameProfile.Now;
         FollowTrack();
         var outlined = OutlineSelection();
+        Material.Update( ModelShown, MtrlStamp );
         Look.Render( size, () => {
             if( Skill != null ) Renderer.Render( Skill.Effects, Skill.Scene, Camera );
             else if( Others.Count > 0 && Runtime != null ) Renderer.Render( [Runtime, .. Others], Runtime.Scene, Camera );
@@ -343,6 +351,7 @@ internal sealed unsafe class PreviewWindow : IDisposable {
         ImGui.InvisibleButton( "##viewport", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight | ImGuiButtonFlags.MouseButtonMiddle );
         HandleCameraInput( imagePos, size );
         var hovered = ImGui.IsItemHovered();
+        Material.Mouse( ModelShown, imagePos, size, hovered );
         var focused = ImGui.IsWindowFocused( ImGuiFocusedFlags.RootAndChildWindows );
         if( focused && !Tools.Busy && !ImGui.GetIO().WantTextInput ) HandleKeys();
         if( Skill != null && Physics.Path.Length > 0 ) Physics.Draw( Camera, imagePos, size, hovered, focused );
@@ -359,6 +368,7 @@ internal sealed unsafe class PreviewWindow : IDisposable {
 
         if( ModelShown != null || ModelNote.Length > 0 ) {
             var note = Gui.T( ModelNote ) + "\n" + Gui.T( "拖动旋转视角，滚轮缩放；切回其他编辑器时角色回来¦Drag to turn the view, wheel to zoom; the character comes back with another editor" );
+            if( Material.Say( Gui.ShownEditor?.Group == ( object? )Plugin.MtrlManager ) is { Length: > 0 } about ) note += "\n" + about;
             ImGui.GetWindowDrawList().AddText( imagePos + new Vector2( 10, 10 ), 0xFFDDDDDD, note );
         }
         else if( CurrentFile == null && Skill == null ) {
@@ -553,6 +563,8 @@ internal sealed unsafe class PreviewWindow : IDisposable {
         if( Gui.Tool( FontAwesomeIcon.Home, "重置视角¦Reset view" ) ) Camera.Reset();
         ImGui.SameLine();
         Characters.DrawButton();
+        ImGui.SameLine();
+        Material.DrawButtons();
 
         ImGui.SameLine();
         if( Gui.Tool( FontAwesomeIcon.SlidersH, "校准¦Calibrate" ) ) Gui.OpenPopup( "##calibration" );
@@ -655,6 +667,7 @@ internal sealed unsafe class PreviewWindow : IDisposable {
         else if( Key( ImGuiKey.LeftArrow, shift: true ) ) Seek( 0 );
         else if( Key( ImGuiKey.RightArrow, shift: true ) ) Seek( last );
         else if( Key( ImGuiKey.Home ) ) Camera.Reset();
+        else if( ModelShown != null && Key( ImGuiKey.J ) ) Material.On = !Material.On;
         else if( Key( ImGuiKey.N ) ) ToggleOutliner?.Invoke();
         else if( Key( ImGuiKey.K, shift: true ) ) Playback.AutoKey = !Playback.AutoKey;
         else if( Key( ImGuiKey.Tab ) ) OpenGraph?.Invoke();
@@ -921,21 +934,18 @@ internal sealed unsafe class PreviewWindow : IDisposable {
         var now = ImGui.GetTime();
         if( now - LastMtrlProbe < 0.25 ) return;
         LastMtrlProbe = now;
-        var h = 17;
+        var h = new HashCode();
         if( Plugin.MtrlManager != null ) {
             foreach( var manager in Plugin.MtrlManager.Managers ) {
                 foreach( var doc in manager.Documents ) {
                     if( doc?.File == null ) continue;
-                    h = unchecked( h * 31 + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode( doc.File ) );
-                    var bytes = doc.File.ToBytes();
-                    h = unchecked( h * 31 + bytes.Length );
-                    // Sample color table & header bytes cheaply for live color slider feedback
-                    for( var i = 0; i < bytes.Length; i += 17 ) h = unchecked( h * 31 + bytes[i] );
+                    h.Add( System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode( doc.File ) );
+                    h.AddBytes( doc.File.ToBytes() ); // all of it: one colour is six bytes
                 }
             }
         }
-        if( h != LastMtrlCmdHash ) {
-            LastMtrlCmdHash = h;
+        if( h.ToHashCode() is var seen && seen != LastMtrlCmdHash ) {
+            LastMtrlCmdHash = seen;
             MtrlStamp++;
             MdlMaterials.Forget();
         }

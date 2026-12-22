@@ -58,6 +58,11 @@ namespace VfxEditor.Formats.MtrlFormat {
         public bool DyeTableEnabled => Flags.HasFlag( TableFlags.Dyeable );
 
         private MtrlTableBase Table;
+        /// <summary>standalone: the colour table in use, for the preview; null without one.</summary>
+        public MtrlTableBase ColorTable => ColorTableEnabled ? Table : null;
+        /// <summary>standalone: the texture chosen while the textures are on the screen, else null.</summary>
+        public string ShownTexture => ImGui.GetFrameCount() - TexturesSeenAt <= 1 ? TextureView.GetSelected()?.Path.Value : null;
+        private int TexturesSeenAt = -10;
 
         private readonly ParsedFlag<ShaderFlagOptions> ShaderOptions = new( "Shader Options" );
         private readonly ParsedUIntHex ShaderFlags = new( "Shader Flags" );
@@ -261,7 +266,7 @@ namespace VfxEditor.Formats.MtrlFormat {
             if( !tabBar ) return;
 
             if( ColorTableEnabled && Table != null ) {
-                using var tab = ImRaii.TabItem( UiText.Label( "Color Table" ) );
+                using var tab = ImRaii.TabItem( UiText.Label( "Color Table" ), Standalone.Reveal.Tab( Table.Holds( Standalone.Reveal.Target ) ) ); // standalone: opens for a row picked in the preview
                 if( tab ) Table?.Draw();
             }
 
@@ -270,7 +275,7 @@ namespace VfxEditor.Formats.MtrlFormat {
             }
 
             using( var tab = ImRaii.TabItem( UiText.Label( "Textures" ) ) ) {
-                if( tab ) TextureView.Draw();
+                if( tab ) { TextureView.Draw(); TexturesSeenAt = ImGui.GetFrameCount(); } // standalone
             }
 
             using( var tab = ImRaii.TabItem( UiText.Label( "UV Sets" ) ) ) {

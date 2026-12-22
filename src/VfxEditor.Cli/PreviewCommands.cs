@@ -16,6 +16,12 @@ internal static class PreviewCommands {
                 Console.WriteLine( wrong == 0 ? "PREVIEW CHECK PASSED" : $"PREVIEW CHECK: {wrong} FAILED" );
                 return wrong == 0 ? 0 : 1;
             }
+            case "material-check": {
+                if( option( "--mod" ) is { } mod ) { MaterialCheck.WriteMod( mod ); Console.WriteLine( $"wrote {mod}" ); return 0; }
+                var wrong = MaterialCheck.Run( device, Console.WriteLine, option( "--out" ) );
+                Console.WriteLine( wrong == 0 ? "MATERIAL CHECK PASSED" : $"MATERIAL CHECK: {wrong} FAILED" );
+                return wrong == 0 ? 0 : 1;
+            }
             case "preview-bench": {
                 var frames = int.TryParse( option( "--frames" ), out var asked ) ? Math.Clamp( asked, 5, 1000 ) : 40;
                 var effects = rest.Where( r => r.EndsWith( ".avfx" ) ).Select( path => (Path.GetFileName( path ), ( AvfxFile )FormatRegistry.Parse( FormatRegistry.ReadBytes( path, out _ ), path, verify: false )) ).ToList();

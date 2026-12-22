@@ -369,8 +369,8 @@ namespace VfxEditor.Standalone.Preview {
                 try { LoadedPreset = CharaDat.Read( ResolvePreset( Preset ) ); }
                 catch( Exception e ) { LastError = $"Preset: {e.Message}"; }
             }
-            CharacterLook.Current = LoadedMcdf?.ReadLook() is { } worn ? CharacterLook.Of( worn.Clan, worn.Gender, worn.HairColour, worn.Highlight, worn.Highlighted, worn.FeatureColour, worn.Features )
-                : LoadedPreset is { } chosen ? CharacterLook.Of( chosen.Tribe, chosen.Gender, chosen["hair_color"], chosen["highlight_color"], ( chosen["highlight_flags"] & 0x80 ) != 0, chosen["facial_feature_color"], chosen["facial_features"] )
+            CharacterLook.Current = LoadedMcdf?.ReadLook() is { } worn ? CharacterLook.Of( worn.Clan, worn.Gender, worn.HairColour, worn.Highlight, worn.Highlighted, worn.FeatureColour, worn.Features ).With( worn.Clan, worn.Gender, worn.SkinColour, worn.EyeColour )
+                : LoadedPreset is { } chosen ? CharacterLook.Of( chosen.Tribe, chosen.Gender, chosen["hair_color"], chosen["highlight_color"], ( chosen["highlight_flags"] & 0x80 ) != 0, chosen["facial_feature_color"], chosen["facial_features"] ).With( chosen.Tribe, chosen.Gender, chosen["skin_color"], chosen["right_eye_color"] )
                 : CharacterLook.Default with { Features = 0 };
             if( BaseBody && Dalamud.DataManager != null ) {
                 foreach( var (slot, path) in BaseBodyPaths( Race, LoadedPreset ) ) sources[slot] = new PartSource { Kind = "game", Path = path };

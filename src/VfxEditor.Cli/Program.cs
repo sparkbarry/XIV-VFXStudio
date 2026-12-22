@@ -86,6 +86,7 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx render <avfx> ... [--ground] [--no-occlude] [--ground-height m]   the ground and what it hides
           vfx render ... [--light night|off]   effects in the colours the game shows, or as in the file
           vfx preview-check                   the preview's colours against those measured in the game, and its automatic quality
+          vfx material-check [--out <folder>] [--mod x.pmp]   colour rows on a made-up garment: what is marked, what a click finds, dyes (--mod: that garment as a mod)
           vfx preview-bench [avfx]... [--frames 40]   how long the graphics card needs at every preview quality
           vfx game-compare start <folder> <avfx>...   begin a set of game screenshots to compare the preview with
           vfx game-compare <folder> [--accept]     render the set, write report.html and say what came closer to the game (--accept: later runs compare with this one)
@@ -444,7 +445,7 @@ switch( command ) {
         Console.WriteLine( session.MakeTexture( Recipe( type, pixels ), target ?? type + ".png", "", [] ).Info.ToJsonString( new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping } ) );
         return 0;
     }
-    case "preview-check" or "preview-bench" or "game-compare": return VfxEditor.Cli.PreviewCommands.Run( command, rest, Option, Flag, json );
+    case "preview-check" or "material-check" or "preview-bench" or "game-compare": return VfxEditor.Cli.PreviewCommands.Run( command, rest, Option, Flag, json );
     case "render": {
         // vfx render <avfx> --out x.png [--frame N] [--view side] [--width W --height H] [--distance M] [--yaw R] [--sheet start:end:count]
         var outPath = Option( "--out" ) ?? "render.png";

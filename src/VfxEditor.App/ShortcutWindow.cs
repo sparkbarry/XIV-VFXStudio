@@ -12,7 +12,7 @@ internal static class ShortcutWindow {
         ("预览¦Preview", [
             ("左键点击 / Shift+点击", "选择 / 加选¦Select, add"), ("右键点击", "菜单：挑选鼠标下重叠的内容、按类型选择等¦Menu: pick among what overlaps, select alike"), ("B", "框选（Shift 加选，Ctrl 减选）¦Box select"), ("G  R  S", "移动 / 旋转 / 缩放¦Move, rotate, scale"),
             ("　其中 X Y Z / Shift+X", "锁定一个轴 / 排除一个轴，再输入数字¦One axis, all but one"), ("左键拖动 或 中键拖动", "转动视角¦Orbit"), ("Shift+中键 或 右键拖动", "平移¦Pan"), ("滚轮 / Ctrl+中键", "缩放¦Zoom"),
-            ("1  3  7（Ctrl 为反面）", "正面 / 侧面 / 顶部¦Front, side, top"), (".", "对准选中¦Look at selection"), ("Home", "重置视角¦Reset view"),
+            ("1  3  7（Ctrl 为反面）", "正面 / 侧面 / 顶部¦Front, side, top"), (".", "对准选中¦Look at selection"), ("Home", "重置视角¦Reset view"), ("J（装备模型）", "高亮选中的颜色行¦Mark the chosen colour row"),
             ("空格", "播放 / 暂停¦Play, pause"), ("← →", "前后一帧¦One frame"), ("Shift+← →", "开头 / 结尾¦Start, end")]),
         ("预览、大纲和节点图¦Preview, outliner, graph", [
             ("A / Alt+A / Ctrl+I", "全选 / 取消 / 反选¦All, none, invert"), ("Shift+D", "复制（预览里接着移动）¦Duplicate"), ("X 或 Delete", "删除¦Delete"),

@@ -11,6 +11,19 @@ namespace VfxEditor.Standalone.Preview {
         public static readonly CharacterLook Default = new( Hex( 0x4a3628 ), Hex( 0x4a3628 ), Hex( 0x5a4a44 ), 0xFF );
         public static CharacterLook Current = Default;
 
+        /// <summary>The colours skin and eyes are shown in; null: as their textures are.</summary>
+        public static Vector3? Skin, Eyes;
+
+        /// <summary>
+        /// The skin and eye colours of the character shown, from the game's chart; null when it is nobody's or the game is not there.
+        /// Skin is taken to be the row before hair, and eyes the first row: not compared with the game yet, so it is only used when asked for.
+        /// </summary>
+        public Vector3? OwnSkin { get; private init; }
+        public Vector3? OwnEyes { get; private init; }
+
+        /// <summary>The same look with the character's own skin and eyes known.</summary>
+        public CharacterLook With( int clan, int gender, int skin, int eyes ) => this with { OwnSkin = Colour( Row( clan, gender ) - 1, skin ), OwnEyes = Colour( 0, eyes ) };
+
         private static Vector3 Hex( int rgb ) => new( ( rgb >> 16 & 255 ) / 255f, ( rgb >> 8 & 255 ) / 255f, ( rgb & 255 ) / 255f );
 
         /// <param name="features">One bit for each of the face's seven features (scars, beard, marks …).</param>

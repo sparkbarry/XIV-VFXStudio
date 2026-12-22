@@ -62,6 +62,7 @@ jobs:
           Check "bundled files read and write back unchanged" { & $vfx --game "$env:RUNNER_TEMP\no-game" roundtrip src/VfxEditor/Files/default_vfx.avfx src/VfxEditor/Files/default_weapon.avfx src/VfxEditor/Files/default_pap_tmb.tmb } 'identical: 3'
           Check "circle movement on curves" { & $vfx --game "$env:RUNNER_TEMP\no-game" circle-check } 'radius off by'
           Check "preview colours against those measured in the game" { & $vfx --game "$env:RUNNER_TEMP\no-game" preview-check } 'PREVIEW CHECK PASSED'
+          Check "colour rows marked and found on a model" { & $vfx --game "$env:RUNNER_TEMP\no-game" material-check } 'MATERIAL CHECK PASSED'
           Check "preview timings" { & $vfx --game "$env:RUNNER_TEMP\no-game" preview-bench src/VfxEditor/Files/default_weapon.avfx --frames 5 } '50%   gpu'
           $set = "$env:RUNNER_TEMP\compare"
           Check "start comparing with game screenshots" { & $vfx --game "$env:RUNNER_TEMP\no-game" game-compare start $set (Resolve-Path src/VfxEditor/Files/default_weapon.avfx).Path } 'compare\.json'
