@@ -22,6 +22,8 @@ internal sealed record LessonStep( string Title, string Text ) {
     public Func<LessonFacts, LessonFacts, bool>? Done;
     /// <summary>A button that does it, or takes there.</summary>
     public (string Text, Action<HostUi> Do)? Help;
+    /// <summary>When that button is of use; null for always.</summary>
+    public Func<LessonFacts, bool>? Helps;
     /// <summary>Run when the step begins, to put away what is in the way.</summary>
     public Action<HostUi>? Begin;
 }

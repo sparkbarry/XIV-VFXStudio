@@ -22,7 +22,10 @@ internal sealed class LessonGuide {
     private LessonFacts? Then; // when the step began
     private double? DoneAt;
     private bool Before; // it was already so when the step began: say it, and wait for a click
-    private bool Small, Placed;
+    private bool Small;
+    private Vector2? Home; // the place it belongs at, and where its lower corner is
+    private Vector2 Foot;
+    private bool Dragged;
 
     public LessonGuide( HostUi ui ) {
         this.ui = ui;
@@ -61,7 +64,7 @@ internal sealed class LessonGuide {
     // ===== Going through one =====
 
     public void Begin( Lesson lesson, bool afresh = false ) {
-        (Now, IsOpen, Small, Placed) = (lesson, false, false, false);
+        (Now, IsOpen, Small, Home) = (lesson, false, false, null);
         Go( afresh ? 0 : LeftAt( lesson ) );
     }
 
@@ -109,27 +112,33 @@ internal sealed class LessonGuide {
 
     /// <summary>A line around where to click.</summary>
     private static void Point( LessonStep step ) {
-        if( step.At.Select( Spots.Find ).FirstOrDefault( p => p != null ) is not var (min, max) ) return;
+        if( step.At.Where( Spots.Clear ).Select( Spots.Find ).FirstOrDefault( p => p != null ) is not var (min, max) ) return;
         var beat = 0.5f + 0.5f * MathF.Sin( ( float )ImGui.GetTime() * 4 );
         var panel = max.Y - min.Y > 120 * S;
-        var out_ = new Vector2( panel ? -2 * S : ( 3 + 2 * beat ) * S );
+        var spread = new Vector2( panel ? -2 * S : ( 3 + 2 * beat ) * S );
         var draw = ImGui.GetForegroundDrawList( ImGui.GetMainViewport() );
-        draw.AddRect( min - out_, max + out_, ImGui.GetColorU32( Modern.Amber with { W = 0.55f + 0.45f * beat } ), 6 * S, 0, ( panel ? 2 : 2.5f ) * S );
+        draw.AddRect( min - spread, max + spread, ImGui.GetColorU32( Modern.Amber with { W = 0.55f + 0.45f * beat } ), 6 * S, 0, ( panel ? 2 : 2.5f ) * S );
     }
 
     private void DrawGuide( Lesson lesson ) {
         var view = ImGui.GetMainViewport();
-        var (corner, end) = Spots.Find( PreviewWindow.Title ) ?? (view.WorkPos, view.WorkPos + view.WorkSize - new Vector2( 0, ImGui.GetFrameHeight() ));
-        // At the lower left of the preview: clear of its tools above and of the notes at the lower right of the window
+        // At the lower left of the preview: clear of its tools above and of the notes at the lower right of the window. The
+        // templates cover the preview; under their settings there is room.
+        var templates = ui.TemplatesInFront ? Spots.Find( TemplatesWindow.Title ) : null;
+        var (corner, end) = templates ?? Spots.Find( PreviewWindow.Title ) ?? (view.WorkPos, view.WorkPos + view.WorkSize - new Vector2( 0, ImGui.GetFrameHeight() ));
+        var home = templates != null ? end - new Vector2( 10, 10 ) * S : new Vector2( corner.X + 12 * S, end.Y - 88 * S );
         ImGui.SetNextWindowViewport( view.ID );
-        ImGui.SetNextWindowPos( new Vector2( corner.X + 12 * S, end.Y - 76 * S ), Placed ? ImGuiCond.Appearing : ImGuiCond.Always, new Vector2( 0, 1 ) );
+        if( home != Home ) (Home, Foot) = (home, home); // until that place moves, it can be dragged elsewhere
+        // Held by its lower edge, so that the buttons stay under the mouse from step to step
+        ImGui.SetNextWindowPos( Foot, ImGuiCond.Always, new Vector2( templates != null ? 1 : 0, 1 ) );
         ImGui.SetNextWindowSize( new Vector2( 360 * S, 0 ) );
-        Placed = true;
         ImGui.PushStyleVar( ImGuiStyleVar.WindowPadding, new Vector2( 14, 10 ) * S );
         ImGui.PushStyleVar( ImGuiStyleVar.WindowRounding, 8 * S );
         ImGui.PushStyleColor( ImGuiCol.WindowBg, 0xF82A2A2E );
         ImGui.PushStyleColor( ImGuiCol.Border, ImGui.GetColorU32( Modern.Amber with { W = 0.7f } ) );
-        if( ImGui.Begin( Gui.Window( GuideTitle ), ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav ) ) {
+        var open = ImGui.Begin( Gui.Window( GuideTitle ), ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove );
+        ImGui.PopStyleColor( 2 ); // the window's own; its buttons keep the usual border
+        if( open ) {
             // Above the panels and other windows, but not above an open menu
             if( !ImGui.IsPopupOpen( "", ImGuiPopupFlags.AnyPopup ) ) ImGuiP.BringWindowToDisplayFront( ImGuiP.GetCurrentWindow() );
             Bar( lesson );
@@ -137,10 +146,16 @@ internal sealed class LessonGuide {
                 if( Ended ) DrawEnd( lesson );
                 else DrawStep( lesson, lesson.Steps[At] );
             }
+            Drag( view );
         }
         ImGui.End();
-        ImGui.PopStyleColor( 2 );
         ImGui.PopStyleVar( 2 );
+    }
+
+    private void Drag( ImGuiViewportPtr view ) {
+        if( ImGui.IsMouseClicked( ImGuiMouseButton.Left ) && ImGui.IsWindowHovered() && !ImGui.IsAnyItemHovered() ) Dragged = true;
+        if( !ImGui.IsMouseDown( ImGuiMouseButton.Left ) ) Dragged = false;
+        if( Dragged ) Foot = Vector2.Clamp( Foot + ImGui.GetIO().MouseDelta, view.WorkPos + new Vector2( 40 * S ), view.WorkPos + view.WorkSize );
     }
 
     private void Bar( Lesson lesson ) {
@@ -154,7 +169,7 @@ internal sealed class LessonGuide {
         ImGui.SameLine( start + room - icon * 3 );
         if( Modern.Icon( FontAwesomeIcon.List, "全部课程¦All lessons", "all" ) ) IsOpen = true;
         ImGui.SameLine( start + room - icon * 2 );
-        if( Modern.Icon( Small ? FontAwesomeIcon.ChevronUp : FontAwesomeIcon.Minus, Small ? "展开¦Unfold" : "先收起来¦Fold up", "small" ) ) (Small, Placed) = (!Small, false);
+        if( Modern.Icon( Small ? FontAwesomeIcon.ChevronUp : FontAwesomeIcon.Minus, Small ? "展开¦Unfold" : "先收起来¦Fold up", "small" ) ) (Small, Home) = (!Small, null);
         ImGui.SameLine( start + room - icon );
         if( Modern.Icon( FontAwesomeIcon.Times, "结束，下次从这一步接着学¦Stop here; next time it goes on from this step", "close" ) ) Now = null;
     }
@@ -165,7 +180,7 @@ internal sealed class LessonGuide {
         Gui.TextWrapped( step.Text );
         ImGui.Dummy( new Vector2( 0, 2 * S ) );
         if( DoneAt != null ) Modern.Hint( FontAwesomeIcon.CheckCircle, Before ? "这一步已经做好了¦This is done already" : "做到了¦Done", Modern.Green );
-        else if( step.Help is var (text, act) ) {
+        else if( step.Help is var (text, act) && step.Helps?.Invoke( ui.Facts() ) != false ) {
             if( Modern.Secondary( FontAwesomeIcon.HandPointer, text ) ) act( ui );
         }
         ImGui.Dummy( new Vector2( 0, 2 * S ) );
@@ -258,14 +273,12 @@ internal sealed class LessonGuide {
     // ===== On the start page =====
 
     /// <summary>A strip with the lessons for those who have not done them; nothing once it was put away or all are done.</summary>
-    /// <returns>How high it was.</returns>
-    public float DrawStrip( float width ) {
+    public void DrawStrip( float width ) {
         var shown = LessonBook.Shown.ToList();
-        if( Away || shown.All( IsDone ) ) return 0;
-        var start = ImGui.GetCursorPosY();
+        if( Away || shown.All( IsDone ) ) return;
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored( new Vector4( 0.94f, 0.94f, 0.95f, 1 ), Gui.T( "新手教程：照着做一遍¦Lessons: learn by doing" ) );
-        ImGui.SameLine( width - ImGui.GetFrameHeight() );
+        ImGui.SameLine( width - ImGui.GetFrameHeight() - 6 * S );
         if( Modern.Icon( FontAwesomeIcon.Times, "不在这里显示，以后在“帮助 > 新手教程…”里找¦Do not show here; find them under “Help > Lessons…”", "lessonsaway" ) ) Away = true;
         var gap = 12 * S;
         var card = new Vector2( ( width - gap * ( shown.Count - 1 ) ) / shown.Count, 58 * S );
@@ -289,6 +302,5 @@ internal sealed class LessonGuide {
             }
         }
         ImGui.Dummy( new Vector2( 0, 12 * S ) );
-        return ImGui.GetCursorPosY() - start;
     }
 }

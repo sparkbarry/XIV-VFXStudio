@@ -15,7 +15,10 @@ internal sealed unsafe class TemplatesWindow( HostUi ui ) {
     private float Size = 1, Length = 1;
     private string Replaces = "", Problem = "", Group = "";
     private static readonly (string Id, string Text)[] Groups = [("", "全部¦All"), ("attack", "攻击¦Attacks"), ("support", "增益与防护¦Support"), ("mood", "装饰与氛围¦Decoration")];
-    private bool Aside, Moved; // after making one, only the settings stay, at the side, so that the effect can be seen
+    public const string Title = "特效模板¦Effect templates###EffectTemplates";
+    /// <summary>After making one, only the settings stay, at the side, so that the effect can be seen.</summary>
+    public bool Aside { get; private set; }
+    private bool Moved;
     private (string Document, string Name)? Last; // the one made last, which can be made again with other settings
 
     /// <param name="id">The template to have chosen (self-test).</param>
@@ -51,7 +54,7 @@ internal sealed unsafe class TemplatesWindow( HostUi ui ) {
             ImGui.SetNextWindowSize( Vector2.Min( new Vector2( 1080, 640 ) * s, screen.Size * 0.92f ), when );
             ImGui.SetNextWindowSizeConstraints( new Vector2( 560, 380 ) * s, new Vector2( 4000 ) );
         }
-        if( Gui.Begin( "特效模板¦Effect templates###EffectTemplates", ref IsOpen ) ) {
+        if( Gui.Begin( Title, ref IsOpen ) ) {
             var space = ImGui.GetContentRegionAvail();
             if( !Aside ) {
                 ImGui.BeginGroup();

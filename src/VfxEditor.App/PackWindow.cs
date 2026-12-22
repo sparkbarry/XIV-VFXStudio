@@ -315,7 +315,7 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
             SetOn( group, group.Options[0], true );
             Chosen = group.Options[0].Id;
         } );
-        Say( $"已放进例子：{name}¦The example is in: {name}" );
+        Say( $"已放进例子：{name}。看完点“新建”，再做自己的模组¦The example is in: {name}. Click “New” afterwards to make your own mod" );
     }
 
     /// <summary>A finished mod as one option of a single choice (made if there is none).</summary>
@@ -418,6 +418,9 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
 
     private static string NameOf( Edit edit ) => SwapOf( edit ) is { } swap ? $"{swap.Target.Name} → {swap.SourceName}" : Path.GetFileName( edit.Target.Length > 0 ? edit.Target : edit.Key );
 
+    /// <summary>A mod gets the name of what was changed, not of a texture that came with it ("0.atex").</summary>
+    private static string Named( IReadOnlyList<Edit> files ) => Path.GetFileNameWithoutExtension( NameOf( files.FirstOrDefault( f => !HostUi.IsTexture( f.Target ) ) ?? files[0] ) );
+
     private void Put( ModPack.Option option, Edit edit ) {
         // A finished SlotFX effect stays as it was made
         if( SlotFx.Is( edit.Target ) || option.Files.Any( f => f.Whole && f.GamePath == edit.Target ) ) { Say( $"SlotFX 的容器文件只读，没有放进去：{edit.Target}¦SlotFX's own files are read-only; not put in: {edit.Target}", true ); return; }
@@ -441,7 +444,7 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
         var list = files.ToList();
         foreach( var edit in list ) Put( option, edit );
         Tables( option, list );
-        if( Pack.Name.Trim().Length == 0 && list.Count > 0 ) Pack.Name = Path.GetFileNameWithoutExtension( NameOf( list[0] ) );
+        if( Pack.Name.Trim().Length == 0 && list.Count > 0 ) Pack.Name = Named( list );
         var blank = list.Count( e => e.Target.Length == 0 );
         Say( $"已放进 {Pack.Label( option )}：{list.Count} 个文件{( blank > 0 ? "。还要填它替换游戏里的哪个文件" : "" )}¦{list.Count} files put into {Pack.Label( option )}{( blank > 0 ? ". Say which of the game's files it replaces" : "" )}" );
     } );
@@ -466,7 +469,7 @@ internal sealed partial class PackWindow( nint owner, Func<List<(string Place, s
             Tables( made, files );
             // Someone who installs it should see something: the first real variant is on, not "original"
             if( !group.Multi && group.Options.Count( o => o.Files.Count > 0 ) == 1 ) SetOn( group, made, true );
-            if( Pack.Name.Trim().Length == 0 && files.Count > 0 ) Pack.Name = Path.GetFileNameWithoutExtension( NameOf( files[0] ) );
+            if( Pack.Name.Trim().Length == 0 && files.Count > 0 ) Pack.Name = Named( files );
         } );
         if( made == null ) return;
         (Chosen, FocusName) = (made.Id, name.Length == 0);

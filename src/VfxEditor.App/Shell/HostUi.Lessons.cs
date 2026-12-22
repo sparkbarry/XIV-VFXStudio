@@ -21,6 +21,8 @@ internal sealed unsafe partial class HostUi {
         Start.Dismiss();
     }
 
+    /// <summary>The templates are open over the preview, not at its side.</summary>
+    internal bool TemplatesInFront => Templates is { IsOpen: true, Aside: false };
     internal void PutTemplatesAway() { if( Templates != null ) Templates.IsOpen = false; }
 
     internal LessonFacts Facts() {

@@ -48,7 +48,7 @@ internal sealed class TimelineWindow( EffectSelection selection ) {
             }
             else {
                 ImGui.Spacing();
-                Modern.Hint( FontAwesomeIcon.Film, "AE 图层合成时间轴就绪：打开游戏里的 .avfx 特效或新建空白特效后，将自动展开所有发射器与粒子时长条、关键帧轨道。¦AE Layer Composition Timeline is ready: open an .avfx or create a blank one to edit emitter & particle duration bars and keyframes.", Modern.Blue );
+                Modern.Hint( FontAwesomeIcon.Film, "打开或新建一个特效后，这里会按时间列出它的发射器、粒子和关键帧¦Open or create an effect, and its emitters, particles and keyframes are laid out here in time", Modern.Blue );
                 ImGui.Spacing();
                 if( OpenGame != null && Modern.Primary( FontAwesomeIcon.FolderOpen, "读取游戏特效 (Ctrl+G)¦Open game VFX (Ctrl+G)", Modern.Blue ) ) OpenGame();
                 if( NewEffect != null ) {
