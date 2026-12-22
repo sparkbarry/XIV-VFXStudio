@@ -39,6 +39,7 @@ internal sealed unsafe class HostUi {
         Bench = new( scale, modern ) { Switched = OnSwitch, Restored = OpenPanels, Front = title => Gui.ToFront( title ), OnModeChanged = mode => { Start?.Dismiss(); ApplyModePanels( mode ); } };
         Preview = preview;
         global::VfxEditor.Standalone.Editor.Pages.EffectPage = new InspectorWindow( preview.Selection ).Draw;
+        global::VfxEditor.Standalone.Editor.Pages.MaterialPage = new MaterialPage( file => Shared?.Documents.Where( d => ReferenceEquals( d.File, file ) ).Select( d => EditorSession.MaterialPath( d.Target, d.Source ) ).FirstOrDefault() ).Draw;
         global::VfxEditor.Standalone.Editor.PapMotionPanel.Preview = preview.PlayClip;
         global::VfxEditor.Standalone.Editor.PapMotionPanel.PlaySkill = preview.PlaySkill;
         global::VfxEditor.Standalone.Editor.PapMotionPanel.SendToBlender = SendToBlender;

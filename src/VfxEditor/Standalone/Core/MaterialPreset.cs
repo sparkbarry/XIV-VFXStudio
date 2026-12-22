@@ -56,7 +56,10 @@ namespace VfxEditor.Standalone.Core {
             var (changes, warnings) = (new List<string>(), new List<string>());
             var facts = ShaderFacts.Of( Shader );
             if( file.Shader.Value != Shader ) changes.Add( $"着色器：{file.Shader.Value} → {Shader}¦Shader: {file.Shader.Value} → {Shader}" );
-            if( file.AllFlags != Flags ) changes.Add( $"着色器标志：0x{file.AllFlags:X} → 0x{Flags:X}¦Shader flags: 0x{file.AllFlags:X} → 0x{Flags:X}" );
+            var flipped = file.AllFlags ^ Flags;
+            if( ( flipped & 0x01 ) != 0 ) changes.Add( ( Flags & 0x01 ) != 0 ? "隐藏背面¦Back sides hidden" : "显示背面¦Back sides shown" );
+            if( ( flipped & 0x10 ) != 0 ) changes.Add( ( Flags & 0x10 ) != 0 ? "打开半透明¦Transparency on" : "关闭半透明¦Transparency off" );
+            if( ( flipped & ~0x11u ) != 0 ) changes.Add( $"其余着色器标志：0x{file.AllFlags & ~0x11u:X} → 0x{Flags & ~0x11u:X}¦Other shader flags: 0x{file.AllFlags & ~0x11u:X} → 0x{Flags & ~0x11u:X}" );
             var keys = file.KeyList.Select( k => (k.Id.Value, k.Value.Value) ).ToList();
             foreach( var (id, value) in Keys ) if( !keys.Contains( (id, value) ) ) {
                 var before = keys.Where( k => k.Item1 == id ).Select( k => ShaderFacts.KeyName( k.Item2 ) + " → " ).FirstOrDefault( "" );

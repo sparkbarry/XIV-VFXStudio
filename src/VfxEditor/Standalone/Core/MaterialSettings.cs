@@ -19,7 +19,8 @@ namespace VfxEditor.Standalone.Core {
         /// <param name="Supported">False when the file writes something its shader does not take.</param>
         public sealed record Constant( uint Id, string Place, int Count, float[] Default, float[] Value, bool Supported ) {
             public bool InFile => Value != null;
-            public float[] Current => Value ?? Default;
+            /// <summary>As many numbers as the shader takes, also when the file writes more or fewer.</summary>
+            public float[] Current => Value == null ? Default : Value.Length == Count ? Value : [.. Enumerable.Range( 0, Count ).Select( i => i < Value.Length ? Value[i] : Default?[i] ?? 0 )];
             /// <summary>Written and not the same as the default.</summary>
             public bool Changed => InFile && ( Default == null || !Same( Default, Value ) );
             public MaterialNames.Name Name => MaterialNames.Of( Id );

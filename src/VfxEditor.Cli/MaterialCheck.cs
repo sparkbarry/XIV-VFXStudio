@@ -26,7 +26,7 @@ internal static class MaterialCheck {
             // A mod with the package and a material in it; the package is found through the mod, as one of the game's would be
             var (package, bytes) = (Path.Combine( folder, Shader ), Path.Combine( folder, "check.mtrl" ));
             File.WriteAllBytes( package, Package() );
-            File.WriteAllBytes( bytes, Mtrl( Shader, [(Alpha, [0.5f]), (0x1000u + 4, [1, 2, 3])], [(KeyA, Off)], [("g_SamplerNormal", "chara/equipment/e9999/texture/v01_c0101e9999_top_n.tex")] ) );
+            File.WriteAllBytes( bytes, Mtrl( Shader, [(Alpha, [0.5f]), (0x1000u + 2, [1, 2, 3])], [(KeyA, Off)], [("g_SamplerNormal", "chara/equipment/e9999/texture/v01_c0101e9999_top_n.tex")] ) );
             var made = new EditorSession().ExportMod( mod, new ModExport.Info( "Material check" ), null, [$"shader/sm5/shpk/{Shader}={package}", $"{Material}={bytes}"], false, true, false );
             Check( $"the test mod is written {( made["ok"]!.GetValue<bool>() ? "" : made.ToJsonString() )}", made["ok"]!.GetValue<bool>() );
             EffectMod.Use( mod );
@@ -65,11 +65,16 @@ internal static class MaterialCheck {
             Check( "each can be put back to its default, which takes it out of the file", MaterialSettings.Constants( every ).All( c => !c.InFile && c.Current.SequenceEqual( c.Default ) ) );
             Check( "wrong values are refused", Refused( () => MaterialSettings.SetConstant( file, Alpha, [1, 2] ) ) && Refused( () => MaterialSettings.SetConstant( file, Alpha, [float.NaN] ) ) && Refused( () => MaterialSettings.SetConstant( file, 0xDEAD, [1] ) ) && Refused( () => MaterialSettings.SetKey( file, KeyB, 1 ) ) && Refused( () => MaterialSettings.SetTexture( file, 0xDEAD, "a/b.tex" ) ) && !file.Command.CanUndo );
 
+            var longer = Open( Mtrl( Shader, [(0x1000u + 4, [1, 2, 3])], [], [("g_SamplerNormal", "x_n.tex")] ) );
+            var only = MaterialSettings.Constants( longer ).Single( c => c.InFile );
+            MaterialSettings.SetConstant( longer, only.Id, [7] );
+            Check( "a constant written with too many numbers is shown and set with as many as the shader takes", only.Current.SequenceEqual( [1f] ) && longer.ConstantList.Single().Values.Count == 1 );
+
             // ----- through the session, as the command line, AI clients and the editor do -----
             var session = new EditorSession();
             var id = session.Open( Material )["data"]!["id"]!.ToString();
             Check( "refused changes leave nothing behind", session.MaterialSet( id, null, new Dictionary<string, float[]> { ["透明阈值"] = [0.25f], ["0xDEAD"] = [1] }, null, null, null )["ok"]!.GetValue<bool>() == false && session.Undo( id )["data"]!["changed"]!.GetValue<bool>() == false );
-            var set = session.MaterialSet( id, null, new Dictionary<string, float[]> { ["透明阈值"] = [0.25f] }, new Dictionary<string, string> { [$"0x{KeyA:X8}"] = $"0x{On:X8}" }, new Dictionary<string, string> { ["g_SamplerMask"] = "chara/a_m.tex" }, ["0x00001004"] );
+            var set = session.MaterialSet( id, null, new Dictionary<string, float[]> { ["透明阈值"] = [0.25f] }, new Dictionary<string, string> { [$"0x{KeyA:X8}"] = $"0x{On:X8}" }, new Dictionary<string, string> { ["g_SamplerMask"] = "chara/a_m.tex" }, ["0x00001002"] );
             Check( $"several changes at once {( set["ok"]!.GetValue<bool>() ? "" : set.ToJsonString() )}", set["ok"]!.GetValue<bool>() && set["data"]!["constantsInFile"]!.GetValue<int>() == 1 && set["data"]!["missingTextures"]!.AsArray().Count == 1 );
             var output = Path.Combine( folder, "undone.mtrl" );
             session.Undo( id );

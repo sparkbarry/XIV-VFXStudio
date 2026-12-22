@@ -17,7 +17,8 @@ namespace VfxEditor.Standalone.Core {
         }
 
         /// <summary>The game path of a material: what it replaces, or where it was opened from.</summary>
-        private static string MaterialPath( Document doc ) => !string.IsNullOrEmpty( doc.Target ) ? doc.Target : doc.Origin == "local" ? SkillReplace.GamePathOf( doc.SourcePath ) : doc.SourcePath;
+        public static string MaterialPath( string target, string source ) => !string.IsNullOrEmpty( target ) ? target : File.Exists( source ) ? SkillReplace.GamePathOf( source ) ?? Path.GetFileName( source ) : source;
+        private static string MaterialPath( Document doc ) => MaterialPath( doc.Target, doc.SourcePath );
 
         private static string Both( string text ) => text.Replace( "¦", " / " );
         private static string Hex( uint v ) => $"0x{v:X8}";
@@ -135,7 +136,7 @@ namespace VfxEditor.Standalone.Core {
 
         public JsonObject SaveMaterialPreset( string id, string name, bool replace ) => Run( () => {
             var (doc, file) = Material( id );
-            return Wire.Success( new JsonObject { ["preset"] = Describe( MaterialLibrary.Save( MaterialPreset.From( file, name ?? "", MaterialPath( doc ) ?? Path.GetFileName( doc.SourcePath ) ), replace ), true ) } );
+            return Wire.Success( new JsonObject { ["preset"] = Describe( MaterialLibrary.Save( MaterialPreset.From( file, name ?? "", MaterialPath( doc ) ), replace ), true ) } );
         } );
     }
 }
