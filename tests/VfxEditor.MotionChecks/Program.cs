@@ -151,16 +151,21 @@ Console.WriteLine( "Feet" );
     Report( worstJump < 0.03f, $"no foot is thrown: the correction adds {worstJump * 100:0.0} cm a frame at most" );
 }
 
+Console.WriteLine( "Other bodies" );
+failed += Retargeting.Run( skeleton );
+
 Console.WriteLine( "Camera" );
 {
     PoseLayer.Clear();
     var scale = VmdCamera.ScaleFor( skeleton );
     var hips = skeleton.WorldMatrices()[Bone( "j_kosi" )].Translation;
-    // The height this scales by must be that of the model the body is laid over
+    // The legs this scales by must be those of the model the body is laid over
     var dance = Vmd.Write( [new( "センター", 0, default, Quaternion.Identity ), new( "センター", 30, new( 5, 0, 3 ), Quaternion.Identity )], faces: 3 );
     var body = VmdImport.Parse( dance, out _ );
-    var model = BvhImport.World( body, null ).Places[body.Joints.FindIndex( j => j.Name == "下半身" )];
-    Report( MathF.Abs( model.Y - VmdCamera.ModelHips ) < 1e-3f, $"the standard model's hips are {model.Y:0.0} units up, as the camera takes them" );
+    var model = BvhImport.World( body, null ).Places;
+    Vector3 Model( string joint ) => model[body.Joints.FindIndex( j => j.Name == joint )];
+    var legs = Vector3.Distance( Model( "左足" ), Model( "左ひざ" ) ) + Vector3.Distance( Model( "左ひざ" ), Model( "左足首" ) );
+    Report( MathF.Abs( legs - VmdCamera.ModelLegs ) < 1e-2f, $"the standard model's legs are {legs:0.00} units long, as the camera takes them" );
 
     // MMD's own first view: 45 units in front, looking level at the chest
     var file = Vmd.Write( [], [new( 0, -45, new( 0, 10, 0 ), default ), new( 30, -45, new( 5, 10, 3 ), new( 0, 0, 0 ) ), new( 31, -20, new( 0, 15, 0 ), new( 0.3f, 0.5f, 0.2f ), 45 ), new( 61, -20, new( 0, 15, 0 ), new( -0.3f, 0.5f, 0.2f ), 25, true )], 2 );
