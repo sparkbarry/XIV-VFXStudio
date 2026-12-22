@@ -53,6 +53,9 @@ internal sealed unsafe partial class PreviewWindow {
         Menu( FontAwesomeIcon.Eye, "显示¦Show", "预览里显示什么：角色、地面、网格、描边、整段技能¦What the preview shows: actors, ground, grid, outlines, a whole skill", "##show", DrawShow );
         if( ImGui.Button( $"{( Full ? FontAwesomeIcon.Compress : FontAwesomeIcon.Expand ).ToIconString()} {Gui.T( Full ? "退出全屏¦Leave full screen" : "全屏¦Full screen" )}##full" ) ) ToggleFull();
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "F11，Esc 退出¦F11; Esc leaves" );
+        if( ModelShown == null ) return;
+        ImGui.SameLine( 0, 4 * s );
+        Material.DrawButtons();
     }
 
     private void DrawShow() {

@@ -3,6 +3,7 @@ using Dalamud.Interface;
 using Hexa.NET.ImGui;
 using VfxEditor.FileBrowser;
 using VfxEditor.Formats.MtrlFormat;
+using VfxEditor.Standalone;
 using VfxEditor.Standalone.Core;
 using VfxEditor.Standalone.Editor;
 using ImGuiHelpers = global::Dalamud.Interface.Utility.ImGuiHelpers;
@@ -51,9 +52,12 @@ internal sealed class MaterialPage( Func<MtrlFile, string?> pathOf ) {
         if( ImGui.BeginChild( "material" ) ) {
             DrawHeader( file, facts );
             if( Section( "presets", FontAwesomeIcon.Swatchbook, "着色器预设¦Shader presets" ) ) DrawPresets( file, state, survey );
-            if( file.ColourTable != null && file.ColourRows > 0 && Section( "colours", FontAwesomeIcon.Palette, $"颜色表 {file.ColourRows} 行¦Colour table, {file.ColourRows} rows", false ) ) {
+            var rowPicked = Reveal.Active && file.ColourTable?.Holds( Reveal.Target ) == true; // on the model in the preview
+            if( file.ColourTable != null && file.ColourRows > 0 && Section( "colours", FontAwesomeIcon.Palette, $"颜色表 {file.ColourRows} 行¦Colour table, {file.ColourRows} rows", false, rowPicked ) ) {
                 if( ImGui.BeginChild( "table", new Vector2( 0, 420 * S ), ImGuiChildFlags.Borders ) ) file.DrawTable();
                 ImGui.EndChild();
+                var (top, height) = (ImGui.GetWindowPos().Y, ImGui.GetWindowHeight());
+                if( rowPicked && ( ImGui.GetItemRectMin().Y < top || ImGui.GetItemRectMax().Y > top + height ) ) ImGui.SetScrollHereY( 1 );
             }
             var missing = state.Samplers.Count( s => s.Missing );
             if( Section( "textures", FontAwesomeIcon.Image, missing > 0 ? $"贴图（缺 {missing} 张）¦Textures ({missing} missing)" : "贴图¦Textures" ) ) DrawTextures( file, state, survey );
@@ -64,12 +68,12 @@ internal sealed class MaterialPage( Func<MtrlFile, string?> pathOf ) {
         ImGui.EndChild();
     }
 
-    private static bool Section( string id, FontAwesomeIcon icon, string title, bool open = true ) {
+    private static bool Section( string id, FontAwesomeIcon icon, string title, bool open = true, bool reveal = false ) {
         ImGui.Dummy( new Vector2( 0, 2 * S ) );
         ImGui.PushStyleColor( ImGuiCol.Header, Gui.AeCardBg );
         ImGui.PushStyleColor( ImGuiCol.HeaderHovered, Gui.AeInputBg );
         ImGui.PushStyleColor( ImGuiCol.HeaderActive, Gui.AeInputBg );
-        ImGui.SetNextItemOpen( open, ImGuiCond.Once );
+        ImGui.SetNextItemOpen( open || reveal, reveal ? ImGuiCond.Always : ImGuiCond.Once );
         var shown = ImGui.CollapsingHeader( $"{icon.ToIconString()}  {Gui.T( title )}###{id}" );
         ImGui.PopStyleColor( 3 );
         if( shown ) ImGui.Dummy( new Vector2( 0, 2 * S ) );
@@ -228,6 +232,7 @@ internal sealed class MaterialPage( Func<MtrlFile, string?> pathOf ) {
             if( sampler.Missing ) ImGui.PopStyleColor();
             // Written when typing ends, not at every letter
             if( ImGui.IsItemDeactivatedAfterEdit() && path.Trim().Length > 0 && path != sampler.Texture ) Try( state, () => MaterialSettings.SetTexture( file, sampler.Id, path ) );
+            if( ImGui.IsItemHovered() && !string.IsNullOrEmpty( sampler.Texture ) ) file.ShowTexture( sampler.Texture );
             if( ImGui.IsItemHovered() && !ImGui.IsItemActive() && !string.IsNullOrEmpty( sampler.Texture ) ) TexThumbs.Tooltip( EffectMod.Resolve( sampler.Texture ) ?? sampler.Texture, sampler.Texture );
             if( fill ) {
                 ImGui.SameLine( 0, 6 * S );

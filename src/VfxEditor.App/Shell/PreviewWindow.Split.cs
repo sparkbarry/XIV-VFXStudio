@@ -15,7 +15,7 @@ namespace VfxEditor.App;
 /// </summary>
 internal sealed unsafe partial class PreviewWindow {
     /// <summary>What there is to show of a picture: kept, so one that is not drawn this time still shows its last.</summary>
-    private sealed class Picture {
+    private sealed class Pane {
         public readonly PreviewRenderer.Targets Targets = new();
         /// <summary>The view it was drawn from, for what is drawn over it.</summary>
         public readonly OrbitCamera Camera = new();
@@ -25,7 +25,7 @@ internal sealed unsafe partial class PreviewWindow {
     }
 
     private readonly SplitView Split = new();
-    private readonly Picture[] Pictures = [new(), new(), new(), new()];
+    private readonly Pane[] Pictures = [new(), new(), new(), new()];
 
     /// <summary>A picture is being drawn over that the mouse is not in: show things there, but take no mouse or keys.</summary>
     public bool Passive { get; private set; }
@@ -115,6 +115,7 @@ internal sealed unsafe partial class PreviewWindow {
         var hovered = !Passive && ImGui.IsItemHovered();
         if( !Passive ) {
             HandleCameraInput( corner, size );
+            Material.Mouse( ModelShown, corner, size, hovered );
             if( Gui.Modern ) DropTarget( corner, size );
         }
         ImGui.PopID();

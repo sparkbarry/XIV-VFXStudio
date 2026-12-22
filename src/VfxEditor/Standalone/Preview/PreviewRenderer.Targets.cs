@@ -8,17 +8,17 @@ namespace VfxEditor.Standalone.Preview {
         /// screen while others are drawn; shaders, meshes and settings are shared.
         /// </summary>
         public sealed class Targets : IDisposable {
-            internal Texture2D Hdr, Behind, Color, Depth, Over;
-            internal RenderTargetView HdrView, ColorView, OverView;
-            internal ShaderResourceView HdrSrv, BehindSrv, ColorSrv, DepthSrv, OverSrv;
+            internal Texture2D Hdr, Behind, Color, Depth, Over, Mark;
+            internal RenderTargetView HdrView, ColorView, OverView, MarkView;
+            internal ShaderResourceView HdrSrv, BehindSrv, ColorSrv, DepthSrv, OverSrv, MarkSrv;
             internal DepthStencilView DepthView, DepthReadView;
             internal int Width, Height;
 
             public void Dispose() {
-                foreach( IDisposable part in new IDisposable[] { HdrSrv, BehindSrv, ColorSrv, DepthSrv, OverSrv, HdrView, ColorView, OverView, DepthView, DepthReadView, Hdr, Behind, Color, Depth, Over } ) part?.Dispose();
-                (Hdr, Behind, Color, Depth, Over) = (null, null, null, null, null);
-                (HdrView, ColorView, OverView) = (null, null, null);
-                (HdrSrv, BehindSrv, ColorSrv, DepthSrv, OverSrv) = (null, null, null, null, null);
+                foreach( IDisposable part in new IDisposable[] { HdrSrv, BehindSrv, ColorSrv, DepthSrv, OverSrv, MarkSrv, HdrView, ColorView, OverView, MarkView, DepthView, DepthReadView, Hdr, Behind, Color, Depth, Over, Mark } ) part?.Dispose();
+                (Hdr, Behind, Color, Depth, Over, Mark) = (null, null, null, null, null, null);
+                (HdrView, ColorView, OverView, MarkView) = (null, null, null, null);
+                (HdrSrv, BehindSrv, ColorSrv, DepthSrv, OverSrv, MarkSrv) = (null, null, null, null, null, null);
                 (DepthView, DepthReadView, Width, Height) = (null, null, 0, 0);
             }
         }
@@ -29,14 +29,14 @@ namespace VfxEditor.Standalone.Preview {
         public void Use( Targets to ) {
             if( to == Using ) return;
             var from = Using;
-            (from.Hdr, from.Behind, from.Color, from.Depth, from.Over) = (HdrTexture, BehindTexture, ColorTexture, DepthTexture, OverTexture);
-            (from.HdrView, from.ColorView, from.OverView) = (HdrView, ColorView, OverView);
-            (from.HdrSrv, from.BehindSrv, from.ColorSrv, from.DepthSrv, from.OverSrv) = (HdrSrv, BehindSrv, ColorSrv, DepthSrv, OverSrv);
+            (from.Hdr, from.Behind, from.Color, from.Depth, from.Over, from.Mark) = (HdrTexture, BehindTexture, ColorTexture, DepthTexture, OverTexture, MarkTexture);
+            (from.HdrView, from.ColorView, from.OverView, from.MarkView) = (HdrView, ColorView, OverView, MarkView);
+            (from.HdrSrv, from.BehindSrv, from.ColorSrv, from.DepthSrv, from.OverSrv, from.MarkSrv) = (HdrSrv, BehindSrv, ColorSrv, DepthSrv, OverSrv, MarkSrv);
             (from.DepthView, from.DepthReadView, from.Width, from.Height) = (DepthView, DepthReadView, Width, Height);
 
-            (HdrTexture, BehindTexture, ColorTexture, DepthTexture, OverTexture) = (to.Hdr, to.Behind, to.Color, to.Depth, to.Over);
-            (HdrView, ColorView, OverView) = (to.HdrView, to.ColorView, to.OverView);
-            (HdrSrv, BehindSrv, ColorSrv, DepthSrv, OverSrv) = (to.HdrSrv, to.BehindSrv, to.ColorSrv, to.DepthSrv, to.OverSrv);
+            (HdrTexture, BehindTexture, ColorTexture, DepthTexture, OverTexture, MarkTexture) = (to.Hdr, to.Behind, to.Color, to.Depth, to.Over, to.Mark);
+            (HdrView, ColorView, OverView, MarkView) = (to.HdrView, to.ColorView, to.OverView, to.MarkView);
+            (HdrSrv, BehindSrv, ColorSrv, DepthSrv, OverSrv, MarkSrv) = (to.HdrSrv, to.BehindSrv, to.ColorSrv, to.DepthSrv, to.OverSrv, to.MarkSrv);
             (DepthView, DepthReadView, Width, Height) = (to.DepthView, to.DepthReadView, to.Width, to.Height);
             Using = to;
         }

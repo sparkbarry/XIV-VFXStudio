@@ -1,3 +1,4 @@
+using Dalamud.Bindings.ImGui;
 using System.Collections.Generic;
 using System.Linq;
 using VfxEditor.Data.Command;
@@ -54,6 +55,16 @@ namespace VfxEditor.Formats.MtrlFormat {
         }
         public void DrawUvSets() => UvSetView.Draw();
         public void DrawColourSets() => ColorSetView.Draw();
-        public void DrawTextures() => TextureView.Draw();
+        public void DrawTextures() {
+            TextureView.Draw();
+            ShowTexture( TextureView.GetSelected()?.Path.Value );
+        }
+
+        /// <summary>The texture being looked at in the editor, for the preview to mark what uses it; null when none is.</summary>
+        public string ShownTexture => ImGui.GetFrameCount() - TextureShown.Frame <= 1 ? TextureShown.Path : null;
+        private (string Path, int Frame) TextureShown = (null, -10);
+
+        /// <summary>Called in every frame the texture is being looked at.</summary>
+        public void ShowTexture( string path ) => TextureShown = (path, ImGui.GetFrameCount());
     }
 }
