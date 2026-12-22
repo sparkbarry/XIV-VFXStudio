@@ -189,6 +189,7 @@ internal sealed unsafe partial class HostUi {
             if( Graph != null ) Graph.IsOpen = Classic.Graph;
             if( Timeline != null ) Timeline.IsOpen = false;
             if( Curves != null ) Curves.IsOpen = false;
+            CloseSkills(); // part of the docked workspace
             return;
         }
         Classic = (Outliner?.IsOpen == true, Graph?.IsOpen == true);
@@ -647,7 +648,7 @@ internal sealed unsafe partial class HostUi {
 
     /// <summary>Makes an effect from a template; it takes the place of <paramref name="before"/>, if that is given and still open.</summary>
     internal JsonObject MakeTemplate( string id, EffectTemplates.Options options, string? before ) {
-        UseWorkspace( 0 );
+        if( Gui.Modern ) UseWorkspace( 0 ); // the classic interface keeps its windows as they are
         var result = Session.MakeTemplate( id, options );
         if( result["ok"]!.GetValue<bool>() && before != null && Session.OpenDocuments.Any( d => d.Id == before ) ) Session.Close( before );
         if( result["ok"]!.GetValue<bool>() ) TemplatesMade++;
@@ -911,7 +912,7 @@ internal sealed unsafe partial class HostUi {
     }
 
     /// <summary>The way from a motion file to a mod.</summary>
-    public void OpenImport( string? file = null ) => ( Importing ??= new( Hwnd, Preview ) ).Open( file );
+    public void OpenImport( string? file = null ) => ( Importing ??= new( Hwnd, Preview ) { LetGo = path => LetGo( path ) } ).Open( file );
     private bool TakeMotion( string path ) {
         if( Preview == null || !MotionRetarget.Handles( path ) ) return false;
         OpenImport( path );
@@ -988,7 +989,7 @@ internal sealed unsafe partial class HostUi {
             Gui.ToFront( manager.WindowName );
             return;
         }
-        if( EffectMod.Resolve( path ) is { } modFile ) OpenModFile( modFile, path, newTab: true );
+        if( EffectMod.Opened( path ) is { } modFile ) OpenModFile( modFile, path, newTab: true );
         else if( File.Exists( path ) ) OpenLocalFile( path, newTab: true );
         else if( GameOverlay.Resolve( path ) is { } local ) OpenLocalFile( local, newTab: true );
         else OpenGameFile( path, newTab: true );
@@ -1443,7 +1444,7 @@ internal sealed unsafe partial class HostUi {
             Start.Dismiss();
             return;
         }
-        if( EffectMod.Resolve( gamePath ) is { } modFile ) {
+        if( EffectMod.Opened( gamePath ) is { } modFile ) {
             OpenModFile( modFile, gamePath, newTab );
             Recent.Record( gamePath, "game" );
             Start.Dismiss();

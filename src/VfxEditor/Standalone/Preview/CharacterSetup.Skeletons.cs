@@ -70,7 +70,7 @@ namespace VfxEditor.Standalone.Preview {
             if( Current is not { } setup ) return null;
             if( setup.UsesSkeletonFile && race.Equals( setup.Race, StringComparison.OrdinalIgnoreCase ) ) return Try( () => ReadSkeleton( setup.SkeletonFile ) );
             if( setup.UsedSkeletonMod == null || setup.Chosen() is not { } chosen ) return null;
-            return chosen.Races.TryGetValue( race, out var data ) ? Try( () => HavokSkeleton.FromSklb( data, $"{Path.GetFileName( chosen.Mod )} {race}" ) ) : null;
+            return chosen.Races.TryGetValue( race, out var data ) ? Try( () => HavokSkeleton.FromSklb( data, $"chara/human/{race}/skeleton/base/b0001/skl_{race}b0001.sklb (mod)" ) ) : null;
         }
 
         /// <summary>Why the chosen skeleton is not used and the game's is; null when all is well.</summary>

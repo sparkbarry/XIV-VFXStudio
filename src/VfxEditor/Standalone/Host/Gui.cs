@@ -149,6 +149,10 @@ namespace VfxEditor.Standalone {
             Front[title] = from;
         }
 
+        /// <summary>A mouse button is held, or let go in this frame.</summary>
+        public static bool Clicking => ImGui.IsAnyMouseDown() || ImGui.IsMouseReleased( ImGuiMouseButton.Left );
+        private static int Waited; // the frame in which what is to come to the front was last put off
+
         /// <summary>Before a window begins: puts it where its menu said. Outside the docks it is a window of the desktop.</summary>
         public static void BeforeWindow( string title ) {
             if( Viewports ) {
@@ -162,7 +166,12 @@ namespace VfxEditor.Standalone {
                 ImGui.SetNextWindowDockID( dock, ImGuiCond.Always );
                 ToFront( title ); // a new tab joins its dock a frame late
             }
-            if( Front.TryGetValue( IdOf( title ), out var from ) && ImGui.GetFrameCount() is var now && now >= from ) {
+            // Not while a button is being pressed: changing the focus in the middle of a click would undo it
+            if( Front.Count > 0 && Waited != ImGui.GetFrameCount() && Clicking ) {
+                Waited = ImGui.GetFrameCount();
+                foreach( var waiting in Front.Keys.ToList() ) Front[waiting]++;
+            }
+            if( !Clicking && Front.TryGetValue( IdOf( title ), out var from ) && ImGui.GetFrameCount() is var now && now >= from ) {
                 if( now < from + 4 ) ImGui.SetNextWindowFocus();
                 else Front.Remove( IdOf( title ) );
             }

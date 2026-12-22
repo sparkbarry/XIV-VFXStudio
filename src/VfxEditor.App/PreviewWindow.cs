@@ -365,6 +365,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
                 : OnOption ? "这里没有可以显示的¦Nothing to show here"
                 : Space is MaterialWorkspace && ( front == null || front.Group == ( object? )Plugin.MtrlManager || front.Group == ( object? )Plugin.MdlManager || front.Group == ( object? )Plugin.ShpkManager ) ? Gear == null ? "在左边选一件装备，就会穿在角色身上¦Pick a piece of gear on the left to see it worn"
                     : "没有找到游戏，角色显示不出来；勾上“只看这件”可以看模型¦No game found, so there is no character to wear it; tick Only this piece to see the model"
+                : Space is SkillWorkspace ? "在左边点一个技能，就会在这里播放¦Click a skill on the left to play it here"
                 : front == null || front.Group == ( object? )Plugin.AvfxManager ? "在特效编辑器中打开一个 .avfx 文件¦Open an .avfx file in the VFX editor"
                 : front.Group == ( object? )Plugin.PhybManager || front.Group == ( object? )Plugin.SklbManager || front.Group == ( object? )Plugin.PapManager || front.Group == ( object? )Plugin.TmbManager ? $"在右边打开一个 .{front.Extension} 文件，就会在这里显示¦Open a .{front.Extension} file on the right to see it here"
                 : $".{front.Extension} 文件没有 3D 预览¦.{front.Extension} files have no 3D preview";
@@ -889,7 +890,8 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             var source = doc?.AutomationSummary()["source"]?.ToString() ?? "";
             if( source.EndsWith( ".tmb", StringComparison.OrdinalIgnoreCase ) && !System.IO.Path.IsPathRooted( source ) && source != TimelineShown ) {
                 TimelineShown = source;
-                try { PlaySkill( source ); }
+                // One that plays already goes on from where it is
+                try { if( Skill == null || !source.Equals( PlayingSkillPath, StringComparison.OrdinalIgnoreCase ) ) PlaySkill( source ); }
                 catch( Exception e ) { Dalamud.Error( e, "Timeline preview" ); }
             }
         }

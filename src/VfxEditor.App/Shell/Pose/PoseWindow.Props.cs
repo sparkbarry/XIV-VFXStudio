@@ -31,7 +31,8 @@ internal sealed partial class PoseWindow {
         var file = Plugin.PapManager?.Managers.FirstOrDefault();
         if( file != null ) {
             Gui.EditorDrawn( file, focused );
-            file.DrawLineIn( PoseLayer.CanUndo, () => { PoseLayer.Undo(); Changed(); }, PoseLayer.CanRedo, () => { PoseLayer.Redo(); Changed(); } );
+            if( PoseLayer.Enabled ) file.DrawLineIn( PoseLayer.CanUndo, () => { PoseLayer.Undo(); Changed(); }, PoseLayer.CanRedo, () => { PoseLayer.Redo(); Changed(); } );
+            else file.DrawLineIn( file.ActiveCommands?.CanUndo == true, () => file.ActiveCommands?.TryUndo(), file.ActiveCommands?.CanRedo == true, () => file.ActiveCommands?.TryRedo() );
         }
         if( focused && !ImGui.GetIO().WantTextInput ) SharedKeys();
         if( preview.Caster is not { Skeleton: { } skeleton } caster ) Modern.Hint( FontAwesomeIcon.InfoCircle, "预览里有角色时，这里是选中骨骼的数值¦With a character in the preview, the chosen bone's values are here" );
@@ -155,8 +156,7 @@ internal sealed partial class PoseWindow {
         Do( FontAwesomeIcon.FileExport, "导出 Brio 姿势…¦Export a Brio pose…", () => ExportAt( Frame ) );
         Do( FontAwesomeIcon.Save, "保存关键帧…¦Save the keys…", () => {
             if( NativeDialogs.SaveFile( owner, "姿势关键帧¦Pose keys", "json", "pose.json" ) is not { } save ) return;
-            PoseLayer.Save( save );
-            Say( $"已保存 {Path.GetFileName( save )}¦Saved {Path.GetFileName( save )}" );
+            SaveKeys( save );
         } );
         Do( LiveGame ? FontAwesomeIcon.Link : FontAwesomeIcon.Unlink, LiveGame ? "停止同步到游戏¦Stop the live pose" : "实时同步到游戏¦Live in the game", ToggleLive );
         Do( FontAwesomeIcon.Eraser, "清除全部改动¦Clear every change", () => Pose( () => PoseLayer.Clear() ) );

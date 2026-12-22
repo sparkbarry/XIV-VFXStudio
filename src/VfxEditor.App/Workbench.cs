@@ -28,6 +28,8 @@ internal sealed unsafe class Workbench {
         /// <summary>0: not chosen yet, 1: the layout from before 0.5, 2: the new one.</summary>
         public int Layout { get; set; }
         public uint LeftLow { get; set; }
+        /// <summary>How much each place got when the panels were last laid out, before the user moved anything.</summary>
+        public Kept? Built { get; set; }
         /// <summary>What the user moved, by workspace (its place in <see cref="Workspace.All"/>).</summary>
         public Dictionary<string, Kept> Kept { get; set; } = [];
     }
@@ -259,7 +261,7 @@ internal sealed unsafe class Workbench {
         if( leftShare > 0 ) ImGuiP.DockBuilderSplitNode( rest, ImGuiDir.Left, leftShare / ( 1 - rightShare ), &left, &rest );
         if( leftShare > 0 && shares.LeftLow > 0 ) ImGuiP.DockBuilderSplitNode( left, ImGuiDir.Down, shares.LeftLow, &low, &left );
         if( !shares.WideBottom && shares.Bottom > 0 ) ImGuiP.DockBuilderSplitNode( rest, ImGuiDir.Down, shares.Bottom, &bottom, &rest );
-        Built = new( leftShare, shares.LeftLow, rightShare, shares.Bottom );
+        Now.Built = new() { Left = leftShare, LeftLow = shares.LeftLow, Right = rightShare, Bottom = shares.Bottom };
         FrontNext = NewLayout ? Workspace.At( Now.Workspace ).Front : Workspace.At( Now.Workspace ).OldFront;
         (Now.Left, Now.LeftLow, Now.Center, Now.Right, Now.Bottom) = (left, low, rest, right, bottom);
         // Windows that were open before go back to their places too, or to where the user has them in this workspace
@@ -274,20 +276,19 @@ internal sealed unsafe class Workbench {
 
     private static string IdOf( string title ) => title[( title.LastIndexOf( "###" ) is var at and >= 0 ? at + 3 : 0 )..];
 
-    private Shares Built; // as the panels were last laid out
     /// <summary>Remembers how the user has arranged the workspace that is being left: how wide each place is, and panels put elsewhere.</summary>
     private void Keep() {
-        if( Size.X <= 0 || Rebuild || Exists( Now.Center ) == 0 || Exists( Now.Right ) == 0 ) return;
+        if( Size.X <= 0 || Rebuild || Now.Built is not { } built || Exists( Now.Center ) == 0 || Exists( Now.Right ) == 0 ) return;
         Vector2 SizeOf( uint node ) => Exists( node ) != 0 ? ImGuiP.DockBuilderGetNode( node ).Size : Vector2.Zero;
         var usual = SharesNow;
         // Only what was dragged: dividers and least widths make a panel a little different from its share, and that must not add up
-        float Share( uint node, float size, float whole, float before, float built ) => Exists( node ) != 0 && size > 0 && whole > 0 && MathF.Abs( size / whole - built ) > 0.01f ? Math.Clamp( size / whole, 0.05f, 0.8f ) : before;
+        float Share( uint node, float size, float whole, float before, float laid ) => Exists( node ) != 0 && size > 0 && whole > 0 && MathF.Abs( size / whole - laid ) > 0.01f ? Math.Clamp( size / whole, 0.05f, 0.8f ) : before;
         var (left, low, right, bottom) = (SizeOf( Now.Left ), SizeOf( Now.LeftLow ), SizeOf( Now.Right ), SizeOf( Now.Bottom ));
         var kept = new Kept {
-            Left = Share( Now.Left, left.X, Size.X, usual.Left, Built.Left ),
-            LeftLow = Share( Now.LeftLow, low.Y, left.Y + low.Y, usual.LeftLow, Built.LeftLow ),
-            Right = Share( Now.Right, right.X, Size.X, usual.Right, Built.Right ),
-            Bottom = Share( Now.Bottom, bottom.Y, Size.Y, usual.Bottom, Built.Bottom ),
+            Left = Share( Now.Left, left.X, Size.X, usual.Left, built.Left ),
+            LeftLow = Share( Now.LeftLow, low.Y, left.Y + low.Y, usual.LeftLow, built.LeftLow ),
+            Right = Share( Now.Right, right.X, Size.X, usual.Right, built.Right ),
+            Bottom = Share( Now.Bottom, bottom.Y, Size.Y, usual.Bottom, built.Bottom ),
         };
         foreach( var (title, home) in Panels().Select( t => (t, PlaceOf( t )!.Value) ).Concat( Editors().Select( t => (t, Place.Right) ) ) ) {
             var window = ImGuiP.FindWindowByName( Gui.Window( title ) );

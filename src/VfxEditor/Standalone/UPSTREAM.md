@@ -59,6 +59,16 @@ Each patch is one line, marked with a `standalone:` comment.
 | Formats/MtrlFormat/Data/Table/MtrlTableBase.cs, Data/Color/MtrlColorRowSplitView.cs | the row chosen, the row under the mouse, rows no texture uses folded away, the chosen row marked and scrolled into view | the preview marks the row and goes to it (`VfxEditor.App/MaterialView.cs`) |
 | Formats/MtrlFormat/Stm/StmFile.cs | `GetDye` reads the dye colours (upstream returned null) | dyes in the preview (`Standalone/Preview/MaterialRows.cs`) |
 | Formats/MdlFormat/Mesh/MdlMesh.cs | `MaterialName` | whether a model has the vertex data a shader reads (`Standalone/Core/MaterialModel.cs`) |
+| DirectX/RenderInstance.cs, DirectX/Model/ModelInstance.cs | nothing is made or removed without a `DirectXManager` | files are read where nothing is drawn (`vfx model-check`) |
+| FileManager/FileManagerBase.cs | `DrawLineIn` | the document line in another window that changes the same file (`Standalone/Editor/DocumentLine.cs`) |
+| FileManager/Interfaces/IFileManager.cs | `ShownDocument`, `ShowDocument` | going back to the document that was shown |
+| Formats/AvfxFormat/AvfxFile.Export.cs, AvfxFile.Import.cs | names of exported nodes are written and read as UTF-8 | names in other languages were lost |
+| Formats/PhybFormat (PhybFile, Simulator/PhybSimulator, Simulator/Chain/PhybChain) | `Pages.PhysicsPage` draws the page; `DrawCollisions`, `DrawValues`, `DrawNodes` | one physics page with the list beside it |
+| Formats/ShpkFormat/ShpkFile.Report.cs | `VertexInputs`, `Inputs` | the vertex data a shader reads (`Standalone/Core/ShaderFacts.cs`, `MaterialModel.cs`) |
+| Formats/SklbFormat (SklbFile, Bones/SklbBones, Layers/SklbLayers) | `Pages.SkeletonPage` draws the page; `DrawHeader`, `Chosen`, `Layers` / `All` and the import and export dialogs are public | the skeleton page and the bone marked in the preview |
+| Interop/Havok/HavokBones.cs | `MappingNames` | the skeleton page lists the mappings |
+| Ui/Components/Dropdowns/Dropdown.cs, SplitViews/SplitView.cs, SplitViews/UiSplitView.cs | a choice calls `Standalone.Reveal.Click` | the preview marks what was clicked |
+| VfxEditor.csproj | copies `dist/ffxiv_vfx.zip` to `Files/Blender` | the program installs the Blender add-on itself |
 
 ## Merging a new upstream release
 
@@ -108,7 +118,7 @@ calls and need no change: `DragInt*` (upstream passes a float speed), `AddCircle
 
 ## Models without a device
 
-- `Formats/MdlFormat/MdlFile.cs`: `MeshInstance` is null when there is no `DirectXManager`, so that `vfx model-check` can read .mdl files on any machine.
+- `Formats/MdlFormat/MdlFile.cs`: `MeshInstance` is made when it is first drawn and goes with the file, so that `vfx model-check` can read .mdl files on any machine and a file that is only read costs no graphics memory.
 
 ## Saving to a place the user chose
 

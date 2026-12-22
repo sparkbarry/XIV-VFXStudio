@@ -18,8 +18,14 @@ internal sealed class SkillEvent( HostUi ui, PreviewWindow preview, Func<object?
     public bool IsOpen;
 
     public void Draw() {
+        // Written once it is let go, also when that was by clicking another event or closing this
+        if( Draft != null && !ImGui.IsAnyItemActive() ) Write();
         if( !IsOpen ) return;
         var file = ui.SkillTimelineOpen;
+        if( file != Followed ) {
+            Followed = file;
+            if( file != null ) ui.ShowSkillTimeline( file ); // of several open ones, the playing skill's
+        }
         if( Gui.Begin( Title, ref IsOpen, file != null ? ImGuiWindowFlags.MenuBar : 0 ) ) {
             // With this in front the skill's timeline is the file being worked on: Ctrl+Z is for it
             if( HostUi.FirstManager( Plugin.TmbManager ) is { } editor ) {
@@ -258,7 +264,15 @@ internal sealed class SkillEvent( HostUi ui, PreviewWindow preview, Func<object?
     // ===== Values =====
 
     private bool Locked;
-    private (string Field, object Value)? Draft; // while a value is dragged; written once it is let go, as one step to undo
+    private TmbFormat.TmbFile? Followed;
+    /// <summary>While a value is dragged or typed; written once it is let go, as one step to undo.</summary>
+    private (string Skill, (int, int, int) Place, string Field, object Value, Action Keep)? Draft;
+
+    private void Write() {
+        if( Draft is not { } done ) return;
+        Draft = null;
+        if( done.Skill == preview.PlayingSkillPath ) done.Keep();
+    }
 
     private void Fields( (int, int, int)? place, string from, Action rows ) {
         Locked = place == null;
@@ -295,12 +309,11 @@ internal sealed class SkillEvent( HostUi ui, PreviewWindow preview, Func<object?
         Value( place, label, field, now, v => { ImGui.DragInt( "##" + field, ref v, 0.25f, any ? -1 : 0, short.MaxValue ); return any ? v : Math.Max( 0, v ); } );
 
     private void Value<T>( (int, int, int)? place, string label, string field, T now, Func<T, T> draw ) where T : notnull {
-        var value = Draft is { } draft && draft.Field == field && draft.Value is T held ? held : now;
+        var value = Draft is { } draft && draft.Field == field && draft.Place == place && draft.Value is T held ? held : now;
         Name( label );
         var next = draw( value );
-        if( !Equals( next, value ) ) Draft = (field, next);
-        if( Draft is not { } done || done.Field != field || ImGui.IsAnyItemActive() ) return;
-        Draft = null;
-        if( place is { } at && !Locked && !Equals( done.Value, now ) ) ui.ChangeEvent( at, label, field, ( T )done.Value );
+        if( Equals( next, value ) || place is not { } at || Locked ) return;
+        if( Draft is { } other && ( other.Field != field || other.Place != at ) ) Write();
+        Draft = (preview.PlayingSkillPath, at, field, next, () => { if( !Equals( next, now ) ) ui.ChangeEvent( at, label, field, next ); });
     }
 }

@@ -40,8 +40,7 @@ namespace VfxEditor.Standalone.Core {
             var result = new JsonObject { ["moved"] = new JsonArray( moved.Select( m => ( JsonNode )m ).ToArray() ), ["added"] = new JsonArray( added.Select( m => ( JsonNode )m ).ToArray() ) };
             if( !string.IsNullOrEmpty( output ) ) {
                 if( File.Exists( output ) && !overwrite ) throw new ArgumentException( $"{output} 已存在 / exists" );
-                SlotFxMod.BeforeWrite( output );
-                File.WriteAllBytes( output, data );
+                SlotFxMod.Write( output, data );
                 result["written"] = Path.GetFullPath( output );
             }
             else if( File.Exists( path ) ) throw new ArgumentException( "本地文件需要指定 output / output is needed for a local file" );
@@ -82,8 +81,7 @@ namespace VfxEditor.Standalone.Core {
             var data = pap.ToBytes();
             if( !string.IsNullOrEmpty( output ) ) {
                 if( File.Exists( output ) && !overwrite ) throw new ArgumentException( $"{output} 已存在 / exists" );
-                SlotFxMod.BeforeWrite( output );
-                File.WriteAllBytes( output, data );
+                SlotFxMod.Write( output, data );
                 result["written"] = Path.GetFullPath( output );
             }
             else if( File.Exists( path ) ) throw new ArgumentException( "本地文件需要指定 output / output is needed for a local file" );

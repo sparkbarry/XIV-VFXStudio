@@ -402,13 +402,17 @@ namespace VfxEditor.SklbFormat.Bones {
 
         public void ExportHavok() { // standalone: these three are public
             FileBrowserManager.SaveFileDialog( "Select a Save Location", ".hkx", "", "hkx", ( ok, res ) => {
-                if( ok ) System.IO.File.Copy( Path, res, true );
+                if( !ok ) return;
+                Standalone.Core.SlotFxMod.BeforeWrite( res );
+                System.IO.File.Copy( Path, res, true );
             } );
         }
 
         public void ExportGltf() {
             FileBrowserManager.SaveFileDialog( "Select a Save Location", ".gltf", "skeleton", "gltf", ( ok, res ) => {
-                if( ok ) GltfSkeleton.ExportSkeleton( Bones, res );
+                if( !ok ) return;
+                Standalone.Core.SlotFxMod.BeforeWrite( res );
+                GltfSkeleton.ExportSkeleton( Bones, res );
             } );
         }
 
