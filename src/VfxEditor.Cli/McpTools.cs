@@ -215,6 +215,43 @@ public sealed class McpTools( EditorSession session ) {
     [Description( "Keep how an open .mtrl is set up as one of the user's own presets / 把当前材质的设置存为“我的预设”" )]
     public string SaveMaterialPreset( string documentId, string name, [Description( "Write over a preset of the same name" )] bool replace = false ) => Out( session.SaveMaterialPreset( documentId, name, replace ) );
 
+    // ----- my presets -----
+
+    [McpServerTool( Name = "vfx_list_presets", ReadOnly = true, Idempotent = true, OpenWorld = false )]
+    [Description( "List the user's own presets: effects and materials kept to use again, with their colours, length and category / 列出我的预设" )]
+    public string ListPresets( [Description( "effect, material, or empty for all" )] string kind = "", string category = "", [Description( "Part of a name, category or description" )] string query = "" ) => Out( session.ListPresets( kind, category, query ) );
+
+    [McpServerTool( Name = "vfx_save_preset", Destructive = false, OpenWorld = false )]
+    [Description( "Keep an open effect, or only some of its nodes, as a preset with its models and every texture and sound that is not the game's own. Nodes come with what they use and what makes them appear / 把整个或部分特效存成我的预设" )]
+    public string SavePreset( string documentId, string name, string category = "", string description = "", [Description( "Such as [\"particle:0\", \"emitter:*\"]; empty keeps the whole effect" )] string[]? nodes = null ) => Out( session.SavePreset( documentId, name, category, description, nodes ) );
+
+    [McpServerTool( Name = "vfx_apply_preset", Destructive = false, OpenWorld = false )]
+    [Description( "Make an effect from a preset in other colours, size and length, and open it; or add it to an open effect as one undo step / 套用我的预设，可换颜色、大小和时长" )]
+    public string ApplyPreset( [Description( "Preset id or name" )] string preset, [Description( "New main colour: #rrggbb, or r,g,b from 0 to 1; empty keeps it" )] string main = "", [Description( "New second colour" )] string accent = "",
+        [Description( "Times as large, 0.2 to 5" )] float size = 1, [Description( "Times as long, 0.25 to the preset's longest" )] float length = 1, [Description( "Name of the new effect" )] string name = "",
+        [Description( "Game path of the .avfx it stands in for" )] string replaces = "", [Description( "Id of an open effect to add it to instead" )] string into = "" ) {
+        EffectTemplates.Options options;
+        try { options = new( EffectTemplates.ParseColour( main ), EffectTemplates.ParseColour( accent ), size, length, name, replaces ); }
+        catch( ArgumentException e ) { return Out( VfxEditor.Automation.Wire.Error( "invalid_argument", e.Message ) ); }
+        return Out( session.ApplyPreset( preset, options, into ) );
+    }
+
+    [McpServerTool( Name = "vfx_update_preset", Destructive = false, Idempotent = true, OpenWorld = false )]
+    [Description( "Rename a preset, put it in a category or describe it; leave out what stays / 给预设改名、分类、写说明" )]
+    public string UpdatePreset( string preset, string? name = null, string? category = null, string? description = null ) => Out( session.UpdatePreset( preset, name, category, description ) );
+
+    [McpServerTool( Name = "vfx_delete_preset", Destructive = true, OpenWorld = false )]
+    [Description( "Delete a preset for good; effects made from it stay / 删除预设，不能撤销" )]
+    public string DeletePreset( string preset ) => Out( session.DeletePreset( preset ) );
+
+    [McpServerTool( Name = "vfx_export_presets", Destructive = true, OpenWorld = false )]
+    [Description( "Write presets into one .vfxpreset file for others / 导出预设" )]
+    public string ExportPresets( [Description( "Ids or names; empty for all" )] string[] presets, string output, bool overwrite = false ) => Out( session.ExportPresets( presets, output, overwrite ) );
+
+    [McpServerTool( Name = "vfx_import_presets", Destructive = false, OpenWorld = false )]
+    [Description( "Add the presets from a .vfxpreset file to the user's own / 导入预设" )]
+    public string ImportPresets( string path ) => Out( session.ImportPresets( path ) );
+
     [McpServerTool( Name = "vfx_find_skills", ReadOnly = true, Idempotent = true, OpenWorld = false )]
     [Description( "Find skills by name, job or path; gives the timelines they play / 按名称或职业查找技能" )]
     public string FindSkills( string query, int limit = 30 ) => Out( session.FindSkills( query, limit ) );

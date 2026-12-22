@@ -5,7 +5,7 @@
 param([string[]]$Only = @(), [switch]$NoBuild)
 $ErrorActionPreference = 'Stop'
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
-$parts = 'common_vfx', 'common_tmb', 'common_shpk', 'common_uld', 'circle', 'pose', 'solo', 'ring', 'template', 'fields', 'pack', 'swap', 'local', 'shader', 'material', 'mcp'
+$parts = 'common_vfx', 'common_tmb', 'common_shpk', 'common_uld', 'circle', 'pose', 'solo', 'ring', 'template', 'preset', 'fields', 'pack', 'swap', 'local', 'shader', 'material', 'mcp'
 foreach ($name in $Only) { if ($parts -notcontains $name) { throw "no such part: $name" } }
 function Test-Part([string]$name) { $Only.Count -eq 0 -or $Only -contains $name }
 $root = Split-Path $PSScriptRoot -Parent
@@ -71,6 +71,11 @@ if (Test-Part 'template') {
     Write-Host '== effect templates'
     & $vfx template-check
     if ($LASTEXITCODE -ne 0) { throw 'template-check failed' }
+}
+if (Test-Part 'preset') {
+    Write-Host '== my presets'
+    & $vfx preset-check
+    if ($LASTEXITCODE -ne 0) { throw 'preset-check failed' }
 }
 if (Test-Part 'fields') {
     Write-Host '== particle properties'

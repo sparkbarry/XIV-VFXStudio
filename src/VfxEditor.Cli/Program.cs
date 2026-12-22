@@ -10,6 +10,7 @@ using System.Text.Json.Nodes;
 using VfxEditor;
 using VfxEditor.Standalone.Core;
 using VfxEditor.Utils;
+using VfxEditor.Cli;
 
 Console.OutputEncoding = Encoding.UTF8;
 
@@ -60,6 +61,9 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx material <mtrl> [--show all|common|changed|file] [--preset <name> [--fill]] [--set <id>=1,2,3] [--key <id>=<value>] [--texture <sampler>=<path>] [--reset <id>|all] [--out x.mtrl|x.pmp]   everything its shader takes, with defaults; change it or put it back
           vfx material presets | save <mtrl> --name <name>   ready-made materials, and your own
           vfx material survey [--out material-survey.json]   count the game's materials; the ready-made ones come from it
+          vfx preset                          list my presets   (save <effect> --name x [--category x --about x] [--nodes particle:0,emitter:*]: keep an effect or parts of it)
+          vfx preset make <preset> [--main #rrggbb --accent #rrggbb --size 1 --length 1] [--into effect] [--out x.pmp|x.avfx] [--render x.png]   use one again
+          vfx preset edit <preset> [--name x --category x --about x] | delete <preset> | export <x.vfxpreset> [preset…] | import <x.vfxpreset>
           vfx project <vfxproj> [--out x.pmp]   show a project, or make a mod from it
           vfx skills <name>                   find skills by name or job
           vfx swap [kind] [what changes] [what it becomes | model.mdl] [--from kind] [--out <pmp>]   replace the model of gear, a minion or a mount
@@ -1592,6 +1596,12 @@ switch( command ) {
             : making.ExportMod( templateOut, new ModExport.Info( Path.GetFileNameWithoutExtension( templateOut ) ), null, null, false, templateOver, false );
         Console.WriteLine( handed.ToJsonString( pretty ) );
         return handed["ok"]!.GetValue<bool>() ? 0 : 2;
+    }
+    case "preset-check": return PresetCommands.Check( Option( "--out" ) ); // vfx preset-check [--out folder]
+    case "preset": {
+        // vfx preset [save|make|edit|delete|export|import] …
+        var presetOptions = new[] { "--main", "--accent", "--size", "--length", "--name", "--replaces", "--into", "--out", "--render", "--view", "--category", "--about", "--nodes", "--kind" }.ToDictionary( o => o, Option );
+        return PresetCommands.Run( argList.Skip( 1 ).ToList(), presetOptions, Flag( "--overwrite" ) );
     }
     case "spec": {
         // vfx spec <x.json> … [--out x.pmp|x.avfx] [--render x.png]: builds an effect from a description

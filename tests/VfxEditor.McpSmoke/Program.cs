@@ -289,5 +289,13 @@ var fromTemplate = await Call( "vfx_make_template", new() { ["template"] = "magi
 Check( templates["data"]!["templates"]!.AsArray().Count >= 6 && fromTemplate["data"]?["elements"]?.GetValue<int>() > 0, $"vfx_make_template makes an effect ({fromTemplate["data"]?["effect"] ?? fromTemplate["error"]?.ToJsonString()})" );
 Check( ( await Call( "vfx_make_template", new() { ["template"] = "slash", ["main"] = "red" } ) )["ok"]!.GetValue<bool>() == false, "vfx_make_template refuses a colour it cannot read" );
 
+// These are the user's own presets, so the one made here goes again
+var presetName = $"mcp-smoke-{Guid.NewGuid():N}";
+var keptPreset = await Call( "vfx_save_preset", new() { ["documentId"] = fromTemplate["data"]!["document"]!["id"]!.ToString(), ["name"] = presetName, ["category"] = "test" } );
+Check( keptPreset["ok"]!.GetValue<bool>() && ( await Call( "vfx_list_presets", new() { ["query"] = presetName } ) )["data"]!["presets"]!.AsArray().Count == 1, $"vfx_save_preset keeps an effect ({keptPreset["error"]?.ToJsonString() ?? $"{keptPreset["data"]!["preset"]!["files"]!.AsArray().Count} files"})" );
+var fromPreset = await Call( "vfx_apply_preset", new() { ["preset"] = presetName, ["main"] = "#20ff40", ["size"] = 2 } );
+Check( fromPreset["data"]?["document"]?["verified"]?.ToString() == "VERIFIED", $"vfx_apply_preset makes an effect from it ({fromPreset["data"]?["effect"] ?? fromPreset["error"]?.ToJsonString()})" );
+Check( ( await Call( "vfx_delete_preset", new() { ["preset"] = presetName } ) )["ok"]!.GetValue<bool>() && !( await Call( "vfx_apply_preset", new() { ["preset"] = presetName } ) )["ok"]!.GetValue<bool>(), "vfx_delete_preset removes it" );
+
 Console.WriteLine( failures == 0 ? "ALL PASSED" : $"{failures} FAILED" );
 return failures == 0 ? 0 : 1;
