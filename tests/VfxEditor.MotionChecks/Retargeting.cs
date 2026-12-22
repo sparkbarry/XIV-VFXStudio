@@ -6,14 +6,14 @@ using Motion = VfxEditor.Standalone.Preview.BvhImport.Motion;
 /// <summary>Motions made on bodies of other proportions, put on the game's.</summary>
 internal static class Retargeting {
     /// <summary>A Mixamo body in a T pose, in centimetres, its feet on the ground at 0 unless it hangs from its hips.</summary>
-    private sealed record Person( string Name, float Thigh, float Shin, float Ankle, float FootLength, float Width, bool Hangs = false );
+    internal sealed record Person( string Name, float Thigh, float Shin, float Ankle, float FootLength, float Width, bool Hangs = false );
 
     /// <summary>What it does at a frame: hips against standing, each foot's place against standing, how far its heel is up (degrees), the fingers' curl.</summary>
-    private sealed record Moment( Vector3 Hips, Vector3 Left, Vector3 Right, float LeftHeel = 0, float RightHeel = 0, float Curl = 0, float HipsTurn = 0 );
+    internal sealed record Moment( Vector3 Hips, Vector3 Left, Vector3 Right, float LeftHeel = 0, float RightHeel = 0, float Curl = 0, float HipsTurn = 0 );
 
     private static readonly string[] FingerNames = ["Index", "Middle", "Ring", "Pinky"];
 
-    private static Motion Make( Person who, IEnumerable<Moment> moments, float rate = 30 ) {
+    internal static Motion Make( Person who, IEnumerable<Moment> moments, float rate = 30 ) {
         var motion = new Motion { FrameTime = 1 / rate };
         var names = new List<string>();
         int Joint( string name, string parent, Vector3 offset ) {
@@ -71,7 +71,7 @@ internal static class Retargeting {
     }
 
     /// <summary>A walk ahead: a foot planted while the other goes, the heel coming up behind.</summary>
-    private static IEnumerable<Moment> Walk( int frames, float stride, float low ) {
+    internal static IEnumerable<Moment> Walk( int frames, float stride, float low ) {
         for( var f = 0; f < frames; f++ ) {
             (Vector3, float) Foot( float phase ) {
                 var (step, part) = (MathF.Floor( phase ), phase - MathF.Floor( phase ));
