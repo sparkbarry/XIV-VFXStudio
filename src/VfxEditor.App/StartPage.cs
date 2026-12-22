@@ -897,10 +897,18 @@ Third-Party Attribution:
 
         var half = ( width - ImGui.GetStyle().ItemSpacing.X ) / 2;
         var tall = new Vector2( half, ImGui.GetFrameHeight() * 1.6f );
+        // The key goes to the tooltip where the button has no room for it
+        bool WithKey( string label, string key ) {
+            var full = $"{Gui.T( label )} ({key})";
+            var fits = ImGui.CalcTextSize( full ).X + ImGui.GetStyle().FramePadding.X * 2 <= half;
+            var pressed = ImGui.Button( ( fits ? full : Gui.T( label ) ) + "###" + key, tall );
+            if( !fits && ImGui.IsItemHovered() ) Gui.SetTooltip( full );
+            return pressed;
+        }
         if( ImGui.Button( Gui.T( "新建空白特效¦New blank effect" ), tall ) ) ui.NewEffect();
         ImGui.SameLine();
-        if( ImGui.Button( Gui.T( "打开文件或工程…（Ctrl+O）¦Open file/project… (Ctrl+O)" ), tall ) ) ui.OpenLocalFileDialog();
-        if( ImGui.Button( Gui.T( "打开游戏里的特效…（Ctrl+G）¦Open a game effect… (Ctrl+G)" ), tall ) ) ui.OpenGameDialog = true;
+        if( WithKey( "打开文件或工程…¦Open file/project…", "Ctrl+O" ) ) ui.OpenLocalFileDialog();
+        if( WithKey( "打开游戏里的特效…¦Open a game effect…", "Ctrl+G" ) ) ui.OpenGameDialog = true;
         ImGui.SameLine();
         if( ImGui.Button( Gui.T( "从技能开始…¦Start from a skill…" ), tall ) ) ui.OpenReplace();
         if( ImGui.Button( Gui.T( "替换装备、宠物、坐骑的模型…¦Replace the model of gear, a minion or a mount…" ), new Vector2( width, tall.Y ) ) ) { ui.UseWorkspace( 2 ); ui.OpenSwap( front: true ); }
