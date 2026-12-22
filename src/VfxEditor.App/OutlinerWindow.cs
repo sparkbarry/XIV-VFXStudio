@@ -227,6 +227,17 @@ internal sealed unsafe class OutlinerWindow( EffectSelection selection ) {
         ImGui.NewLine();
     }
 
+    /// <summary>Making something new, beside the filter; copying, deleting and the rest are in the right click menu and on the keys.</summary>
+    private static void NewButton( AvfxFile file ) {
+        if( ImGui.Button( $"{FontAwesomeIcon.Plus.ToIconString()} {Gui.T( "新建¦New" )}###new" ) ) ImGui.OpenPopup( "##newKinds" );
+        if( ImGui.IsItemHovered() ) Gui.SetTooltip( "新建时间轴、发射器、粒子等（Shift+A）；复制、粘贴、删除在右键菜单里¦A new timeline, emitter, particle… (Shift+A); copy, paste and delete are in the right click menu" );
+        if( ImGui.BeginPopup( "##newKinds" ) ) {
+            foreach( var (kind, icon, label) in Kinds ) if( ImGui.MenuItem( $"{icon.ToIconString()}  {Gui.T( label )}" ) ) New( file, kind );
+            ImGui.EndPopup();
+        }
+        ImGui.SameLine();
+    }
+
     /// <summary>The menu's own part here: making nodes, copying and pasting.</summary>
     private void MenuItems( AvfxFile file ) {
         ImGui.Separator();
@@ -239,7 +250,8 @@ internal sealed unsafe class OutlinerWindow( EffectSelection selection ) {
     }
 
     private void DrawBody( AvfxFile file ) {
-        Toolbar( file );
+        if( Gui.Modern ) NewButton( file );
+        else Toolbar( file );
         ImGui.SetNextItemWidth( -1 );
         Gui.InputTextWithHint( "##query", "筛选¦Filter", ref Query, 64 );
         bool Shown( AvfxNode n ) => Query.Length == 0 || $"{n.GetText()} {EffectSelection.NameOf( n )} {Detail( n )}".Contains( Query, StringComparison.OrdinalIgnoreCase );
@@ -255,7 +267,7 @@ internal sealed unsafe class OutlinerWindow( EffectSelection selection ) {
         }
         Clicked = false;
 
-        var panel = selection.Nodes.Count > 0 ? ImGui.GetFrameHeightWithSpacing() * 8.15f + ( selection.Note.Length > 0 ? ImGui.GetTextLineHeightWithSpacing() * 2 : 0 ) : ImGui.GetTextLineHeightWithSpacing() * 3;
+        var panel = Gui.Modern ? ImGui.GetTextLineHeightWithSpacing() * ( selection.Note.Length > 0 ? 2 : 1 ) + ImGui.GetStyle().ItemSpacing.Y : selection.Nodes.Count > 0 ? ImGui.GetFrameHeightWithSpacing() * 8.15f + ( selection.Note.Length > 0 ? ImGui.GetTextLineHeightWithSpacing() * 2 : 0 ) : ImGui.GetTextLineHeightWithSpacing() * 3;
         ImGui.BeginChild( "##nodes", new Vector2( 0, -panel ), ImGuiChildFlags.Borders, ImGuiWindowFlags.HorizontalScrollbar );
         var nodes = CachedRowNodes;
         var flags = ImGuiMultiSelectFlags.ClearOnEscape | ImGuiMultiSelectFlags.BoxSelect1D | ImGuiMultiSelectFlags.ClearOnClickVoid;
@@ -295,7 +307,10 @@ internal sealed unsafe class OutlinerWindow( EffectSelection selection ) {
             foreach( var (kind, _, label) in Kinds ) if( Gui.MenuItem( label ) ) New( file, kind );
             ImGui.EndPopup();
         }
-        FrameProfile.Time( "  outliner: panel", () => DrawPanel( file ) );
+        // Changing what is selected is for the settings on the right (DrawAdjust); here is only what just happened, or a hint
+        if( !Gui.Modern ) FrameProfile.Time( "  outliner: panel", () => DrawPanel( file ) );
+        else if( selection.Note.Length > 0 ) DrawHint();
+        else Gui.TextDisabled( "Ctrl / Shift 多选，拖动换上级¦Ctrl / Shift: several; drag: move" );
     }
 
     private void Apply( ImGuiMultiSelectIOPtr io, List<AvfxNode> rows ) {
@@ -347,10 +362,11 @@ internal sealed unsafe class OutlinerWindow( EffectSelection selection ) {
         else if( Gui.Checkbox( "##visible", ref box ) ) { new EffectBatch( file, selection.Has( node ) ? selection.Nodes : [node] ).Show( box ); selection.Touch(); }
         if( visible != null && ImGui.IsItemHovered() ) Gui.SetTooltip( "显示 / 隐藏（H）¦Show or hide" );
         ImGui.SameLine( 0, 2 );
-        Switches( node );
+        if( !Gui.Modern ) Switches( node, true );
         ImGui.SameLine( 0, 4 + row.Depth * 14 * ImGuiHelpers.GlobalScale );
         var side = ImGui.GetFrameHeight();
         var at = ImGui.GetCursorScreenPos();
+        var line = at.Y;
         if( ImGui.InvisibleButton( "##open", new Vector2( side * 0.8f, side ) ) && row.Any ) { Open[row.Key] = !row.Open; OutlinerDirty = true; }
         var draw = ImGui.GetWindowDrawList();
         var middle = at + new Vector2( side * 0.4f, side * 0.5f );
@@ -373,7 +389,7 @@ internal sealed unsafe class OutlinerWindow( EffectSelection selection ) {
         }
         else {
             ImGui.SetNextItemSelectionUserData( index );
-            ImGui.Selectable( $"{EffectSelection.NameOf( node )}###node", selection.Has( node ), ImGuiSelectableFlags.AllowDoubleClick );
+            ImGui.Selectable( $"{EffectSelection.NameOf( node )}###node", selection.Has( node ), ImGuiSelectableFlags.AllowDoubleClick | ( Gui.Modern ? ImGuiSelectableFlags.AllowOverlap : 0 ) );
             if( Reveal && node == selection.Active ) { ImGui.SetScrollHereY( 0.5f ); Reveal = false; }
             if( selection.Has( node ) && ImGui.BeginDragDropSource() ) {
                 ImGui.SetDragDropPayload( "EffectNodes", null, 0 );
@@ -384,7 +400,7 @@ internal sealed unsafe class OutlinerWindow( EffectSelection selection ) {
             if( ImGui.BeginDragDropTarget() ) {
                 if( ImGui.AcceptDragDropPayload( "EffectNodes" ).Handle != null ) Dropped = (node, ImGui.GetIO().KeyCtrl);
                 // A preset dropped on a node goes on it, or on everything selected when it is one of those
-                if( ImGui.AcceptDragDropPayload( "EffectPreset" ).Handle != null && PresetsWindow.Dragging is { } preset ) ( Presets ??= new( selection ) ).Use( preset, file, selection.Has( node ) ? [.. selection.Nodes] : [node] );
+                EffectDrops.Accept( selection, () => selection.Has( node ) ? [.. selection.Nodes] : [node] );
                 ImGui.EndDragDropTarget();
             }
             if( ImGui.IsItemHovered() && ImGui.IsMouseReleased( ImGuiMouseButton.Right ) ) Menu.Open( [node] );
@@ -394,12 +410,29 @@ internal sealed unsafe class OutlinerWindow( EffectSelection selection ) {
                 ImGui.SameLine();
                 Gui.TextDisabled( detail );
             }
+            if( Gui.Modern ) HoverSwitches( node, line );
         }
         ImGui.PopID();
     }
 
-    /// <summary>Solo and the label colour, as After Effects has them beside each layer.</summary>
-    private void Switches( AvfxNode node ) {
+    /// <summary>Solo, lock and label at the right end of a row: all three while the mouse is on it, otherwise only what is set.</summary>
+    private void HoverSwitches( AvfxNode node, float top ) {
+        var side = ImGui.GetFrameHeight();
+        var window = ImGui.GetWindowPos();
+        var right = window.X + ImGui.GetWindowSize().X - ImGui.GetStyle().WindowPadding.X - ( ImGui.GetScrollMaxY() > 0 ? ImGui.GetStyle().ScrollbarSize : 0 );
+        var from = new Vector2( right - side * 2.2f, top );
+        var over = ImGui.IsWindowHovered( ImGuiHoveredFlags.AllowWhenBlockedByActiveItem ) && ImGui.IsMouseHoveringRect( new Vector2( window.X, top ), new Vector2( right, top + side ) ) || ImGui.IsPopupOpen( "##labels" );
+        if( !over && !selection.Soloed.Contains( node ) && !selection.Locked.Contains( node ) && selection.LabelOf( node ) == 0 ) return;
+        // A long name goes under them
+        ImGui.GetWindowDrawList().AddRectFilled( from, from + new Vector2( side * 2.2f, side ), ImGui.GetColorU32( selection.Has( node ) ? ImGui.GetStyle().Colors[( int )ImGuiCol.Header] with { W = 1 } : ImGui.GetStyle().Colors[( int )ImGuiCol.WindowBg] with { W = 1 } ), 3 );
+        ImGui.SameLine();
+        ImGui.SetCursorScreenPos( from );
+        Switches( node, over );
+    }
+
+    /// <summary>Solo, lock and the label colour, as After Effects has them beside each layer.</summary>
+    /// <param name="all">Also draws the ones that are not set.</param>
+    private void Switches( AvfxNode node, bool all ) {
         var side = ImGui.GetFrameHeight();
         var draw = ImGui.GetWindowDrawList();
         var soloable = node is AvfxTimeline or AvfxEmitter or AvfxParticle;
@@ -408,7 +441,7 @@ internal sealed unsafe class OutlinerWindow( EffectSelection selection ) {
             foreach( var n in selection.Has( node ) ? selection.Nodes.ToList() : [node] ) selection.ToggleSolo( n );
         }
         var hovered = ImGui.IsItemHovered();
-        if( soloable ) {
+        if( soloable && ( all || selection.Soloed.Contains( node ) ) ) {
             var on = selection.Soloed.Contains( node );
             var centre = at + new Vector2( side * 0.4f, side * 0.5f );
             draw.AddCircle( centre, side * 0.22f, on ? 0xFF40C0FF : hovered ? 0xC0FFFFFF : 0x50FFFFFF, 0, 1.5f );
@@ -422,7 +455,7 @@ internal sealed unsafe class OutlinerWindow( EffectSelection selection ) {
             var turnOn = !selection.Locked.Contains( node );
             foreach( var n in selection.Has( node ) ? selection.Nodes.ToList() : [node] ) if( selection.Locked.Contains( n ) != turnOn ) selection.ToggleLock( n );
         }
-        {
+        if( all || selection.Locked.Contains( node ) ) {
             var locked = selection.Locked.Contains( node );
             var over = ImGui.IsItemHovered();
             {
@@ -441,7 +474,7 @@ internal sealed unsafe class OutlinerWindow( EffectSelection selection ) {
         var a = at + new Vector2( side * 0.12f, side * 0.25f );
         var b = at + new Vector2( side * 0.58f, side * 0.75f );
         if( colour != 0 ) draw.AddRectFilled( a, b, colour, 2 );
-        else draw.AddRect( a, b, ImGui.IsItemHovered() ? 0xC0FFFFFF : 0x40FFFFFF, 2 );
+        else if( all ) draw.AddRect( a, b, ImGui.IsItemHovered() ? 0xC0FFFFFF : 0x40FFFFFF, 2 );
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "颜色标签（只在编辑器里，用来分组好认）¦Label colour (in the editor only, to tell groups apart)" );
         if( ImGui.BeginPopup( "##labels" ) ) {
             for( var i = 0; i < EffectSelection.Palette.Length; i++ ) {
@@ -454,13 +487,10 @@ internal sealed unsafe class OutlinerWindow( EffectSelection selection ) {
         }
     }
 
-    private PresetsWindow? Presets;
+    private void DrawHint() => Gui.TextWrapped( selection.Note.Length > 0 ? selection.Note : "Ctrl / Shift 点选，A 全选；选中后拖到别的节点上，就换到它下面¦Ctrl / Shift click to select, A for all; drag what is selected onto another node to put it there" );
 
     private void DrawPanel( AvfxFile file ) {
-        if( selection.Nodes.Count == 0 ) {
-            Gui.TextWrapped( selection.Note.Length > 0 ? selection.Note : "Ctrl / Shift 点选，A 全选；选中后拖到别的节点上，就换到它下面¦Ctrl / Shift click to select, A for all; drag what is selected onto another node to put it there" );
-            return;
-        }
+        if( selection.Nodes.Count == 0 ) { DrawHint(); return; }
         ImGui.AlignTextToFramePadding();
         Gui.TextUnformatted( selection.Nodes.Count == 1 ? "调整选中的节点¦Adjust the selected node" : $"一起调整 {selection.Nodes.Count} 个节点¦Adjust {selection.Nodes.Count} nodes together" );
         var icon = ImGui.CalcTextSize( FontAwesomeIcon.Clone.ToIconString() ).X + ImGui.GetStyle().FramePadding.X * 2;
@@ -468,7 +498,19 @@ internal sealed unsafe class OutlinerWindow( EffectSelection selection ) {
         if( Modern.Icon( FontAwesomeIcon.Clone, "复制选中的节点¦Duplicate the selection", "copynodes" ) ) selection.Duplicate();
         ImGui.SameLine( 0, 0 );
         if( Modern.Icon( FontAwesomeIcon.TrashAlt, "删除选中的节点¦Delete the selection", "deletenodes" ) ) { selection.Delete(); return; }
+        AdjustPages();
+        if( selection.Note.Length > 0 ) Modern.Hint( selection.Note );
+    }
 
+    /// <summary>Changes to all that is selected at once: at the top of the settings in the docked interface.</summary>
+    public void DrawAdjust( AvfxFile file ) {
+        if( selection.File != file || selection.Nodes.Count == 0 ) return;
+        ImGui.PushID( "adjust" );
+        AdjustPages();
+        ImGui.PopID();
+    }
+
+    private void AdjustPages() {
         // Three short pages instead of one block of everything
         string[] pages = ["外观¦Look", "时间¦Time", "位置和大小¦Place and size"];
         var gap = 2 * ImGuiHelpers.GlobalScale;
@@ -483,7 +525,6 @@ internal sealed unsafe class OutlinerWindow( EffectSelection selection ) {
         if( Page == 0 ) LookPage();
         else if( Page == 1 ) TimePage();
         else PlacePage();
-        if( selection.Note.Length > 0 ) Modern.Hint( selection.Note );
     }
     private int Page;
 

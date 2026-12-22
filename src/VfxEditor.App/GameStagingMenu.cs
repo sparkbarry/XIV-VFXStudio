@@ -39,6 +39,12 @@ internal sealed class GameStagingMenu {
         if( ImGui.Button( $"{Gui.T( Label )}###gamestaging" ) ) ImGui.OpenPopup( "##gamestagingmenu" );
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "单独的特效在游戏里放在哪里、要不要循环；技能和动作总是在自己身上播放一次¦Where an effect on its own plays in the game, and whether it loops; skills and animations always play once on your character" );
         if( !ImGui.BeginPopup( "##gamestagingmenu" ) ) return;
+        DrawItems();
+        ImGui.EndPopup();
+    }
+
+    /// <summary>The choices, in the button's menu or the top bar's.</summary>
+    public void DrawItems() {
         Gui.TextDisabled( "特效在游戏里放在哪里¦Where the effect plays in the game" );
         foreach( var (place, name, help) in Places ) {
             if( Gui.RadioButton( name, Place == place ) ) Place = place;
@@ -55,7 +61,6 @@ internal sealed class GameStagingMenu {
         if( Gui.DragFloat( "##every", ref Every, 0.05f, ( float )EffectStaging.Shortest, ( float )EffectStaging.Longest, "%.1f 秒¦%.1f s" ) ) OwnInterval = true;
         ImGui.EndDisabled();
         ImGui.Separator();
-        Gui.TextDisabled( "下次点“发送到游戏”时生效¦Takes effect with the next Send to game" );
-        ImGui.EndPopup();
+        Gui.TextDisabled( Gui.Modern ? "下次点“在游戏里试”时生效¦Takes effect with the next Try in game" : "下次点“发送到游戏”时生效¦Takes effect with the next Send to game" );
     }
 }
