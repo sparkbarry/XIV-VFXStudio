@@ -190,8 +190,8 @@ internal sealed unsafe partial class PreviewWindow {
         var clip = ImGui.GetWindowDrawList();
         clip.PushClipRect( corner, corner + size, true );
         ImGui.SetCursorScreenPos( at );
-        ImGui.PushStyleColor( ImGuiCol.Button, 0xB0181818 );
-        ImGui.PushStyleColor( ImGuiCol.ButtonHovered, 0xE0383838 );
+        ImGui.PushStyleColor( ImGuiCol.Button, 0xD8181818 );
+        ImGui.PushStyleColor( ImGuiCol.ButtonHovered, 0xF0383838 );
         ImGui.PushStyleVar( ImGuiStyleVar.FrameRounding, 4 * s );
         ImGui.PushStyleVar( ImGuiStyleVar.FramePadding, new Vector2( 7, 3 ) * s );
         var pressed = ImGui.Button( $"{NameOf( index )} {FontAwesomeIcon.CaretDown.ToIconString()}###name" );

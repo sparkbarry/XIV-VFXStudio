@@ -92,7 +92,7 @@ internal sealed class PreviewLookPanel {
     public void DrawStatus() {
         if( Pace.Slowed ) {
             ImGui.SameLine();
-            Gui.TextDisabled( " · 其他画面刷新较慢¦ · other pictures refresh less often" );
+            Gui.TextDisabled( " · 其他格较慢¦ · other pictures slower" );
             if( ImGui.IsItemHovered() ) Gui.SetTooltip( "电脑跟不上同时画几个画面，所以鼠标不在的那几格降低了刷新率，正在操作的一格保持流畅。可以在“环境”里关掉自动降低。¦The computer cannot keep up with several pictures, so those without the mouse are drawn less often and the one in use stays smooth. Switch this off under Surroundings." );
         }
         if( Quality.Scale >= 1 ) return;
