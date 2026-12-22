@@ -137,10 +137,13 @@ internal sealed class SlotFxWindow( nint owner, Func<List<(string Name, string S
     private void OpenLayer( SlotFx.Layer layer ) {
         if( layer.FromGame ) { openFile( "", layer.File[5..] ); return; }
         if( Project.DataOf( layer ) is not { } data ) return;
-        foreach( var (path, own) in Project.Textures ) if( Project.Files.TryGetValue( own, out var texture ) ) GameOverlay.AddMade( path, ModPack.PathOf( ModPack.Keep( texture, path ) ) );
-        var folder = StudioPathsOpen();
-        var local = Path.Combine( folder, string.Concat( layer.Name.Trim().Select( c => Path.GetInvalidFileNameChars().Contains( c ) ? '_' : c ) ) + ".avfx" );
-        File.WriteAllBytes( local, data );
+        var local = "";
+        try {
+            foreach( var (path, own) in Project.Textures ) if( Project.Files.TryGetValue( own, out var texture ) ) GameOverlay.AddMade( path, ModPack.PathOf( ModPack.Keep( texture, path ) ) );
+            local = Path.Combine( StudioPathsOpen(), string.Concat( layer.Name.Trim().Select( c => Path.GetInvalidFileNameChars().Contains( c ) ? '_' : c ) ) + ".avfx" );
+            File.WriteAllBytes( local, data );
+        }
+        catch( Exception e ) { Say( e.Message, true ); return; }
         Opened[local] = layer.File;
         openFile( local, "" );
     }

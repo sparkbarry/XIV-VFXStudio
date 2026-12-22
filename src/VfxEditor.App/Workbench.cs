@@ -63,10 +63,14 @@ internal sealed unsafe class Workbench {
 
     private static Settings Load() {
         try { return File.Exists( FilePath ) ? JsonSerializer.Deserialize<Settings>( File.ReadAllText( FilePath ) ) ?? new() : new(); }
-        catch( JsonException ) { return new(); }
+        catch( Exception e ) when( e is JsonException or IOException or UnauthorizedAccessException ) { return new(); }
     }
 
-    private void Save() => File.WriteAllText( FilePath, JsonSerializer.Serialize( Now, new JsonSerializerOptions { WriteIndented = true } ) );
+    /// <summary>Where panels are is not worth stopping the work for: the file may be in use by a second window, or the folder read-only.</summary>
+    private void Save() {
+        try { File.WriteAllText( FilePath, JsonSerializer.Serialize( Now, new JsonSerializerOptions { WriteIndented = true } ) ); }
+        catch( Exception e ) when( e is IOException or UnauthorizedAccessException ) { Dalamud.Error( e, "Interface settings not saved" ); }
+    }
 
     public Workbench( float scale, bool? modern = null ) {
         Scale = scale;

@@ -100,17 +100,22 @@ internal sealed partial class PoseWindow {
 
         ImGui.Spacing();
         if( Modern.Secondary( FontAwesomeIcon.FolderOpen, "打开姿势库文件夹¦Open the library folder" ) ) {
-            Directory.CreateDirectory( LibraryFolder );
-            try { System.Diagnostics.Process.Start( new System.Diagnostics.ProcessStartInfo( LibraryFolder ) { UseShellExecute = true } ); }
+            try {
+                Directory.CreateDirectory( LibraryFolder );
+                System.Diagnostics.Process.Start( new System.Diagnostics.ProcessStartInfo( LibraryFolder ) { UseShellExecute = true } );
+            }
             catch( Exception e ) { Say( e.Message, true ); }
         }
         Modern.Flow( "导入 .pose 到库…¦Import .pose into it…", true );
         if( Modern.Secondary( FontAwesomeIcon.FileImport, "导入 .pose 到库…¦Import .pose into it…" ) && NativeDialogs.OpenFile( owner, "Brio / Anamnesis / Ktisis 姿势¦Brio, Anamnesis or Ktisis pose", "*.pose" ) is { Length: > 0 } file ) {
-            Directory.CreateDirectory( LibraryFolder );
-            var to = Unused( Path.GetFileNameWithoutExtension( file ) );
-            File.Copy( file, to );
-            ReadLibrary( true );
-            Say( $"已加入姿势库：{Path.GetFileNameWithoutExtension( to )}（套用后右键它可以拍缩略图）¦Added {Path.GetFileNameWithoutExtension( to )} (put it on, then right click it to take its picture)" );
+            try {
+                Directory.CreateDirectory( LibraryFolder );
+                var to = Unused( Path.GetFileNameWithoutExtension( file ) );
+                File.Copy( file, to );
+                ReadLibrary( true );
+                Say( $"已加入姿势库：{Path.GetFileNameWithoutExtension( to )}（套用后右键它可以拍缩略图）¦Added {Path.GetFileNameWithoutExtension( to )} (put it on, then right click it to take its picture)" );
+            }
+            catch( Exception e ) { Say( e.Message, true ); }
         }
     }
 
