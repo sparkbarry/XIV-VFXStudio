@@ -249,7 +249,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
 
     public void Update( float deltaSeconds ) {
         UpdateSplit( deltaSeconds );
-        Selection.Follow( ActiveFile() );
+        Selection.Follow( OnOption ? null : ActiveFile() ); // an option is looked at, not edited
         // A skeleton opened or closed in its editor: the character takes its bones, or drops them
         var skeletons = string.Join( "|", Plugin.SklbManager?.Managers.SelectMany( m => m.Documents ).Where( d => d.File != null ).Select( d => d.AutomationSummary()["source"]?.ToString() ) ?? [] );
         if( skeletons != SeenSkeletons ) {
@@ -271,7 +271,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             UpdateSkill( deltaSeconds );
             return;
         }
-        var file = ActiveFile();
+        var file = Alone ?? ActiveFile();
         if( file != CurrentFile ) {
             CurrentFile = file;
             Runtime = file == null ? null : new AvfxRuntime( file ) { Heard = Hear };
@@ -338,7 +338,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         FollowTrack();
         var outlined = OutlineSelection();
         var imagePos = ImGui.GetCursorScreenPos();
-        Material.Update( ModelShown, MtrlStamp );
+        Material.Update( ModelShown ?? WornGear, MtrlStamp );
         RenderPictures( imagePos, size );
         FrameProfile.Add( "    3D render (CPU)", rendering );
         DrawPictures( outlined );
@@ -350,13 +350,20 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         }
 
         if( ModelShown != null || ModelNote.Length > 0 ) {
-            var note = Gui.T( ModelNote ) + "\n" + Gui.T( "拖动旋转视角，滚轮缩放；切回其他编辑器时角色回来¦Drag to turn the view, wheel to zoom; the character comes back with another editor" );
+            var note = Gui.T( ModelNote ) + "\n" + Gui.T( "拖动旋转视角，滚轮缩放¦Drag to turn the view, wheel to zoom" ) + Gui.T(
+                OnOption || GearAlone && !OnlyPiece ? "；没有找到游戏，所以只有模型，没有角色¦; no game found, so it is the model alone, without a character"
+                : GearAlone ? "；关掉“只看这件”，角色就回来¦; turn off Only this piece to have the character back"
+                : "；切回其他编辑器时角色回来¦; the character comes back with another editor" );
             if( Material.Say( Gui.ShownEditor?.Group == ( object? )Plugin.MtrlManager ) is { Length: > 0 } about ) note += "\n" + about;
             ImGui.GetWindowDrawList().AddText( imagePos + new Vector2( 10, 10 + LabelHeight ), 0xFFDDDDDD, note );
         }
         else if( CurrentFile == null && Skill == null ) {
             var front = Gui.Modern ? Gui.ShownEditor : null;
-            var text = front == null || front.Group == ( object? )Plugin.AvfxManager ? "在特效编辑器中打开一个 .avfx 文件¦Open an .avfx file in the VFX editor"
+            var text = OptionsAtLeft && !OnOption ? "在左边点一个选项，就会在这里看到它的效果¦Choose an option on the left to see it here"
+                : OnOption ? "这里没有可以显示的¦Nothing to show here"
+                : Space is MaterialWorkspace && ( front == null || front.Group == ( object? )Plugin.MtrlManager || front.Group == ( object? )Plugin.MdlManager || front.Group == ( object? )Plugin.ShpkManager ) ? Gear == null ? "在左边选一件装备，就会穿在角色身上¦Pick a piece of gear on the left to see it worn"
+                    : "没有找到游戏，角色显示不出来；勾上“只看这件”可以看模型¦No game found, so there is no character to wear it; tick Only this piece to see the model"
+                : front == null || front.Group == ( object? )Plugin.AvfxManager ? "在特效编辑器中打开一个 .avfx 文件¦Open an .avfx file in the VFX editor"
                 : front.Group == ( object? )Plugin.PhybManager || front.Group == ( object? )Plugin.SklbManager || front.Group == ( object? )Plugin.PapManager || front.Group == ( object? )Plugin.TmbManager ? $"在右边打开一个 .{front.Extension} 文件，就会在这里显示¦Open a .{front.Extension} file on the right to see it here"
                 : $".{front.Extension} 文件没有 3D 预览¦.{front.Extension} files have no 3D preview";
             var textSize = Gui.CalcTextSize( text );
@@ -827,7 +834,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     /// bones drawn (those of the open file marked), and back with the effect editor the effect plays again.
     /// </summary>
     private void FollowEditor( (VfxEditor.PhybFormat.PhybFile File, string Path)? physics ) {
-        if( !Gui.Modern || Gui.ShownEditor?.Group is not { } front ) return;
+        if( !Gui.Modern || FollowGear( Gui.ShownEditor?.Group ) || StaysOnOption( Gui.ShownEditor?.Group ) || Gui.ShownEditor?.Group is not { } front ) return;
         var came = front != FrontWas;
         FrontWas = front;
         if( front == ( object? )Plugin.PhybManager ) {
@@ -892,7 +899,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
 
     /// <summary>Returns live bytes of a .mtrl currently open in the material editor if its game/replace path or filename matches.</summary>
     private static byte[]? OpenMaterialBytes( string path ) {
-        if( Plugin.MtrlManager == null || string.IsNullOrEmpty( path ) ) return null;
+        if( Plugin.MtrlManager == null || string.IsNullOrEmpty( path ) || SkillReplace.Paused || EffectMod.Shown != null ) return null;
         var norm = path.Replace( '\\', '/' ).TrimStart( '/' );
         var fileName = System.IO.Path.GetFileName( norm );
         foreach( var manager in Plugin.MtrlManager.Managers ) {
@@ -965,14 +972,17 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         var key = (System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode( doc.File ), mdlPath, mod, MtrlStamp);
         if( key == ModelKey && ModelShown != null ) return;
         var reframe = ModelShown == null || ModelKey.Source != mdlPath;
-        byte[]? data = null;
-        try {
-            var local = EffectMod.Resolve( mdlPath ) ?? GameOverlay.Resolve( mdlPath );
-            data = local != null ? System.IO.File.ReadAllBytes( local ) : Dalamud.GameFileExists( mdlPath ) ? Dalamud.DataManager.GetFile( mdlPath )?.Data : null;
-        }
-        catch { data = null; }
-        if( data == null ) { if( ModelShown != null ) PutModelAway(); return; }
+        if( ModelBytes( mdlPath ) is not { } data ) { if( ModelShown != null ) PutModelAway(); return; }
         DisplayModelProp( mdlPath, data, key, reframe, liveMtrl: true );
+    }
+
+    /// <summary>A model as it is now: what stands in for it, or the game's; null when it cannot be read.</summary>
+    private static byte[]? ModelBytes( string path ) {
+        try {
+            var local = EffectMod.Resolve( path ) ?? GameOverlay.Resolve( path );
+            return local != null ? System.IO.File.ReadAllBytes( local ) : Dalamud.GameFileExists( path ) ? Dalamud.DataManager.GetFile( path )?.Data : null;
+        }
+        catch { return null; }
     }
 
     private void DisplayModelProp( string source, byte[] data, (int File, string Source, string Mod, int MtrlStamp) key, bool reframe, bool liveMtrl ) {
@@ -991,7 +1001,10 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             foreach( var (p, _) in model.Triangles ) { low = Vector3.Min( low, p ); high = Vector3.Max( high, p ); }
             if( reframe ) {
                 var extent = Math.Max( 0.05f, ( high - low ).Length() );
-                foreach( var camera in Split.Free ) (camera.Target, camera.Distance) = (( low + high ) / 2, extent * 1.4f + 0.2f);
+                foreach( var camera in Split.Free ) {
+                    camera.Stop(); // a view on its way would win
+                    (camera.Target, camera.Distance) = (( low + high ) / 2, extent * 1.4f + 0.2f);
+                }
             }
             var prefix = liveMtrl ? "实时材质联动预览 " : "";
             var prefixEn = liveMtrl ? "Live material preview: " : "";
@@ -1029,6 +1042,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     /// <summary>Shows a piece of gear worn, or a creature in its idle, as it is now or as it was before it was replaced; null puts the character back as it was.</summary>
     public void ShowThing( ModelSwap.Thing? thing, bool original ) {
         SkillReplace.Paused = original;
+        (Gear, GearBefore, GearStamp, ModelKey) = (thing, original, MtrlStamp, default);
         try {
             if( Dressed != null && CharacterSetup.Current == Dressed ) CharacterSetup.GiveBack();
             Dressed = null;
@@ -1036,6 +1050,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             if( thing == null ) {
                 if( SkillPath == SwapShown ) CloseSkill();
                 SwapShown = null;
+                if( ModelShown != null ) PutModelAway();
                 return;
             }
             var again = SwapShown == thing.Name && SkillPath == thing.Name; // the view stays as it was turned
@@ -1068,7 +1083,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
                 if( thing.Kind is "head" or "ears" or "neck" ) (middle, far) = (1.55f, 1.4f);
             }
             if( Skill != null ) Skill.Endless = true;
-            if( !again ) Split.Show( new( "", new Vector3( 0, middle, 0 ), 0.5f, 0.12f, far, false ) );
+            if( !again && !( GearAlone && ModelShown != null ) ) Split.Show( new( "", new Vector3( 0, middle, 0 ), 0.5f, 0.12f, far, false ) );
         }
         catch( Exception e ) { SkillError = e.Message; Dalamud.Error( e, "Model swap preview" ); }
         finally {
@@ -1160,6 +1175,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
 
     /// <summary>The editor's copy of an effect, so edits to it show the next time the skill reaches it.</summary>
     private static AvfxFile OpenEffect( string path ) {
+        if( EffectMod.Shown != null ) return null; // an option of a pack is seen as it is in the pack
         var file = global::VfxEditor.Standalone.Core.EffectMod.Resolve( path );
         foreach( var manager in Plugin.AvfxManager.Managers ) foreach( var doc in manager.Documents ) {
             var source = doc.AutomationSummary()["source"]?.ToString();

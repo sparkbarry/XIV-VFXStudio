@@ -68,7 +68,7 @@ internal sealed unsafe partial class HostUi {
             Preview.SetLive = on => { LiveGame = on; if( on ) SyncedChanges = -1; };
             Preview.GamePlays = () => WhatToPlay()?.Label;
             Preview.Staging = Staging;
-            Preview.Material.Open = OpenMaterial;
+            Preview.Material.Open = path => { if( Bench.Current == 2 && Preview.Gear != null ) OpenGearPart( path ); else OpenMaterial( path ); };
         }
         if( Preview != null ) Preview.Selection.Keep = () => Shelf.Mine.Keep();
         Start = new StartPage( this );
@@ -315,6 +315,7 @@ internal sealed unsafe partial class HostUi {
                 FrameProfile.Time( "  preview: draw", Preview.Draw );
             } );
         }
+        SplitPack();
         foreach( var (name, draw) in new (string, Action?)[] { ("Mods", Mods == null ? null : Mods.Draw), ("ModelSwap", Swapping == null ? null : Swapping.Draw), ("Blender", BlenderAddons == null ? null : BlenderAddons.Draw), ("Export", Exports == null ? null : Exports.Draw), ("Pack", Pack == null ? null : Pack.Draw), ("SlotFx", Slot == null ? null : Slot.Draw), ("Replace", Replacing == null ? null : Replacing.Draw), ("MotionWizard", Importing == null ? null : Importing.Draw), ("Templates", Templates == null ? null : Templates.Draw), ("Motions", Motions == null ? null : Motions.Draw), ("Texture", Textures == null ? null : Textures.Draw),
             ("Lights", Lights == null ? null : Lights.Draw), ("Pose", Pose == null ? null : Pose.Draw), ("Arrange", Arrange == null ? null : Arrange.Draw), ("Library", Library == null ? null : Library.Draw), ("Character", Character == null ? null : Character.Draw), ("Materials", Materials == null ? null : Materials.Draw), ("Outliner", Outliner == null ? null : Outliner.Draw), ("Graph", Graph == null ? null : Graph.Draw),
             ("Timeline", Timeline == null ? null : Timeline.Draw), ("Curves", Curves == null ? null : Curves.Draw), ("Presets", Presets == null ? null : Presets.Draw) } ) if( draw != null ) Safely.Draw( name, draw );
@@ -367,12 +368,20 @@ internal sealed unsafe partial class HostUi {
     /// <summary>The mod pack and the SlotFX panel.</summary>
     public (PackWindow Pack, SlotFxWindow Slot) OpenPack() {
         PackParts().IsOpen = Slot.IsOpen = true;
+        SplitPack();
         return (Pack, Slot);
+    }
+
+    /// <summary>The new layout has the pack in three panels around the preview, and SlotFX as one of its pages.</summary>
+    private void SplitPack() {
+        if( Pack != null ) Pack.Split = Gui.Modern && Bench.NewLayout;
+        Preview.OptionsAtLeft = Pack?.Split == true && Bench.Current == 4;
+        if( Slot != null ) Slot.Inside = Pack?.Split == true;
     }
 
     private PackWindow PackParts() {
         List<(string, string, byte[])> Edited() => ( Exports ??= new( Hwnd ) ).Edited();
-        Pack ??= new( Hwnd, Edited, ( file, gamePath ) => { OpenModFile( file, gamePath, true ); Gui.ToFront( PreviewWindow.Title ); }, () => UseWorkspace( 0 ), () => Gui.ToFront( SlotFxWindow.Title ) );
+        Pack ??= new( Hwnd, Edited, ( file, gamePath ) => { OpenModFile( file, gamePath, true ); Gui.ToFront( PreviewWindow.Title ); }, () => UseWorkspace( 0 ), () => Gui.ToFront( SlotFxWindow.Title ), Preview, () => Slot?.Page() );
         Slot ??= new( Hwnd, OpenEffects, FindForPack, OpenPlain, Edited, path => Pack.AddProduct( path ) );
         return Pack;
     }
@@ -886,7 +895,8 @@ internal sealed unsafe partial class HostUi {
 
     /// <summary>Replacing the model of gear, a minion or a mount.</summary>
     public void OpenSwap( string? test = null, bool front = false ) {
-        ( Swapping ??= new( Hwnd, Preview.ShowThing, () => SavingOption = true, () => UseWorkspace( 4 ) ) ).Open( test );
+        Preview.OfGear = path => Swapping?.Owns( path ) == true;
+        ( Swapping ??= new( Hwnd, Preview.ShowThing, () => SavingOption = true, () => UseWorkspace( 4 ) ) { OpenPart = OpenPart, Unsaved = UnsavedPaths, Only = ( () => Preview.OnlyPiece, on => Preview.OnlyPiece = on ) } ).Open( test );
         if( front ) Gui.ToFront( ModelSwapWindow.Title );
     }
 
@@ -899,7 +909,7 @@ internal sealed unsafe partial class HostUi {
         return true;
     }
 
-    public void OpenReplace( string pair = null ) => ( Replacing ??= new( Preview.PlaySkill, () => OpenExport() ) ).Open( pair );
+    public void OpenReplace( string pair = null ) => ( Replacing ??= new( Preview.PlaySkill, ExportMod ) ).Open( pair );
 
     /// <summary>Reminds of exported mods a game update has overtaken.</summary>
     public void WatchMods() => ( Exports ??= new( Hwnd ) ).Watch();
@@ -920,7 +930,7 @@ internal sealed unsafe partial class HostUi {
     }
 
     /// <summary>A .pap open in the editor for this game path (what it replaces, or where it came from), as it is now.</summary>
-    private static byte[] EditingPap( string gamePath ) => ( OpenPap( gamePath ) ?? ( object )OpenTmbFile( gamePath ) ) switch {
+    private static byte[] EditingPap( string gamePath ) => EffectMod.Shown != null ? null : ( OpenPap( gamePath ) ?? ( object )OpenTmbFile( gamePath ) ) switch {
         global::VfxEditor.PapFormat.PapFile pap => pap.ToBytes(),
         global::VfxEditor.TmbFormat.TmbFile tmb => tmb.ToBytes(),
         _ => null,
@@ -1051,7 +1061,7 @@ internal sealed unsafe partial class HostUi {
             ImGui.Separator();
             var editor = CurrentEditor();
             if( Gui.MenuItem( $"导出当前文件{( editor != null ? $" (.{editor.Extension})" : "" )}…¦Export current file…", "", false, editor?.ActiveCommands != null ) ) editor?.ExportActiveStandalone();
-            if( Gui.MenuItem( "导出模组…¦Export mod", "Ctrl+E" ) ) OpenExport();
+            if( Gui.MenuItem( "导出模组…¦Export mod", "Ctrl+E" ) ) ExportMod();
             if( Gui.MenuItem( "导出（旧版）¦Export (old)" ) ) Plugin.PenumbraExportDialog?.Show();
             ImGui.Separator();
             if( Gui.MenuItem( "退出¦Exit" ) ) QuitRequested = true;
@@ -1086,7 +1096,7 @@ internal sealed unsafe partial class HostUi {
             if( Gui.MenuItem( "查看贴图…¦View a texture…" ) ) OpenTexture( "" );
             if( Preview != null && Gui.MenuItem( "导入动作…¦Import a motion…" ) ) OpenImport();
             if( GamePath != null && Gui.MenuItem( "技能替换¦Replace skill" ) ) OpenReplace();
-            if( GamePath != null && Gui.MenuItem( "替换模型（装备、宠物、坐骑）¦Replace model (gear, minions, mounts)" ) ) OpenSwap( front: true );
+            if( GamePath != null && Gui.MenuItem( "替换模型（装备、宠物、坐骑）¦Replace model (gear, minions, mounts)" ) ) { if( Gui.Modern ) UseWorkspace( 2 ); OpenSwap( front: true ); }
             if( Gui.MenuItem( "节点库¦Library" ) ) Plugin.LibraryManager?.Show();
             if( Preview != null && Gui.MenuItem( "实时预览¦Live preview", "", Preview.IsOpen ) ) Preview.IsOpen = !Preview.IsOpen;
             ImGui.EndMenu();
@@ -1147,7 +1157,7 @@ internal sealed unsafe partial class HostUi {
         if( ImGui.IsKeyPressed( ImGuiKey.F1, false ) ) ShortcutWindow.IsOpen = !ShortcutWindow.IsOpen;
         if( Gui.Modern && io.KeyCtrl && !io.KeyShift && ImGui.IsKeyPressed( ImGuiKey.D, false ) && !io.WantTextInput ) SavingOption = true;
         if( io.KeyCtrl && ImGui.IsKeyPressed( ImGuiKey.S, false ) ) Projects.Save( io.KeyShift );
-        if( io.KeyCtrl && ImGui.IsKeyPressed( ImGuiKey.E ) ) OpenExport();
+        if( io.KeyCtrl && ImGui.IsKeyPressed( ImGuiKey.E ) ) ExportMod();
         if( io.KeyCtrl && ImGui.IsKeyPressed( ImGuiKey.O ) ) OpenLocalFileDialog();
         if( io.KeyCtrl && !io.KeyShift && ImGui.IsKeyPressed( ImGuiKey.B, false ) && !io.WantTextInput ) SendToBlender();
         if( io.KeyCtrl && ImGui.IsKeyPressed( ImGuiKey.G ) && GamePath != null ) OpenGameDialog = true;
@@ -1197,7 +1207,7 @@ internal sealed unsafe partial class HostUi {
             }
             ImGui.PushStyleColor( ImGuiCol.Button, Gui.Accent );
             ImGui.PushStyleColor( ImGuiCol.ButtonHovered, Gui.AeBlueActive );
-            if( ImGui.Button( $"{exportTxt}###topExport" ) ) OpenExport();
+            if( ImGui.Button( $"{exportTxt}###topExport" ) ) ExportMod();
             ImGui.PopStyleColor( 2 );
             if( ImGui.IsItemHovered() ) Gui.SetTooltip( "导出模组或单文件 (Ctrl+E)¦Export mod or files (Ctrl+E)" );
             ImGui.SameLine( 0, 4 * s );
@@ -1434,7 +1444,7 @@ internal sealed unsafe partial class HostUi {
             return;
         }
         if( EffectMod.Resolve( gamePath ) is { } modFile ) {
-            OpenModFile( modFile, gamePath );
+            OpenModFile( modFile, gamePath, newTab );
             Recent.Record( gamePath, "game" );
             Start.Dismiss();
         }

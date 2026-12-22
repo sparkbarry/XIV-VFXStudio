@@ -117,8 +117,8 @@ namespace VfxEditor.Standalone.Preview {
             }
         }
 
-        private static bool Exists( string path ) => SkillReplace.Resolve( path ) != null || Overlay.ContainsKey( path ) || GameOverlay.Resolve( path ) != null || Dalamud.GameFileExists( path );
-        private static byte[] ReadGame( string path ) => SkillReplace.Resolve( path ) is { } swapped ? File.ReadAllBytes( swapped ) : GameOverlay.Resolve( path ) is { } local ? File.ReadAllBytes( local ) : Overlay.TryGetValue( path, out var data ) ? data : Dalamud.DataManager?.GetFile( path )?.Data;
+        private static bool Exists( string path ) => EffectMod.Changed( path ) != null || Overlay.ContainsKey( path ) || GameOverlay.Resolve( path ) != null || Dalamud.GameFileExists( path );
+        private static byte[] ReadGame( string path ) => EffectMod.Changed( path ) is { } swapped ? File.ReadAllBytes( swapped ) : GameOverlay.Resolve( path ) is { } local ? File.ReadAllBytes( local ) : Overlay.TryGetValue( path, out var data ) ? data : Dalamud.DataManager?.GetFile( path )?.Data;
 
         /// <summary>A character file as the base mods have it, else the game; null when there is none.</summary>
         public static byte[] ReadCharacterFile( string path ) => SkillReplace.Resolve( path ) is { } file ? System.IO.File.ReadAllBytes( file ) : Exists( path ) ? ReadGame( path ) : null;

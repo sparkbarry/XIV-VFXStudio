@@ -31,6 +31,8 @@ internal abstract class Workspace {
     public virtual Shares OldLayout => Layout;
     /// <summary>The panel that is in front of its place when the workspace opens; empty for none.</summary>
     public virtual string Front => "";
+    /// <summary>The same for the layout from before 0.5.</summary>
+    public virtual string OldFront => Front;
 
     /// <summary>Opens the workspace's panels; all others have just been put away. Files stay open.</summary>
     public abstract void Open( HostUi ui );
