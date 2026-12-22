@@ -363,6 +363,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             list.PopClipRect();
         }
 
+        if( Gui.Modern && Corner != null ) DrawCorner( imagePos );
         if( ModelShown != null || ModelNote.Length > 0 ) {
             var note = Gui.T( ModelNote ) + "\n" + Gui.T( "拖动旋转视角，滚轮缩放；切回其他编辑器时角色回来¦Drag to turn the view, wheel to zoom; the character comes back with another editor" );
             ImGui.GetWindowDrawList().AddText( imagePos + new Vector2( 10, 10 ), 0xFFDDDDDD, note );
@@ -1186,10 +1187,26 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         var file = global::VfxEditor.Standalone.Core.EffectMod.Resolve( path );
         foreach( var manager in Plugin.AvfxManager.Managers ) foreach( var doc in manager.Documents ) {
             var source = doc.AutomationSummary()["source"]?.ToString();
-            if( doc.File != null && source != null && ( source.Equals( path, StringComparison.OrdinalIgnoreCase ) || source.Equals( file, StringComparison.OrdinalIgnoreCase ) ) ) return doc.File;
+            // One's own effect that was put in place of the skill's names the skill's path as what it replaces
+            if( doc.File != null && ( path.Equals( doc.AutomationSummary()["replace"]?.ToString(), StringComparison.OrdinalIgnoreCase )
+                || source != null && ( source.Equals( path, StringComparison.OrdinalIgnoreCase ) || source.Equals( file, StringComparison.OrdinalIgnoreCase ) ) ) ) return doc.File;
         }
         return null;
     }
+
+    /// <summary>Reads the playing skill's files again, staying at the frame and paused or playing as it is.</summary>
+    public void ReloadSkill() {
+        if( Skill == null || Physics.Path.Length > 0 ) return;
+        var (at, running, error) = (SeekTarget >= 0 ? SeekTarget : ( int )Skill.Time, Playing, SkillError);
+        Again();
+        (SeekTarget, Playing) = (at, running);
+    }
+
+    /// <summary>The preview shows the open effect by itself again.</summary>
+    public void LeaveSkill() { if( Skill != null && Physics.Path.Length == 0 ) CloseSkill(); }
+
+    /// <summary>Why the last skill did not play; empty when it did.</summary>
+    public string SkillProblem => SkillError;
 
     private void UpdateSkill( float deltaSeconds ) {
         if( SkillRace != CharacterSetup.Current.Race ) Again();

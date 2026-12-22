@@ -33,6 +33,20 @@ namespace VfxEditor.Standalone.Core {
             }
         }
 
+        /// <summary>Every skill by job, in the order the game lists them.</summary>
+        public static IEnumerable<IGrouping<string, Skill>> ByJob() => All.GroupBy( s => s.Job );
+
+        /// <summary>The skill that plays a timeline; one without a name when the game knows none (a mod's own timeline).</summary>
+        public static Skill Of( string timeline ) => PlayedBy( timeline.ToLowerInvariant() ).OrderBy( s => s.Pvp ).FirstOrDefault()
+            ?? new Skill( 0, System.IO.Path.GetFileNameWithoutExtension( timeline ), "", false, timeline, null );
+
+        /// <summary>Stands in for the game's list where there is no game: made-up skills, for self-tests.</summary>
+        public static void Use( List<Skill> skills ) {
+            byTimeline = skills.ToLookup( s => s.Timeline );
+            byHit = skills.Where( s => s.Hit != null ).ToLookup( s => s.Hit );
+            all = skills;
+        }
+
         public static IEnumerable<Skill> Search( string query ) {
             var words = ( query ?? "" ).Split( ' ', StringSplitOptions.RemoveEmptyEntries );
             return All.Where( s => words.All( w => $"{s.Name} {s.Job} {s.Timeline}".Contains( w, StringComparison.OrdinalIgnoreCase ) ) )

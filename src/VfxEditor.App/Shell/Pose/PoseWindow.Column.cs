@@ -16,6 +16,9 @@ namespace VfxEditor.App;
 internal sealed partial class PoseWindow {
     /// <summary>What "import a motion" opens. Until something sets it, the import card opens in a popup.</summary>
     public Action? OpenImport;
+    private bool Importing;
+    /// <summary>Opens the import as its button does.</summary>
+    public void AskImport() => Importing = true;
     /// <summary>Brings an editor forward on the right; set by the host.</summary>
     public Action<FileManagerGroupBase?> ShowEditor = _ => { };
     /// <summary>The character's settings, from the skeleton's button.</summary>
@@ -47,7 +50,9 @@ internal sealed partial class PoseWindow {
         ImGui.PushStyleColor( ImGuiCol.Button, Gui.Accent );
         ImGui.PushStyleColor( ImGuiCol.ButtonHovered, Gui.AeBlueActive );
         ImGui.PushStyleColor( ImGuiCol.Text, new Vector4( 1, 1, 1, 1 ) );
-        if( ImGui.Button( $"{FontAwesomeIcon.FileImport.ToIconString()}  {Gui.T( "导入动作¦Import motion" )}###importmotion", new Vector2( width, 30 * s ) ) ) {
+        var asked = Importing;
+        Importing = false;
+        if( ImGui.Button( $"{FontAwesomeIcon.FileImport.ToIconString()}  {Gui.T( "导入动作¦Import motion" )}###importmotion", new Vector2( width, 30 * s ) ) || asked ) {
             if( OpenImport != null ) OpenImport();
             else ImGui.OpenPopup( "##importmotion" );
         }

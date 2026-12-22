@@ -24,7 +24,32 @@ internal sealed class ArrangeWindow( PreviewWindow preview ) {
     private float PixelsPerFrame = 1, FirstFrame;
     private bool Zoomed;
     private object? Chosen;
+    private (int, int, int)? ChosenAt;
+    private SkillTimeline? ShownSkill;
     private string ShownFor = "";
+
+    /// <summary>What was clicked last: a motion, effect, sound, prop or pose key; null for nothing.</summary>
+    public object? Picked => preview.PlayingSkill?.Skill is { } skill && skill == ShownSkill ? Chosen : null;
+    /// <summary>The settings of the chosen thing are in a panel of their own, so none are drawn beside the rows.</summary>
+    public Func<bool> SettingsElsewhere = () => false;
+    /// <summary>Called when something is clicked.</summary>
+    public Action<object?> OnPick = _ => { };
+
+    public void Pick( object? item ) {
+        Chosen = item;
+        ChosenAt = item == null ? null : preview.PlayingSkill?.Skill.PlaceOf( item );
+        OnPick( item );
+    }
+
+    /// <summary>The skill read again after a change has new objects for the same events: the choice moves to those.</summary>
+    private void Follow( SkillTimeline skill ) {
+        if( skill == ShownSkill ) return;
+        ShownSkill = skill;
+        if( ShownFor != skill.Source ) (ShownFor, Zoomed, Chosen, ChosenAt) = (skill.Source, false, null, null);
+        else if( ChosenAt is { } place ) Chosen = skill.ItemAt( place );
+        else if( Chosen is SkillTimeline.Motion m ) Chosen = skill.Motions.Concat( skill.Faces ).FirstOrDefault( x => x.Clip.Name == m.Clip.Name && x.Start == m.Start );
+        else if( Chosen is SkillTimeline.Effect e ) Chosen = skill.Effects.FirstOrDefault( x => x.Path == e.Path && x.Start == e.Start );
+    }
 
     private sealed record Bar( string Lane, float Start, float Length, string Text, uint Colour, object Item );
 
@@ -43,7 +68,7 @@ internal sealed class ArrangeWindow( PreviewWindow preview ) {
             return;
         }
         var skill = player.Skill;
-        if( ShownFor != skill.Source ) (ShownFor, Zoomed, Chosen) = (skill.Source, false, null);
+        Follow( skill );
         ImGui.SameLine();
         Gui.TextDisabled( $"{skill.Source}  ·  {skill.Length:0} 帧¦{skill.Source}  ·  {skill.Length:0} frames" );
         ImGui.SameLine();
@@ -58,6 +83,10 @@ internal sealed class ArrangeWindow( PreviewWindow preview ) {
         foreach( var (bone, keys) in PoseLayer.Bones ) foreach( var k in keys ) bars.Add( new( "姿势¦Pose", k.Frame, 0, bone, 0xFF40D0FF, (bone, k.Frame) ) );
         string[] lanes = ["动作¦Motion", "表情¦Expression", "声音¦Sound", "特效¦Effect", "道具¦Prop", "姿势¦Pose"];
 
+        if( SettingsElsewhere() ) {
+            Lanes( lanes, bars, Math.Max( 30, skill.Length ), skill );
+            return;
+        }
         var detail = 300 * ImGuiHelpers.GlobalScale;
         ImGui.BeginChild( "##lanes", new Vector2( -detail, 0 ), ImGuiChildFlags.None, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse );
         Lanes( lanes, bars, Math.Max( 30, skill.Length ), skill );
@@ -167,7 +196,7 @@ internal sealed class ArrangeWindow( PreviewWindow preview ) {
         if( Dragged != null && !ImGui.IsMouseDown( ImGuiMouseButton.Left ) ) {
             var frames = moved;
             var start = bars.FirstOrDefault( b => Equals( b.Item, Dragged ) )?.Start;
-            if( frames != 0 && start != null && skill.PlaceOf( Dragged ) is { } place ) { Move?.Invoke( place, ( int )Math.Max( 0, start.Value + frames ) ); Chosen = null; }
+            if( frames != 0 && start != null && skill.PlaceOf( Dragged ) is { } place ) Move?.Invoke( place, ( int )Math.Max( 0, start.Value + frames ) );
             Dragged = null;
         }
 
@@ -182,7 +211,7 @@ internal sealed class ArrangeWindow( PreviewWindow preview ) {
         if( ImGui.IsItemActive() && ImGui.IsMouseDown( ImGuiMouseButton.Left ) && io.MouseClickedPos[0].Y < corner.Y + ruler )
             Playback.Host?.Seek( Math.Max( 0, ( int )MathF.Round( FirstFrame + ( io.MousePos.X - corner.X - head ) / PixelsPerFrame ) ) );
         if( ImGui.IsItemClicked( ImGuiMouseButton.Left ) && io.MousePos.Y >= corner.Y + ruler ) {
-            Chosen = under?.Item;
+            Pick( under?.Item );
             if( under != null ) Playback.Host?.Seek( ( int )under.Start );
             if( under != null && skill.PlaceOf( under.Item ) != null ) (Dragged, DragFrom) = (under.Item, io.MousePos.X);
         }

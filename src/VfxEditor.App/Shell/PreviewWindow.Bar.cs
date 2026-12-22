@@ -129,10 +129,12 @@ internal sealed unsafe partial class PreviewWindow {
             if( Physics.Controls( Skill ) ) PlayPhysics( Physics.Path );
             return;
         }
-        if( Gui.Button( Skill == null ? "技能…¦Skill…" : "切换技能…¦Change skill…" ) ) PickSkill = true;
-        if( ImGui.IsItemHovered() ) Gui.SetTooltip( "播放整段技能：角色动作加全部特效¦Play a whole skill: the animation and every effect" );
-        if( Skill == null ) return;
-        Modern.Flow();
+        if( Space is not SkillWorkspace || Skill == null ) { // there, another is picked in the list on the left
+            if( Gui.Button( Skill == null ? "技能…¦Skill…" : "切换技能…¦Change skill…" ) ) PickSkill = true;
+            if( ImGui.IsItemHovered() ) Gui.SetTooltip( "播放整段技能：角色动作加全部特效¦Play a whole skill: the animation and every effect" );
+            if( Skill == null ) return;
+            Modern.Flow();
+        }
         if( Gui.Button( "退出技能¦Close skill" ) ) { CloseSkill(); return; }
         if( Skill.Skill.Motions.FirstOrDefault() is { } motion && Skill.Skill.PapOf( motion ) is { } pap ) {
             Modern.Flow();
@@ -148,6 +150,20 @@ internal sealed unsafe partial class PreviewWindow {
         ImGui.SetNextItemWidth( 140 * ImGuiHelpers.GlobalScale );
         var wind = MathF.Abs( PhysicsSway.Wind.Z );
         if( Gui.SliderFloat( "##wind", ref wind, 0, 20, "风 %.0f¦wind %.0f" ) ) PhysicsSway.Wind = new Vector3( 0, 0, -wind );
+    }
+
+    // ===== On the picture =====
+
+    /// <summary>Drawn over the picture's top left corner; null when there is nothing to say there.</summary>
+    public Action? Corner;
+
+    private void DrawCorner( Vector2 corner ) {
+        ImGui.SetCursorScreenPos( corner + new Vector2( 8, 8 ) * ImGuiHelpers.GlobalScale );
+        // A window of its own over the picture, so that a click on it is not a click on what is behind
+        if( ImGui.BeginChild( "##corner", Vector2.Zero, ImGuiChildFlags.AutoResizeX | ImGuiChildFlags.AutoResizeY, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoBackground ) ) Corner?.Invoke();
+        ImGui.EndChild();
+        ImGui.SetCursorScreenPos( corner + new Vector2( 0, LastSize.Y ) );
+        ImGui.Dummy( Vector2.Zero );
     }
 
     // ===== Under the picture =====

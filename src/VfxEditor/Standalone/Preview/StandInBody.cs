@@ -12,6 +12,10 @@ namespace VfxEditor.Standalone.Preview {
     public static class StandInBody {
         public static bool On { get; set; }
 
+        /// <summary>Made-up skills to go with it, so that the list of skills has something by job.</summary>
+        public static List<SkillCatalog.Skill> Skills() => [.. new[] { "剑术师", "武僧", "武士", "白魔法师", "黑魔法师", "忍者" }.SelectMany( ( job, j ) => Enumerable.Range( 1, 14 ).Select( i =>
+            new SkillCatalog.Skill( ( uint )( j * 100 + i ), $"{job}技能 {i}", job, i > 11, j == 5 && i == 1 ? "chara/action/ws/bt_2sw_emp/ws_s01.tmb" : j == 5 && i == 2 ? "chara/action/ability/2sw_test/abl001.tmb" : $"chara/action/test/{j}/{i:000}.tmb", null ) ) )];
+
         /// <param name="race">Size and tail follow the race a little, so that going from one to another shows.</param>
         /// <param name="extra">With the bones of an IVCS skeleton.</param>
         public static HavokSkeleton Make( string race = "c0101", bool extra = false ) {

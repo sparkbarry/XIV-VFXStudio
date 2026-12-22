@@ -147,7 +147,7 @@ internal sealed unsafe class Workbench {
 
     /// <summary>The workspace's own wish first, then where the panel usually is; null for windows that stay free.</summary>
     private Place? PlaceOf( string title ) => Workspace.At( Now.Workspace ).PlaceOf( title ) ?? title switch {
-        OutlinerWindow.Title or PoseWindow.Title => Place.Left,
+        OutlinerWindow.Title or PoseWindow.Title or SkillList.Title => Place.Left,
         EffectShelf.Title => Place.LeftLow,
         PreviewWindow.Title or TexViewer.Title or PackWindow.Title => Place.Center,
         NodeGraphWindow.Title or TimelineWindow.Title or ArrangeWindow.Title or CurvesWindow.Title or PoseTimeline.Title => Place.Bottom,
@@ -157,7 +157,7 @@ internal sealed unsafe class Workbench {
     };
 
     /// <summary>Tools that open as a tab beside the editors.</summary>
-    private static readonly string[] Beside = ["Lights", "ExportMod", "EffectMod", "Motions", "ReplaceSkill", "ModelSwap", "PoseProps"];
+    private static readonly string[] Beside = ["Lights", "ExportMod", "EffectMod", "Motions", "ReplaceSkill", "ModelSwap", "PoseProps", "SkillEvent"];
 
     /// <summary>The dock at a place; a workspace without that place has the nearest one instead.</summary>
     private uint NodeAt( Place place ) => place switch {
@@ -227,12 +227,12 @@ internal sealed unsafe class Workbench {
         get {
             var space = Workspace.At( Now.Workspace );
             var usual = NewLayout ? space.Layout : space.OldLayout;
-            return Now.Kept.GetValueOrDefault( $"{Now.Workspace}" ) is { } kept ? new( usual.Left > 0 ? kept.Left : 0, usual.LeftLow > 0 ? kept.LeftLow : 0, kept.Right, usual.Bottom > 0 ? kept.Bottom : 0, usual.WideBottom ) : usual;
+            return Now.Kept.GetValueOrDefault( $"{Now.Workspace}" ) is { } kept ? new( usual.Left > 0 && kept.Left <= 0 ? usual.Left : usual.Left > 0 ? kept.Left : 0, usual.LeftLow > 0 ? kept.LeftLow : 0, kept.Right, usual.Bottom > 0 ? kept.Bottom : 0, usual.WideBottom ) : usual;
         }
     }
 
     /// <summary>Every panel that has a place, as it is named.</summary>
-    private static IEnumerable<string> Panels() => new[] { OutlinerWindow.Title, PoseWindow.Title, EffectShelf.Title, PreviewWindow.Title, TexViewer.Title, PackWindow.Title, SlotFxWindow.Title, NodeGraphWindow.Title, TimelineWindow.Title, CurvesWindow.Title, ArrangeWindow.Title, PoseTimeline.Title }
+    private static IEnumerable<string> Panels() => new[] { OutlinerWindow.Title, PoseWindow.Title, EffectShelf.Title, PreviewWindow.Title, TexViewer.Title, PackWindow.Title, SlotFxWindow.Title, NodeGraphWindow.Title, TimelineWindow.Title, CurvesWindow.Title, ArrangeWindow.Title, PoseTimeline.Title, SkillList.Title }
         .Concat( Beside.Select( id => "###" + id ) );
     private static IEnumerable<string> Editors() => HostUi.Managers().Select( m => m.WindowName ).Concat( Plugin.TextureManager is { } textures ? [textures.WindowName] : [] );
 

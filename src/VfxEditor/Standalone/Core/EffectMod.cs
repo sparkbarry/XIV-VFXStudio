@@ -33,6 +33,7 @@ namespace VfxEditor.Standalone.Core {
 
         /// <summary>Decoded textures are cached by game path; what stands behind a path may have changed.</summary>
         public static void ForgetTextures() {
+            if( Plugin.TextureManager == null ) return; // none decoded yet
             ( typeof( Formats.TextureFormat.TextureManager ).GetField( "Previews", BindingFlags.Instance | BindingFlags.NonPublic )?.GetValue( Plugin.TextureManager ) as System.Collections.IDictionary )?.Clear();
         }
 
