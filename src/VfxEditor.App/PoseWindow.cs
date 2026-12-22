@@ -72,8 +72,8 @@ internal sealed partial class PoseWindow {
         ExportPending();
         SyncLive();
         if( !IsOpen ) return;
-        var raised = Front > 0;
-        if( Front > 0 ) { Front--; ImGui.SetNextWindowFocus(); }
+        var raised = Front > 0 && !Gui.Clicking;
+        if( raised ) { Front--; ImGui.SetNextWindowFocus(); }
         ImGui.SetNextWindowSize( new Vector2( 540, 980 ) * ImGuiHelpers.GlobalScale, ImGuiCond.FirstUseEver );
         if( Gui.Begin( Title, ref IsOpen ) ) {
             if( !rigging && ImGui.IsWindowFocused( ImGuiFocusedFlags.RootAndChildWindows ) && !ImGui.GetIO().WantTextInput ) SharedKeys(); // the physics and skeleton lists have their own

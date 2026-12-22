@@ -75,7 +75,7 @@ namespace Dalamud.Interface.Windowing {
             if( Collapsed.HasValue ) ImGui.SetNextWindowCollapsed( Collapsed.Value, CollapsedCondition );
             if( SizeConstraints.HasValue ) ImGui.SetNextWindowSizeConstraints( SizeConstraints.Value.MinimumSize, SizeConstraints.Value.MaximumSize );
             if( BgAlpha.HasValue ) ImGui.SetNextWindowBgAlpha( BgAlpha.Value );
-            if( BringToFrontFrames > 0 ) { ImGui.SetNextWindowFocus(); BringToFrontFrames--; }
+            if( BringToFrontFrames > 0 && !VfxEditor.Standalone.Gui.Clicking ) { ImGui.SetNextWindowFocus(); BringToFrontFrames--; }
 
             var open = IsOpen;
             var name = VfxEditor.Standalone.Gui.Window( WindowName );
