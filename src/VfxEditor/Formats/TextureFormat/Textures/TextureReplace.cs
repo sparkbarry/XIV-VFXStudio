@@ -75,7 +75,9 @@ namespace VfxEditor.Formats.TextureFormat.Textures {
                 else if( importFileExtension == ".png" ) {
                     var pngFormat = Plugin.Configuration.PngFormat;
 
-                    using var surface = Surface.LoadFromFile( importPath );
+                    // Through a stream: the library takes paths in the system's code page, which lacks other languages' letters
+                    using var picture = File.OpenRead( importPath );
+                    using var surface = Surface.LoadFromStream( picture );
                     surface.FlipVertically();
 
                     using var compressor = new Compressor();

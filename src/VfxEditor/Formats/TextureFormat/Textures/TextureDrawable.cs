@@ -126,7 +126,7 @@ namespace VfxEditor.Formats.TextureFormat.Textures {
 
                 edit( surface );
 
-                surface.SaveToFile( ImageFormat.PNG, TextureManager.TempPng );
+                using( var to = System.IO.File.Create( TextureManager.TempPng ) ) surface.SaveToStream( ImageFormat.PNG, to );
                 surface.Dispose();
                 MemoryHelper.UnpinObject( pin );
 

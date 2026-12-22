@@ -121,7 +121,8 @@ public sealed class D3DTextureProvider( Device device ) : StandaloneTextureProvi
         if( Cache.TryGetValue( key, out var cached ) ) return cached;
         IDalamudTextureWrap wrap = null;
         try {
-            using var surface = TeximpNet.Surface.LoadFromFile( path );
+            using var picture = File.OpenRead( path ); // not by its path, which the library reads in the system's code page
+            using var surface = TeximpNet.Surface.LoadFromStream( picture );
             if( surface != null ) {
                 surface.ConvertTo( ImageConversion.To32Bits );
                 surface.FlipVertically();
