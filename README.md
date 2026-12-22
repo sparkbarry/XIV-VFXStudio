@@ -97,7 +97,7 @@ A **standalone desktop** authoring suite built on [VFXEditor](https://github.com
 ### Key Improvements over Upstream VFXEditor
 
 **UI Improvements**
-- **Docked Shell & 5 Workspaces**: Replaces overlapping floating windows with `VFX Studio`, `Pose & Rig`, `Material & Shader`, `Skill & Mod`, and `Pack & SlotFX` (Classic layout still toggleable).
+- **Docked Shell & 5 Workspaces**: Replaces overlapping floating windows with `VFX Studio`, `Pose & Rig`, `Gear & Material`, `Skill & Mod`, and `Pack` (Classic layout still toggleable).
 - **Start Page & Language Setup**: First-run selector (`简体中文` / `English` / `Bilingual`), multi-format recent history, 8 new-file shortcuts, and workspace launcher (toggleable).
 - **Bilingual UI & Unified Top Bar**: Full localization (including 7.0 PBR terms) with `F4` English peek; quick top-bar access to Game Browser (`Ctrl+G`), Open Local, Format Hub, and Export (`Ctrl+E`).
 - **Central Live 3D Viewport**: Built-in D3D11 preview for VFX, full skills, character poses, physics sway, 7.0 PBR lookdev, and `.tex`/`.atex` viewing.
