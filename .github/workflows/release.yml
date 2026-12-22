@@ -126,7 +126,7 @@ jobs:
           # Windows PowerShell started below must not load the modules of this newer one
           $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
           $root = Join-Path $env:RUNNER_TEMP "try package/XIV-VFXStudio-v$env:VERSION-win-x64"
-          foreach ($file in '生成第一轮.cmd', '生成第二轮.cmd') {
+          foreach ($file in '生成第一轮.cmd', '生成第二轮.cmd', '自动检查.cmd') {
             $out = '' | & (Join-Path $root "game-test/$file") -Game "$env:RUNNER_TEMP\no-game" -Out "$env:RUNNER_TEMP\实测 $file" 2>&1 | Out-String
             Write-Host $out
             if (-not $out.Contains('没有找到游戏')) { throw "$file did not get as far as looking for the game" }

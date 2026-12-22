@@ -295,7 +295,10 @@ foreach ($f in @("ffxiv_vfx.zip", "VfxStudio.zip", "README.md")) {
 }
 
 $gameTest = Join-Path $repoRoot "tools\game-test"
-if ($WithGameTest -and (Test-Path $gameTest)) { Copy-Item -Path $gameTest -Destination $commonDir -Recurse -Force }
+if ($WithGameTest -and (Test-Path $gameTest)) {
+    Copy-Item -Path $gameTest -Destination $commonDir -Recurse -Force
+    Copy-Item -Path (Join-Path $repoRoot "tests\regression.ps1") -Destination (Join-Path $commonDir "game-test") -Force # check.ps1 runs it
+}
 
 if (-not (Test-Path $OutDir)) { New-Item -ItemType Directory -Path $OutDir -Force | Out-Null }
 

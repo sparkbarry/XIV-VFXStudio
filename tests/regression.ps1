@@ -1,20 +1,31 @@
 # Regression check: builds everything, round-trips the bundled game path lists through the parsers,
 # and runs the MCP end-to-end smoke test. Needs the game install (auto-detected from XIVLauncher/XIVLauncherCN).
 # Everything runs by default. -Only runs the named parts, so that they can run side by side after one build (-NoBuild):
-# common_vfx common_tmb common_shpk common_uld circle pose solo ring template preset fields pack swap local shader model material mcp
-param([string[]]$Only = @(), [switch]$NoBuild)
+# common_vfx common_tmb common_shpk common_uld circle pose solo ring template ai preset fields pack swap local shader model material mcp
+# -Exe tests a vfx.exe that is there already, such as a release's, without building; mcp needs the sources and is left out then.
+param([string[]]$Only = @(), [switch]$NoBuild, [string]$Exe = '')
 $ErrorActionPreference = 'Stop'
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
-$parts = 'common_vfx', 'common_tmb', 'common_shpk', 'common_uld', 'circle', 'pose', 'solo', 'ring', 'template', 'preset', 'fields', 'pack', 'swap', 'local', 'shader', 'model', 'material', 'mcp'
+$parts = 'common_vfx', 'common_tmb', 'common_shpk', 'common_uld', 'circle', 'pose', 'solo', 'ring', 'template', 'ai', 'preset', 'fields', 'pack', 'swap', 'local', 'shader', 'model', 'material', 'mcp'
 foreach ($name in $Only) { if ($parts -notcontains $name) { throw "no such part: $name" } }
 function Test-Part([string]$name) { $Only.Count -eq 0 -or $Only -contains $name }
 $root = Split-Path $PSScriptRoot -Parent
-if (-not $NoBuild) {
+[Console]::OutputEncoding = [Text.Encoding]::UTF8 # vfx.exe writes that
+if ($Exe) {
+    $vfx = (Resolve-Path $Exe).Path
+    # In a release the program and its files are one folder down from the launcher
+    $bin = @((Split-Path $vfx -Parent), (Join-Path (Split-Path $vfx -Parent) 'app')) | Where-Object { Test-Path (Join-Path $_ 'Files') } | Select-Object -First 1
+    if (-not $bin) { throw "no Files folder beside $vfx" }
+    if ($Only -contains 'mcp') { throw 'mcp needs the sources: run it without -Exe' }
+}
+elseif (-not $NoBuild) {
     dotnet build "$root\VfxEditor.Standalone.sln" -p:Platform=x64 -v:q -clp:NoSummary
     if ($LASTEXITCODE -ne 0) { throw 'build failed' }
 }
-$bin = "$root\src\VfxEditor.Cli\bin\x64\Debug\net10.0-windows"
-$vfx = "$bin\vfx.exe"
+if (-not $Exe) {
+    $bin = "$root\src\VfxEditor.Cli\bin\x64\Debug\net10.0-windows"
+    $vfx = "$bin\vfx.exe"
+}
 # Files the editor is known not to write back the same (saving them is refused); anything else that fails stops the run
 $known = 'ui/uld/CardTripleTriad.uld', 'ui/uld/convertimage.uld', 'ui/uld/convertimage_gcarmy_face.uld', 'ui/uld/iconVerminion.uld', 'ui/uld/ratingviewer.uld', 'ui/uld/xbmitemdetail.uld'
 foreach ($list in 'common_vfx', 'common_tmb', 'common_shpk', 'common_uld') {
@@ -122,7 +133,7 @@ if (Test-Part 'model') {
     & $vfx gear-import-check
     if ($LASTEXITCODE -ne 0) { throw 'gear-import-check failed' }
 }
-if (Test-Part 'mcp') {
+if ((Test-Part 'mcp') -and -not $Exe) {
     Write-Host '== MCP smoke test'
     dotnet run --project "$root\tests\VfxEditor.McpSmoke" --no-build -- $vfx
     if ($LASTEXITCODE -ne 0) { throw 'MCP smoke test failed' }
