@@ -40,7 +40,7 @@ namespace VfxEditor.Formats.TmbFormat.Track {
             ImGui.SameLine();
             if( ImGui.Button( UiText.Label( FontAwesomeIcon.Save.ToIconString() ) ) ) {
                 FileBrowserManager.SaveFileDialog( "Select a Save Location", ".tmbtrack,.*", "ExportedTmbTrack", "tmbtrack", ( ok, res ) => {
-                    if( ok ) System.IO.File.WriteAllBytes( res, Selected.ToBytes() );
+                    if( ok ) VfxEditor.Standalone.Core.SlotFxMod.TryWrite( res, Selected.ToBytes() );
                 } );
             }
 

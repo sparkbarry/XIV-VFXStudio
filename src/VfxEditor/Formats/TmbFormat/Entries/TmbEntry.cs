@@ -101,7 +101,7 @@ namespace VfxEditor.TmbFormat.Entries {
 
         private void SaveDialog() =>
             FileBrowserManager.SaveFileDialog( "Select a Save Location", ".tmbentry,.*", "ExportedTmbEntry", "tmbentry", ( ok, res ) => {
-                if( ok ) System.IO.File.WriteAllBytes( res, ToBytes() );
+                if( ok ) VfxEditor.Standalone.Core.SlotFxMod.TryWrite( res, ToBytes() );
             } );
 
         public static bool DoColor( DangerLevel level, out Vector4 color ) {

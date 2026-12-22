@@ -142,6 +142,8 @@ namespace VfxEditor.Standalone.Core {
             var folder = backup.Mod;
             var saved = ( json["Saved"] as JArray )?.Select( s => s.ToString() ).ToList() ?? [];
             var created = ( json["Created"] as JArray )?.Select( s => s.ToString() ).ToList() ?? [];
+            // A backup from before the mod was made anew would mix two versions of it
+            if( SlotFxMod.Of( folder ) is { } slot && ( created.Count > 0 || saved.Any( s => !slot.Editable( s ) && !Same( Path.Combine( backup.Folder, "files", s ), Inside( folder, s ) ) ) ) ) throw slot.Fixed();
             Keep( folder, $"还原 {backup.Time:MM-dd HH:mm:ss} 之前¦Before restoring {backup.Time:MM-dd HH:mm:ss}", saved.Concat( created ) );
             foreach( var relative in created ) {
                 var file = Inside( folder, relative );
@@ -154,6 +156,8 @@ namespace VfxEditor.Standalone.Core {
             }
             PenumbraLibrary.TellPenumbra( folder );
         }
+
+        private static bool Same( string a, string b ) => File.Exists( a ) && File.Exists( b ) && File.ReadAllBytes( a ).AsSpan().SequenceEqual( File.ReadAllBytes( b ) );
 
         /// <summary>A path inside the mod's folder; never outside it, whatever a list says.</summary>
         private static string Inside( string folder, string relative ) {
@@ -204,6 +208,8 @@ namespace VfxEditor.Standalone.Core {
             var paths = items.Select( i => i.Path ).ToHashSet();
             var replaced = layout.Entries.Where( e => paths.Contains( e.GamePath ) && Is( e.Option, group, option ) )
                 .Select( e => e.Relative ).ToList();
+            if( items.Any( i => SlotFx.Is( i.Path ) ) && SlotFxMod.Of( folder ) == null ) throw new ArgumentException( Gui.T( "SlotFX 的容器文件不能写进别的模组¦SlotFX's own files are not written into another mod" ) );
+            if( SlotFxMod.Of( folder ) is { } slot ) return WriteEffects( layout, slot, group, option, items );
             var backup = Keep( folder, $"写入 {items.Count} 个文件到 {( group.Length == 0 ? "默认" : $"{group} / {option}" )}¦{items.Count} files into {( group.Length == 0 ? "Default" : $"{group} / {option}" )}", places.Concat( replaced ) );
 
             JObject list;
@@ -246,6 +252,23 @@ namespace VfxEditor.Standalone.Core {
             return backup;
         }
 
+        /// <summary>Into a SlotFX mod: the contents of effects that may be edited, where they are. Its lists and every other file stay untouched.</summary>
+        private static string WriteEffects( Layout layout, SlotFxMod slot, string group, string option, List<(string Path, byte[] Data)> items ) {
+            var places = new List<string>();
+            foreach( var (path, data) in items ) {
+                if( layout.Entries.FirstOrDefault( e => e.GamePath == path && Is( e.Option, group, option ) ) is not { } entry ) throw slot.Fixed();
+                slot.Demand( entry.Relative );
+                if( layout.Entries.Any( e => e != entry && e.Relative.Equals( entry.Relative, StringComparison.OrdinalIgnoreCase ) ) )
+                    throw new ArgumentException( $"{slot.About}：{path}: {Gui.T( "几个选项共用这个文件，改了会一起变。请改用“导出模组”更新副本¦several options share this file and would all change. Export an updated copy of the mod instead" )}" );
+                SlotFxMod.DemandEffect( path, data );
+                places.Add( entry.Relative );
+            }
+            var backup = Keep( layout.Folder, $"替换 {items.Count} 个特效¦{items.Count} effects replaced", places );
+            for( var i = 0; i < items.Count; i++ ) File.WriteAllBytes( Inside( layout.Folder, places[i] ), items[i].Data );
+            PenumbraLibrary.TellPenumbra( layout.Folder );
+            return backup;
+        }
+
         /// <summary>The group's file, made when there is none.</summary>
         private static (string File, JObject Json) GroupFile( string folder, string group, string type ) {
             foreach( var file in GroupFiles( folder ) ) {
@@ -264,6 +287,7 @@ namespace VfxEditor.Standalone.Core {
 
         /// <summary>Takes a file out of an option (the file itself goes once no option uses it).</summary>
         public static string Remove( string folder, Entry entry ) {
+            if( SlotFxMod.Of( folder ) is { } slot ) throw slot.Fixed();
             var backup = Keep( folder, $"移除 {entry.GamePath}（{entry.Option.Label}）¦Removed {entry.GamePath} ({entry.Option.Label})", [entry.Relative] );
             Edit( folder, entry.Option, list => {
                 foreach( var line in list.Properties().Where( p => Game( p.Name ) == entry.GamePath ).ToList() ) line.Remove();
@@ -302,10 +326,11 @@ namespace VfxEditor.Standalone.Core {
         public static List<ModChecks.Issue> Check( Layout layout ) {
             var issues = new List<ModChecks.Issue>();
             foreach( var entry in layout.Missing ) issues.Add( new( true, entry.GamePath, Gui.T( $"{entry.Option.Label} 列出了 {entry.Relative}，但文件不在¦{entry.Option.Label} lists {entry.Relative}, which is not there" ) ) );
-            foreach( var file in layout.Unused ) issues.Add( new( false, file, Gui.T( "没有选项用到这个文件，可以清理掉¦No option uses this file; it can be cleaned away" ) ) );
+            var slot = SlotFxMod.Of( layout.Folder );
+            foreach( var file in layout.Unused ) issues.Add( new( false, file, slot != null ? slot.Why( file ) : Gui.T( "没有选项用到这个文件，可以清理掉¦No option uses this file; it can be cleaned away" ) ) );
             var known = layout.Entries.Select( e => e.GamePath ).ToHashSet();
             foreach( var entry in layout.Entries.Except( layout.Missing ).DistinctBy( e => e.Relative ) ) {
-                if( FormatRegistry.Get( entry.GamePath ) == null ) continue;
+                if( FormatRegistry.Get( entry.GamePath ) == null || slot?.Editable( entry.Relative ) == false ) continue;
                 try { issues.AddRange( ModChecks.Check( entry.GamePath, File.ReadAllBytes( Path.Combine( layout.Folder, entry.Relative ) ), p => known.Contains( p ) || Dalamud.GameFileExists( p ) ) ); }
                 catch( Exception e ) { issues.Add( new( true, entry.GamePath, e.Message ) ); }
             }
@@ -316,6 +341,7 @@ namespace VfxEditor.Standalone.Core {
         public static int CleanUp( string folder ) {
             var unused = Read( folder ).Unused;
             if( unused.Count == 0 ) return 0;
+            if( SlotFxMod.Of( folder ) is { } slot ) throw slot.Fixed(); // it may need files no option names
             Keep( folder, $"清理 {unused.Count} 个没用到的文件¦Cleaned {unused.Count} unused files", unused );
             foreach( var relative in unused ) File.Delete( Inside( folder, relative ) );
             foreach( var dir in Directory.GetDirectories( folder, "*", SearchOption.AllDirectories ).OrderByDescending( d => d.Length ) )

@@ -308,7 +308,7 @@ public sealed class McpTools( EditorSession session ) {
     public string GameFiles() => Out( session.GameFiles() );
 
     [McpServerTool( Name = "vfx_mod", Destructive = false, Idempotent = true, OpenWorld = false )]
-    [Description( "Open a Penumbra mod to work on: its files then stand in for the game's in vfx_open and renders (textures included). Lists the files; call without a path to list the open mod again, 'none' to close / 打开特效模组，其文件优先于游戏原版" )]
+    [Description( "Open a Penumbra mod to work on: its files then stand in for the game's in vfx_open and renders (textures included). Lists the files; call without a path to list the open mod again, 'none' to close. In a SlotFX mod only files marked editable can be changed; the rest is refused on export and save / 打开特效模组，其文件优先于游戏原版" )]
     public string Mod(
         [Description( "Mod .pmp or folder, or 'none'" )] string? path = null,
         [Description( "Extension filter, e.g. avfx" )] string? extension = "avfx",

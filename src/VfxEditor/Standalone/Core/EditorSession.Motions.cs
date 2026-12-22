@@ -28,6 +28,7 @@ namespace VfxEditor.Standalone.Core {
         public JsonObject ExportSkeleton( string path, string output, bool overwrite ) => Run( () => {
             if( Path.GetExtension( output ).ToLowerInvariant() is not (".glb" or ".gltf") ) throw new ArgumentException( "output must be .glb or .gltf" );
             if( File.Exists( output ) && !overwrite ) throw new ArgumentException( $"{output} 已存在 / exists" );
+            SlotFxMod.BeforeWrite( output );
             var skeleton = HavokSkeleton.FromSklb( FormatRegistry.ReadBytes( path, out _ ), path );
             SkeletonGltf.Export( output, skeleton );
             return Wire.Success( new JsonObject { ["written"] = Path.GetFullPath( output ), ["bones"] = skeleton.Count } );
@@ -39,6 +40,7 @@ namespace VfxEditor.Standalone.Core {
             var result = new JsonObject { ["moved"] = new JsonArray( moved.Select( m => ( JsonNode )m ).ToArray() ), ["added"] = new JsonArray( added.Select( m => ( JsonNode )m ).ToArray() ) };
             if( !string.IsNullOrEmpty( output ) ) {
                 if( File.Exists( output ) && !overwrite ) throw new ArgumentException( $"{output} 已存在 / exists" );
+                SlotFxMod.BeforeWrite( output );
                 File.WriteAllBytes( output, data );
                 result["written"] = Path.GetFullPath( output );
             }
@@ -55,6 +57,7 @@ namespace VfxEditor.Standalone.Core {
         public JsonObject ExportAnimation( string path, string clip, string output, bool overwrite ) => Run( () => {
             if( Path.GetExtension( output ).ToLowerInvariant() is not (".glb" or ".gltf") ) throw new ArgumentException( "output must be .glb or .gltf" );
             if( File.Exists( output ) && !overwrite ) throw new ArgumentException( $"{output} 已存在 / exists" );
+            SlotFxMod.BeforeWrite( output );
             var (pap, race) = OpenAnimation( path );
             var chosen = pap.Clips[ClipOf( pap, clip )];
             MotionGltf.Export( output, race, chosen );
@@ -70,6 +73,7 @@ namespace VfxEditor.Standalone.Core {
             var result = new JsonObject { ["clip"] = pap.Clips[index].Name, ["frames"] = frames, ["seconds"] = Math.Round( ( frames - 1 ) / 30f, 2 ), ["bonesNotInFile"] = new JsonArray( missing.Take( 20 ).Select( m => ( JsonNode )m ).ToArray() ) };
             if( !string.IsNullOrEmpty( output ) ) {
                 if( File.Exists( output ) && !overwrite ) throw new ArgumentException( $"{output} 已存在 / exists" );
+                SlotFxMod.BeforeWrite( output );
                 File.WriteAllBytes( output, data );
                 result["written"] = Path.GetFullPath( output );
             }
