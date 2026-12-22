@@ -130,7 +130,7 @@ namespace VfxEditor.Standalone.Core {
 
         /// <summary>The models of a piece of gear as a race wears it, one for each hand's ring; swapped ones count.</summary>
         public static List<string> ModelsFor( Thing t, string race ) => [.. Slots.GetValueOrDefault( t.Kind, [(0, "", "")] ).Select( slot => t.Type == 'w' ? ModelPath( t, "" )
-            : CharacterSetup.Ancestry( race ).Select( r => ModelPath( t, slot.Suffix, r ) ).FirstOrDefault( p => Made( t ) is { OnlyLocal: false } swap && swap.Files.Keys.Any( k => k.EndsWith( ".mdl" ) ) ? swap.Files.ContainsKey( p ) : Read( p ) != null ) )
+            : CharacterSetup.Ancestry( race ).Select( r => ModelPath( t, slot.Suffix, r ) ).FirstOrDefault( p => EffectMod.Shown != null ? EffectMod.Resolve( p ) != null || Dalamud.GameFileExists( p ) : Made( t ) is { OnlyLocal: false } swap && swap.Files.Keys.Any( k => k.EndsWith( ".mdl" ) ) ? swap.Files.ContainsKey( p ) : Read( p ) != null ) )
             .Where( p => p != null )];
 
         /// <summary>Who to show it on: the given race, or the one a replacement was made for when that race does not wear it.</summary>
@@ -213,6 +213,8 @@ namespace VfxEditor.Standalone.Core {
             'm' => $"chara/monster/m{t.Model:0000}/obj/body/b{t.Body:0000}",
             _ => $"chara/demihuman/d{t.Model:0000}/obj/equipment/e{t.Body:0000}",
         };
+        /// <summary>The folder all of its own files are in.</summary>
+        public static string Folder( Thing t ) => Root( t ) + "/";
         private static string Home( Thing t ) => $"chara/{t.Type switch { 'w' => "weapon", 'm' => "monster", _ => "demihuman" }}/{t.Code}";
         private static string TablePath( Thing t ) => $"{Root( t )}/{Root( t ).Split( '/' )[^1]}.imc";
         private static string EffectPath( Thing t, int number ) => $"{Root( t )}/vfx/eff/v{( t.Type == 'd' ? 'e' : t.Type )}{number:0000}.avfx";

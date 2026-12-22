@@ -196,16 +196,16 @@ internal sealed unsafe partial class ModelSwapWindow {
         }
         if( Modern.Primary( FontAwesomeIcon.Cube, "放入新模型…¦New model…", made == null ? Modern.Blue : new Vector4( 0.27f, 0.29f, 0.33f, 1 ), !Busy ) && NativeDialogs.OpenFile( owner, "Blender 导出的模型（glTF、FBX）¦A model from Blender (glTF, FBX)", GearImport.Patterns ) is { Length: > 0 } fresh ) Give( [fresh] );
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "自己做的衣服、武器或配饰：.glb、.gltf 或 .fbx¦Gear you made yourself: .glb, .gltf or .fbx" );
-        Modern.Flow( "选本地文件…¦Choose files…", true );
-        if( Modern.Secondary( FontAwesomeIcon.FolderOpen, "选本地文件…¦Choose files…", !Busy ) && NativeDialogs.OpenFiles( owner, "图片、材质、模型¦Pictures, materials, models", TexImport.Patterns + ";*.mtrl;*.mdl;" + GearImport.Patterns ) is { Count: > 0 } picked ) Give( picked );
-        Modern.Flow( "导出原文件…¦Take files out…", true );
-        if( Modern.Secondary( FontAwesomeIcon.FileExport, "导出原文件…¦Take files out…", !Busy && Parts.Count > 0 ) && NativeDialogs.OpenFolder( owner, "把模型、材质和贴图（.png）放到哪个文件夹¦Folder for the models, materials and textures (.png)" ) is { } folder ) {
+        Modern.Flow( "选文件…¦Choose files…", true );
+        if( Modern.Secondary( FontAwesomeIcon.FolderOpen, "选文件…¦Choose files…", !Busy ) && NativeDialogs.OpenFiles( owner, "图片、材质、模型¦Pictures, materials, models", TexImport.Patterns + ";*.mtrl;*.mdl;" + GearImport.Patterns ) is { Count: > 0 } picked ) Give( picked );
+        Modern.Flow( "全部导出…¦Take files out…", true );
+        if( Modern.Secondary( FontAwesomeIcon.FileExport, "全部导出…¦Take files out…", !Busy && Parts.Count > 0 ) && NativeDialogs.OpenFolder( owner, "把模型、材质和贴图（.png）放到哪个文件夹¦Folder for the models, materials and textures (.png)" ) is { } folder ) {
             var parts = Parts;
             Toasts.Show( Gui.T( $"正在导出 {parts.Count} 个文件…¦Taking {parts.Count} files out…" ) );
             Task.Run( () => ModelSwap.Export( parts, folder ) ).ContinueWith( t => Told = t.IsFaulted ? $"没有导出完：{t.Exception!.InnerException!.Message}¦Not all were taken out: {t.Exception.InnerException.Message}" : $"已导出 {t.Result} 个文件。改好后把整个文件夹拖回来，没改过的会跳过¦{t.Result} files taken out. Edit them and drop the folder back; what is untouched is skipped" );
         }
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "贴图存成 .png，改完直接拖回来就能换上¦Textures become .png; edit them and drop them back" );
-        Modern.Flow( "命名规则…¦Naming rules…", true );
+        Modern.Flow( "命名…¦Names…", true );
         if( LocalFiles.Rules() && Unplaced.Count > 0 ) { List<string> again = [.. Unplaced.Select( u => u.File )]; Unplaced.Clear(); Give( again ); }
         if( Told is { } told ) { Told = null; Toasts.Show( Gui.T( told ) ); }
         Modern.Hint( "把图片、.mtrl、.mdl 或新做的 .glb、.fbx 拖进来，会按文件名自动对应；拖到某一行上就只换那一行。换上后在别的软件里再保存，这里会自动更新¦Drop pictures, .mtrl, .mdl or a new .glb or .fbx here: names decide where they go; dropped on a row they replace that one. Saved again in another program, they update by themselves" );
@@ -260,6 +260,7 @@ internal sealed unsafe partial class ModelSwapWindow {
             HoveredPart = part;
             ImGui.GetWindowDrawList().AddRectFilled( top - new Vector2( 4, 3 ) * S, top + new Vector2( wide + 4 * S, side + 3 * S ), ImGui.GetColorU32( new Vector4( 1, 1, 1, 0.05f ) ), 5 * S );
         }
+        RowMarks( part, top, wide, side );
         var local = made != null && made.Local.TryGetValue( part.Path, out var found ) ? found.File : null;
         if( part.Picture && part.Data != null && Small.Of( part.Path, part.Data ) is { } wrap && wrap.Handle != IntPtr.Zero ) {
             var fit = side / Math.Max( wrap.Width, wrap.Height );
@@ -274,14 +275,22 @@ internal sealed unsafe partial class ModelSwapWindow {
         }
         else LocalFiles.Box( part.Data == null ? FontAwesomeIcon.ExclamationTriangle : part.Picture ? FontAwesomeIcon.Image : part.Role == "material" ? FontAwesomeIcon.Palette : FontAwesomeIcon.Cube, side, part.Data == null ? Modern.Amber : null );
 
+        RowDot( part, top, side );
         var icon = ImGui.CalcTextSize( FontAwesomeIcon.Undo.ToIconString() ).X + ImGui.GetStyle().FramePadding.X * 2 + 4 * S;
         var words = at.X + side + 10 * S;
-        var room = wide - ( words - at.X ) - icon * 3 - 8 * S;
+        var icons = local != null ? 3 : 2;
+        var room = wide - ( words - at.X ) - icon * icons - 8 * S;
         var line = ImGui.GetTextLineHeight();
         ImGui.PushClipRect( top, top + new Vector2( words - at.X + room, side ), true );
         ImGui.SetCursorPos( new Vector2( words, at.Y + side / 2 - line - 1 * S ) );
         Gui.TextUnformatted( LocalFiles.Label( part, part.Picture || part.Role == "material" ? [] : Parts ) );
-        if( part.Picture && part.Data != null ) { ImGui.SameLine(); ImGui.TextDisabled( TexImport.About( part.Data ) ); }
+        if( part.Picture && part.Data != null ) {
+            var about = TexImport.About( part.Data );
+            ImGui.SameLine();
+            // The format goes first when the column is narrow; the tooltip has it all
+            if( ImGui.GetCursorPosX() + ImGui.CalcTextSize( about ).X > words + room ) about = about.Split( ' ' )[0];
+            ImGui.TextDisabled( about );
+        }
         ImGui.SetCursorPos( new Vector2( words, at.Y + side / 2 + 2 * S ) );
         if( local != null ) {
             ImGui.PushStyleColor( ImGuiCol.Text, Modern.Green );
@@ -291,9 +300,12 @@ internal sealed unsafe partial class ModelSwapWindow {
         else if( part.Data == null ) { ImGui.PushStyleColor( ImGuiCol.Text, Modern.Amber ); Gui.TextUnformatted( $"缺少 {part.Name}，请给它一个文件¦{part.Name} is missing: give it a file" ); ImGui.PopStyleColor(); }
         else ImGui.TextDisabled( part.Name );
         ImGui.PopClipRect();
-        if( over && ImGui.IsMouseHoveringRect( top + new Vector2( side + 6 * S, 0 ), top + new Vector2( words - at.X + room, side ) ) ) ImGui.SetTooltip( local != null ? $"{local}\n→ {part.Path}" : part.Path );
+        if( over && ImGui.IsMouseHoveringRect( top + new Vector2( side + 6 * S, 0 ), top + new Vector2( words - at.X + room, side ) ) ) ImGui.SetTooltip( ( local != null ? $"{local}\n→ {part.Path}" : part.Path ) + ( part.Picture && part.Data != null ? "\n" + TexImport.About( part.Data ) : "" ) + RowHelp( part ) );
+        if( over && ImGui.IsMouseHoveringRect( top, top + new Vector2( words - at.X + room, side ) ) ) RowClick( part );
 
-        ImGui.SetCursorPos( new Vector2( at.X + wide - icon * 3, at.Y + ( side - ImGui.GetFrameHeight() ) / 2 ) );
+        ImGui.SetCursorPos( new Vector2( at.X + wide - icon * icons, at.Y + ( side - ImGui.GetFrameHeight() ) / 2 ) );
+        var back = local != null && Modern.Icon( FontAwesomeIcon.Undo, "换回原来的¦Back as it was", "back" );
+        if( local != null ) ImGui.SameLine( 0, 4 * S );
         if( Modern.Icon( FontAwesomeIcon.FolderOpen, "换成本地文件…¦Use a local file…", "use" ) && !Busy && NativeDialogs.OpenFile( owner, "替换成¦Replace with", part.Picture ? TexImport.Patterns : $"*{Path.GetExtension( part.Path )}" ) is { } file ) Give( [file], part );
         ImGui.SameLine( 0, 4 * S );
         ImGui.BeginDisabled( part.Data == null );
@@ -305,8 +317,7 @@ internal sealed unsafe partial class ModelSwapWindow {
             }
         }
         ImGui.EndDisabled();
-        ImGui.SameLine( 0, 4 * S );
-        if( local != null && Modern.Icon( FontAwesomeIcon.Undo, "换回原来的¦Back as it was", "back" ) && !Busy ) {
+        if( back && !Busy ) {
             ModelSwap.TakeBack( Target!, part.Path );
             ListedFor = "";
             Look( Target! );

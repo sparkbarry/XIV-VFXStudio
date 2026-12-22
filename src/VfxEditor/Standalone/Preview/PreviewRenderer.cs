@@ -113,6 +113,9 @@ namespace VfxEditor.Standalone.Preview {
             Moving = t >= 1 ? null : move with { Time = t };
         }
 
+        /// <summary>Stays where it is when it was on its way to a saved view.</summary>
+        public void Stop() => Moving = null;
+
         public void Orbit( float dx, float dy ) {
             TakenOver();
             Moving = null;

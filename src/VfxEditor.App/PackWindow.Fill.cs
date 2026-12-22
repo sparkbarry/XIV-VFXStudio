@@ -90,7 +90,7 @@ internal sealed partial class PackWindow {
             var ready = open.Count( f => FillPlaces.TryGetValue( f, out var p ) && ( p.Part != null || p.Race != null ) );
             if( Modern.Primary( FontAwesomeIcon.Check, ready > 0 ? $"填好这 {ready} 个¦Fill in these {ready}" : "填好¦Fill in", Modern.Blue, ready > 0 && !twice && Working == null ) ) FillIn( option, FillFor );
             if( ImGui.IsItemHovered() ) Gui.SetTooltip( "PNG、DDS 等图片会转成游戏用的 .tex；整件模型会带上种族设置¦Pictures such as PNG and DDS become the game's .tex; a whole model brings its race settings" );
-            Modern.Flow( "命名规则…¦Naming rules…", true );
+            Modern.Flow( "命名…¦Names…", true );
             if( LocalFiles.Rules() ) FillKey = "";
         }, 0, Modern.Blue );
         ImGui.Spacing();

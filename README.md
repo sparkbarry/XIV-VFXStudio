@@ -24,7 +24,7 @@
 ### 对比原版 VFXEditor 的主要改进
 
 **UI 改进**
-- **单窗口停靠 + 5 大工作区**：取代原版多窗口重叠，提供 `特效 VFX` / `动作与骨骼` / `材质与着色器` / `技能与模组` / `打包与 SlotFX`（支持切回经典悬浮布局）。
+- **单窗口停靠 + 5 大工作区**：取代原版多窗口重叠，提供 `特效 VFX` / `动作与骨骼` / `装备与材质` / `技能与模组` / `打包`（支持切回经典悬浮布局）。
 - **启动页与语言引导**：首次启动可选中/英/双语，集中管理全格式最近文件、8 种常用文件一键新建与工作区入口（可关闭）。
 - **深度汉化与统一入口**：补齐 7.0 PBR 材质翻译，按住 `F4` 查看英文原名；顶栏常驻读游戏 (`Ctrl+G`)、本地打开、格式中心与导出 (`Ctrl+E`)。
 - **中央 3D 实时预览**：内置 D3D11 视口，直接预览特效、整套技能、角色动作、物理摆动、7.0 PBR 材质球/模型与贴图；可分成最多四格同时从不同方向看，缩放、平移、旋转分别同步，每格可锁定。
@@ -35,7 +35,7 @@
 - **可视化特效编辑**：新增全宽多轨图层时间轴（裁剪/缓动/独奏）、节点图 (`Tab`)、大纲批量改色/变速/缩放、高性能缓存渲染；切节点类型自动保留共有数据。
 - **属性页**：特效的每种节点都有一页式属性面板，默认只列常用项，可搜索、可看全部或已修改的项；旧版页签保留。
 - **模型替换与换本地文件**：装备、武器、宠物、坐骑等互换外观，或换成自己的 `.mdl`、贴图（PNG / DDS 自动转换）和材质；也能直接放入 Blender 导出的 glTF / FBX 新模型（还没在游戏里验证）。Blender 插件在工具里一键安装和更新，装好后能从 Blender 直接发过来。
-- **选项组打包**：把多个 `.pmp` 合成一个带选项的模组，也能编辑 SlotFX 工程。
+- **选项组打包**：把多个 `.pmp` 合成一个带选项的模组，点选项就能预览换上前后的样子，也能编辑 SlotFX 工程。
 - **离线动作与物理**：进动作模式自动展开时间轴（帧上限 `10–30000` 可调），支持关节点 IK、刚体物理 + 3D 风力烘焙与偏移/幅度/姿势层。
 - **骨骼面板**：手指、手臂、腿、头发衣物都有固定按钮，点一下选中，可框选、可存自己的分组；数值、镜像、自动关键帧就在预览下方。
 - **技能工作区**：左边按职业找技能，点时间轴上的一条，右边就能换成自己的特效、动作或声音，也能跳去细改再一键回来。
@@ -99,7 +99,7 @@ A **standalone desktop** authoring suite built on [VFXEditor](https://github.com
 ### Key Improvements over Upstream VFXEditor
 
 **UI Improvements**
-- **Docked Shell & 5 Workspaces**: Replaces overlapping floating windows with `VFX Studio`, `Pose & Rig`, `Material & Shader`, `Skill & Mod`, and `Pack & SlotFX` (Classic layout still toggleable).
+- **Docked Shell & 5 Workspaces**: Replaces overlapping floating windows with `VFX Studio`, `Pose & Rig`, `Gear & Material`, `Skill & Mod`, and `Pack` (Classic layout still toggleable).
 - **Start Page & Language Setup**: First-run selector (`简体中文` / `English` / `Bilingual`), multi-format recent history, 8 new-file shortcuts, and workspace launcher (toggleable).
 - **Bilingual UI & Unified Top Bar**: Full localization (including 7.0 PBR terms) with `F4` English peek; quick top-bar access to Game Browser (`Ctrl+G`), Open Local, Format Hub, and Export (`Ctrl+E`).
 - **Central Live 3D Viewport**: Built-in D3D11 preview for VFX, full skills, character poses, physics sway, 7.0 PBR lookdev, and `.tex`/`.atex` viewing.

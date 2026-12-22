@@ -19,7 +19,5 @@ internal sealed class SkillWorkspace : Workspace {
 
     public override void Open( HostUi ui ) {
         ui.OpenSkills();
-        if( ui.HasGameInstall ) ui.OpenSwap();
-        ui.OpenExport();
     }
 }
