@@ -85,26 +85,15 @@ internal sealed partial class PoseWindow {
         BalanceButton();
         ImGui.SameLine();
         var player = preview.PlayingSkill;
-        if( Modern.Primary( Checking ? FontAwesomeIcon.Spinner : FontAwesomeIcon.Search, Checking ? "检查中…¦Checking…" : "检查整段动作¦Check the motion", Modern.Blue, !Checking && player != null && Playback.Host is { Length: > 0 } ) && player != null && Playback.Host is { } host ) {
-            var (from, to) = Playback.Range is { } range && range.End > range.Start ? (range.Start, range.End) : (0, host.Length);
-            var world = Placement( caster );
-            Checking = true;
-            CheckNote = "";
-            Task.Run( () => {
-                try {
-                    var clock = System.Diagnostics.Stopwatch.StartNew();
-                    var found = PoseBalance.Check( skeleton, f => player.PoseAt( f ), world, from, to );
-                    Findings = found;
-                    CheckNote = found.Count == 0 ? Gui.T( $"第 {from}–{to} 帧没有发现问题¦Nothing found in frames {from}–{to}" )
-                        : Gui.T( $"第 {from}–{to} 帧：{found.Count} 处（{clock.ElapsedMilliseconds} ms）¦Frames {from}–{to}: {found.Count} found ({clock.ElapsedMilliseconds} ms)" );
-                }
-                catch( Exception e ) { CheckNote = Gui.T( $"检查没完成：{e.Message}¦The check did not finish: {e.Message}" ); }
-                finally { Checking = false; }
-            } );
-        }
+        if( Modern.Primary( Checking ? FontAwesomeIcon.Spinner : FontAwesomeIcon.Search, Checking ? "检查中…¦Checking…" : "检查整段动作¦Check the motion", Modern.Blue, !Checking && Planting == null && player != null && Playback.Host is { Length: > 0 } ) && player != null ) CheckMotion( player, caster, skeleton );
         if( player == null && ImGui.IsItemHovered( ImGuiHoveredFlags.AllowWhenDisabled ) ) Gui.SetTooltip( "播放一个技能或动作后才能检查整段¦Play a skill or animation to check it" );
-        if( CheckNote.Length > 0 ) Gui.TextDisabled( CheckNote );
+        if( CheckNote.Length > 0 ) {
+            ImGui.PushTextWrapPos( 0 );
+            Gui.TextDisabled( CheckNote );
+            ImGui.PopTextWrapPos();
+        }
         if( Findings.Count == 0 ) return;
+        PlantButton( player, caster, skeleton );
         var height = Math.Min( Findings.Count, 8 ) * ImGui.GetTextLineHeightWithSpacing() + 8 * s;
         if( ImGui.BeginChild( "##findings", new Vector2( -1, height ), ImGuiChildFlags.Borders ) ) {
             for( var i = 0; i < Findings.Count; i++ ) {
@@ -125,7 +114,12 @@ internal sealed partial class PoseWindow {
                 }
                 if( ImGui.IsItemHovered() ) Gui.SetTooltip( f.Kind == PoseBalance.Problem.Balance
                     ? "点一下跳到那一帧。调整腰（j_kosi / n_hara）的位置，让重心回到两脚之间¦Click to go there. Move the hips (j_kosi / n_hara) so the centre comes back between the feet"
+                    : f.Kind == PoseBalance.Problem.Slide ? "点一下跳到那一帧并选中这只脚。右键可以只钉住这一段¦Click to go there and choose the foot. Right click to pin only this stretch"
                     : "点一下跳到那一帧并选中这只脚。可以在“IK / FK”里用常驻 IK 把脚钉在地上，或者在那几帧给脚打关键帧¦Click to go there and choose the foot. Pin it to the ground with the always-on IK under IK / FK, or key the foot on those frames" );
+                if( f.Kind == PoseBalance.Problem.Slide && player != null && ImGui.BeginPopupContextItem( "##one" ) ) {
+                    if( Gui.Selectable( "只钉住这一段¦Pin only this stretch", false, Planting == null && !Checking ? 0 : ImGuiSelectableFlags.Disabled ) ) Plant( player, caster, skeleton, [f] );
+                    ImGui.EndPopup();
+                }
                 ImGui.PopID();
             }
         }

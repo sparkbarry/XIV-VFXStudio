@@ -25,8 +25,31 @@ namespace VfxEditor.Standalone.Preview {
         public float Yaw = 1.1f;
         public float Pitch = 0.3f;
         public float Distance = 10f;
+        /// <summary>Which way is up in the view: rolled over only by a camera animation.</summary>
+        public NVector3 Up = NVector3.UnitY;
+        /// <summary>Counts the times the view was turned, moved or sent somewhere by hand: a camera animation lets go then.</summary>
+        public int ByHand { get; private set; }
+
+        /// <summary>Looks as a camera animation does at a moment. The turn, tilt and distance stay true, so the view carries on from there by hand.</summary>
+        public void Show( CameraTrack.Shot shot ) {
+            Moving = null;
+            Distance = MathF.Max( 0.05f, MathF.Abs( shot.Distance ) );
+            Target = shot.Eye + shot.Forward * Distance;
+            Pitch = MathF.Asin( Math.Clamp( -shot.Forward.Y, -1f, 1f ) );
+            Yaw = MathF.Atan2( -shot.Forward.X, -shot.Forward.Z );
+            Up = shot.Up;
+            Fov = shot.Fov * MathF.PI / 180;
+            (Orthographic, FlatByView) = (shot.Flat, false);
+        }
+
+        private void TakenOver() {
+            ByHand++;
+            Up = NVector3.UnitY;
+            Pitch = Math.Clamp( Pitch, -1.5f, 1.5f ); // straight up or down, there is no way round
+        }
 
         public void Reset() {
+            TakenOver();
             Target = new( 0, 1, 2.5f );
             Yaw = 1.1f;
             Pitch = 0.3f;
@@ -35,7 +58,7 @@ namespace VfxEditor.Standalone.Preview {
         public float Fov = MathF.PI / 4;
 
         public NVector3 Eye => Target + new NVector3( MathF.Cos( Pitch ) * MathF.Sin( Yaw ), MathF.Sin( Pitch ), MathF.Cos( Pitch ) * MathF.Cos( Yaw ) ) * Distance;
-        public NMatrix View => NMatrix.CreateLookAt( Eye, Target, NVector3.UnitY );
+        public NMatrix View => NMatrix.CreateLookAt( Eye, Target, Up );
         /// <summary>Flat (orthographic) view, as Blender's numpad 5: sizes do not shrink with distance.</summary>
         public bool Orthographic;
         /// <summary>Set flat by a front / side / top view; turning the view by hand makes it deep again (Blender's auto perspective).</summary>
@@ -70,6 +93,7 @@ namespace VfxEditor.Standalone.Preview {
 
         /// <summary>Goes to a saved view, smoothly over a third of a second.</summary>
         public void GoTo( Bookmark to ) {
+            TakenOver();
             Moving = (Mark( "" ), to, 0);
             Orthographic = to.Orthographic;
             FlatByView = false;
@@ -90,6 +114,7 @@ namespace VfxEditor.Standalone.Preview {
         }
 
         public void Orbit( float dx, float dy ) {
+            TakenOver();
             Moving = null;
             if( FlatByView ) Orthographic = FlatByView = false;
             Yaw -= dx * 0.008f;
@@ -97,6 +122,7 @@ namespace VfxEditor.Standalone.Preview {
         }
 
         public void Pan( float dx, float dy ) {
+            TakenOver();
             var view = View;
             var right = new NVector3( view.M11, view.M21, view.M31 );
             var up = new NVector3( view.M12, view.M22, view.M32 );
@@ -104,7 +130,10 @@ namespace VfxEditor.Standalone.Preview {
             Target += ( -right * dx + up * dy ) * scale;
         }
 
-        public void Zoom( float wheel ) => Distance = Math.Clamp( Distance * MathF.Pow( 0.88f, wheel ), 0.2f, 300f );
+        public void Zoom( float wheel ) {
+            TakenOver();
+            Distance = Math.Clamp( Distance * MathF.Pow( 0.88f, wheel ), 0.2f, 300f );
+        }
     }
 
     /// <summary>
