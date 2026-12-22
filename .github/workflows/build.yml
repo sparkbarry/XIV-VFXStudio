@@ -64,6 +64,17 @@ jobs:
           Check "problem report" { & $vfx --game "$env:RUNNER_TEMP\no-game" report --out "$env:RUNNER_TEMP\report.zip" } 'files\)'
           if ($failed -gt 0) { throw "$failed check(s) failed" }
 
+      - name: Game plugin logic and what the command line asks of it
+        shell: pwsh
+        env:
+          VFX_CONFIG_DIR: ${{ runner.temp }}\vfx-config
+          VFXSTUDIO_CACHE_DIR: ${{ runner.temp }}\vfx-cache
+          VFXSTUDIO_NO_UPDATE_NOTICE: '1'
+        run: |
+          $vfx = Get-ChildItem -Path src/VfxEditor.Cli/bin -Recurse -Filter vfx.exe | Select-Object -First 1 -ExpandProperty FullName
+          dotnet run --project tests/VfxEditor.BridgeCheck -- $vfx
+          if ($LASTEXITCODE -ne 0) { throw "BridgeCheck failed" }
+
       - name: Self-update check
         shell: powershell
         run: |

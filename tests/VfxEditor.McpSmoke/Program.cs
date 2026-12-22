@@ -205,6 +205,9 @@ using( new VfxStudio.BridgeServer( request => {
     var played = await Call( "vfx_play_in_game", new() { ["kind"] = "timeline", ["target"] = "chara/action/magic/mgc_stone1.tmb" } );
     Check( played["ok"]!.GetValue<bool>() && received?["command"]?.ToString() == "play" && received?["kind"]?.ToString() == "timeline" && received?["target"]?.ToString() == "chara/action/magic/mgc_stone1.tmb", "vfx_play_in_game asks the game to play a timeline" );
     Check( ( await Call( "vfx_play_in_game", new() { ["kind"] = "dance", ["target"] = "x" } ) )["ok"]!.GetValue<bool>() == false, "an unknown kind is refused before the game is asked" );
+    var staged = await Call( "vfx_play_in_game", new() { ["kind"] = "effect", ["target"] = GamePath, ["place"] = "ground", ["loop"] = true } );
+    Check( staged["ok"]!.GetValue<bool>() && received?["place"]?.ToString() == "ground" && received?["loop"]?.GetValue<bool>() == true && received?["every"] != null, "an effect can be put on the ground and loop, for as long as it lasts" );
+    Check( ( await Call( "vfx_play_in_game", new() { ["kind"] = "emote", ["target"] = "clap", ["place"] = "target" } ) )["ok"]!.GetValue<bool>() == false, "only effects have a place" );
     Check( ( await Call( "vfx_stop_in_game", [] ) )["ok"]!.GetValue<bool>() && received?["command"]?.ToString() == "stop", "vfx_stop_in_game" );
     Check( ( await Call( "vfx_game_status", [] ) )["ok"]!.GetValue<bool>() && received?["command"]?.ToString() == "status", "vfx_game_status" );
     Check( ( await Call( "vfx_find_timeline", new() { ["text"] = "stone" } ) )["ok"]!.GetValue<bool>() && received?["text"]?.ToString() == "stone", "vfx_find_timeline" );
