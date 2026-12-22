@@ -779,14 +779,16 @@ namespace VfxEditor.Standalone.Preview {
             public List<Layer> Layers { get; set; } = [];
             public int Active { get; set; }
             public List<PoseConstraints.Constraint> Constraints { get; set; } = [];
+            public CameraTrack Camera { get; set; }
         }
 
         private static readonly JsonSerializerOptions Fields = new() { IncludeFields = true };
-        private static string Snapshot() => JsonSerializer.Serialize( new Saved { Layers = Layers, Active = Active, Constraints = PoseConstraints.List }, Fields );
+        private static string Snapshot() => JsonSerializer.Serialize( new Saved { Layers = Layers, Active = Active, Constraints = PoseConstraints.List, Camera = CameraTrack.Current }, Fields );
         private static void Restore( string json ) {
             var read = JsonSerializer.Deserialize<Saved>( json, Fields );
             if( read == null || read.Layers.Count == 0 ) return;
             Use( read );
+            CameraTrack.Current = read.Camera;
         }
 
         private static void Use( Saved read ) {
@@ -853,16 +855,19 @@ namespace VfxEditor.Standalone.Preview {
         /// <summary>Saves every layer (one layer alone is saved as before: bone name to keys, which older versions read).</summary>
         public static void Save( string path ) {
             var options = new JsonSerializerOptions { WriteIndented = true, IncludeFields = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-            var single = Layers.Count == 1 && Layers[0] is { Weight: 1, Mode: Blend.Add, Mute: false, Solo: false } && PoseConstraints.List.Count == 0;
-            File.WriteAllText( path, single ? JsonSerializer.Serialize( Layers[0].Bones, options ) : JsonSerializer.Serialize( new Saved { Layers = Layers, Active = Active, Constraints = PoseConstraints.List }, options ) );
+            var single = Layers.Count == 1 && Layers[0] is { Weight: 1, Mode: Blend.Add, Mute: false, Solo: false } && PoseConstraints.List.Count == 0 && CameraTrack.Current == null;
+            File.WriteAllText( path, single ? JsonSerializer.Serialize( Layers[0].Bones, options ) : JsonSerializer.Serialize( new Saved { Layers = Layers, Active = Active, Constraints = PoseConstraints.List, Camera = CameraTrack.Current }, options ) );
         }
 
         public static void Load( string path ) {
             var text = File.ReadAllText( path );
             var options = new JsonSerializerOptions { IncludeFields = true };
             using var document = JsonDocument.Parse( text );
-            if( document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty( "Layers", out var layers ) && layers.ValueKind == JsonValueKind.Array )
-                Use( JsonSerializer.Deserialize<Saved>( text, options ) ?? new() { Layers = [new() { Name = "基础层¦Base" }] } );
+            if( document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty( "Layers", out var layers ) && layers.ValueKind == JsonValueKind.Array ) {
+                var read = JsonSerializer.Deserialize<Saved>( text, options ) ?? new() { Layers = [new() { Name = "基础层¦Base" }] };
+                Use( read );
+                if( read.Camera is { } camera ) CameraTrack.Current = camera; // a file without one leaves the camera there is
+            }
             else {
                 // The older file: one layer, bone name to keys
                 var read = JsonSerializer.Deserialize<Dictionary<string, List<Key>>>( text, options ) ?? [];

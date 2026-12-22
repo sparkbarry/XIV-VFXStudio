@@ -67,26 +67,43 @@ namespace VfxEditor.Standalone.Core {
         // ===== The running game =====
 
         /// <summary>Shows the edits in the running game through the bridge plugin, or takes them back.</summary>
-        public JsonObject PushToGame( string[] documents, bool clear, string playKind = null, string playTarget = null ) => Run( () => {
+        public JsonObject PushToGame( string[] documents, bool clear, string playKind = null, string playTarget = null, string place = null, bool loop = false, double? every = null ) => Run( () => {
             if( clear ) return Wire.Success( GameBridge.Send( new JsonObject { ["command"] = "clear" } ) );
+            var play = string.IsNullOrEmpty( playKind ) ? null : GameBridge.PlayRequest( playKind, playTarget ?? "", Staging( playKind, playTarget, place, loop, every ) );
             var (files, issues) = ModExport.Collect( Edited( documents ) );
             if( issues.Any( i => i.Error ) ) {
                 var failed = Wire.Error( "check_failed", "Nothing was sent: fix the errors first / 检查未通过，没有推送" );
                 failed["data"] = new JsonObject { ["issues"] = Issues( issues ) };
                 return failed;
             }
-            var reply = GameBridge.Push( files, string.IsNullOrEmpty( playKind ) ? null : GameBridge.PlayRequest( playKind, playTarget ?? "" ) );
-            return Wire.Success( new JsonObject { ["sent"] = new JsonArray( files.Select( f => ( JsonNode )f.GamePath ).ToArray() ), ["played"] = reply["played"]?.DeepClone(), ["issues"] = Issues( issues ) } );
+            var reply = GameBridge.Push( files, play );
+            var sent = new JsonObject { ["sent"] = new JsonArray( files.Select( f => ( JsonNode )f.GamePath ).ToArray() ), ["played"] = reply["played"]?.DeepClone(), ["issues"] = Issues( issues ) };
+            foreach( var name in new[] { "playError", "note" } ) if( reply[name] is { } said ) sent[name] = said.DeepClone();
+            return Wire.Success( sent );
         } );
 
         public JsonObject GameFiles() => Run( () => Wire.Success( GameBridge.Send( new JsonObject { ["command"] = "recent" } ) ) );
 
-        /// <summary>Plays something on the player's character: "effect" (.avfx), "timeline" (a skill's .tmb, an animation's .pap, or a timeline key) or "emote".</summary>
-        public JsonObject PlayInGame( string kind, string target ) => Run( () => {
+        /// <summary>
+        /// Plays something in the game: "effect" (.avfx) on the character, its target or the ground, once or looping;
+        /// "timeline" (a skill's .tmb, an animation's .pap, or a timeline key) or "emote" on the character.
+        /// </summary>
+        public JsonObject PlayInGame( string kind, string target, string place = null, bool loop = false, double? every = null ) => Run( () => {
             if( kind is not ("effect" or "timeline" or "emote") ) throw new ArgumentException( "kind: effect, timeline or emote" );
             if( string.IsNullOrWhiteSpace( target ) ) throw new ArgumentException( "target: what to play" );
-            return Wire.Success( GameBridge.Play( kind, target ) );
+            return Wire.Success( GameBridge.Play( kind, target, Staging( kind, target, place, loop, every ) ) );
         } );
+
+        /// <summary>Checks the staging before the game is asked. A looping effect without an interval repeats when it is over, as far as its length is known here.</summary>
+        private EffectStaging Staging( string kind, string target, string place, bool loop, double? every ) {
+            if( kind != "effect" ) {
+                if( !string.IsNullOrEmpty( place ) && place != "self" || loop || every != null ) throw new ArgumentException( "place, loop and every are for effects only / 只有特效能选位置和循环" );
+                return null;
+            }
+            if( loop && every == null && Documents.Values.FirstOrDefault( d => d.File is AvfxFormat.AvfxFile && string.Equals( string.IsNullOrEmpty( d.Target ) ? d.SourcePath : d.Target, target, StringComparison.OrdinalIgnoreCase ) )?.File is AvfxFormat.AvfxFile open )
+                every = EffectStaging.SecondsOf( open );
+            return new EffectStaging( EffectStaging.PlaceOf( place ), loop, every );
+        }
 
         public JsonObject StopInGame() => Run( () => Wire.Success( GameBridge.Stop() ) );
 

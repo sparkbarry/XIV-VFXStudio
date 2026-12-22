@@ -9,8 +9,8 @@ using Penumbra.Api.IpcSubscribers;
 namespace VfxStudio;
 
 /// <summary>
-/// Applies files from the standalone editor as a temporary Penumbra mod, plays effects, skills, animations and emotes on the
-/// player's character, and reports which effects the game loads. /vfxstudio shows what it is doing.
+/// Applies files from the standalone editor as a temporary Penumbra mod, plays effects (on the player's character, a target or
+/// the ground), skills, animations and emotes, and reports which effects the game loads. /vfxstudio shows what it is doing.
 /// </summary>
 public sealed class Plugin : IDalamudPlugin {
     private const string Tag = "VFX Studio";
@@ -43,7 +43,7 @@ public sealed class Plugin : IDalamudPlugin {
     private readonly BrioPose brio;
     internal readonly Status State = new();
 
-    public Plugin( IDalamudPluginInterface dalamud, IFramework framework, ICommandManager commands, IPluginLog log, ISigScanner scanner, IObjectTable objects, IDataManager data, ITargetManager targets, IClientState client ) {
+    public Plugin( IDalamudPluginInterface dalamud, IFramework framework, ICommandManager commands, IPluginLog log, ISigScanner scanner, IGameInteropProvider interop, IObjectTable objects, IDataManager data, ITargetManager targets, IClientState client ) {
         this.dalamud = dalamud;
         this.framework = framework;
         this.commands = commands;
@@ -54,7 +54,7 @@ public sealed class Plugin : IDalamudPlugin {
         version = new( dalamud );
         trees = new( dalamud );
         loaded = GameObjectResourcePathResolved.Subscriber( dalamud, OnLoaded );
-        Player = new GamePlayer( scanner, objects, data, log );
+        Player = new GamePlayer( scanner, interop, objects, targets, client, data, log );
         brio = new BrioPose( dalamud, targets, client );
         window = new StatusWindow( this );
         windows.AddWindow( window );
@@ -67,7 +67,18 @@ public sealed class Plugin : IDalamudPlugin {
 
     private void Toggle() => window.Toggle();
 
-    private void OnUpdate( IFramework _ ) => Player.Follow();
+    private void OnUpdate( IFramework _ ) {
+        if( Player.Stage.Playing == null ) return;
+        try { Player.Follow(); }
+        catch( Exception e ) { // once, not every frame
+            Player.Stage.Stop();
+            State.Error = e.Message;
+            log.Warning( e, "The effect stopped" );
+        }
+        if( Player.Stage.Playing != null ) return;
+        State.Playing = "";
+        if( Player.Stage.Ended.Length > 0 ) State.Error = Player.Stage.Ended;
+    }
 
     private void OnLoaded( nint _, string gamePath, string file ) {
         if( !Followed.Contains( Path.GetExtension( gamePath ) ) ) return;
@@ -81,7 +92,7 @@ public sealed class Plugin : IDalamudPlugin {
     /// <summary>Runs an action from the window, keeping what went wrong to show.</summary>
     internal void Try( Func<string> action ) {
         try {
-            State.Playing = action() is var done && done.StartsWith( "playing" ) ? done : State.Playing;
+            action();
             State.Error = "";
         }
         catch( Exception e ) {
@@ -94,7 +105,7 @@ public sealed class Plugin : IDalamudPlugin {
         State.LastRequest = DateTime.Now;
         try {
             var reply = Handle( request );
-            State.Error = "";
+            if( reply["playError"] == null ) State.Error = "";
             return reply;
         }
         catch( Exception e ) {
@@ -111,6 +122,7 @@ public sealed class Plugin : IDalamudPlugin {
                 return new JsonObject {
                     ["ok"] = true, ["penumbra"] = $"{breaking}.{feature}", ["plugin"] = GetType().Assembly.GetName().Version?.ToString(),
                     ["files"] = State.Files.Count, ["playing"] = State.Playing, ["effect"] = Player.EffectState, ["cannotPlay"] = Player.Missing,
+                    ["place"] = Player.Stage.Playing?.Place.ToString().ToLowerInvariant(), ["on"] = Player.Stage.On, ["loop"] = Player.Stage.Playing?.Loop == true, ["ended"] = Player.Stage.Ended,
                 };
             }
             case "push": {
@@ -118,20 +130,26 @@ public sealed class Plugin : IDalamudPlugin {
                 if( files.Count == 0 ) throw new ArgumentException( "no files" );
                 foreach( var file in files.Values ) if( !Path.IsPathFullyQualified( file ) || !File.Exists( file ) ) throw new FileNotFoundException( $"no such file: {file}" );
                 // An effect being shown keeps the old version: it goes, and comes back with the new one below.
-                Player.StopEffect();
+                Player.Stage.Rest();
                 var result = addMod.Invoke( Tag, files, "", Priority ); // the same tag replaces what was there
                 if( result != PenumbraApiEc.Success ) throw new InvalidOperationException( $"Penumbra: {result}" );
                 State.Files = [.. files.Keys.Order()];
                 if( request["redraw"]?.GetValue<bool>() != false ) redraw.Invoke( 0 );
                 var reply = new JsonObject { ["ok"] = true, ["files"] = files.Count };
-                if( request["play"] is JsonObject play ) reply["played"] = Play( play );
+                if( request["play"] is JsonObject play ) {
+                    // The files are in the game whether or not this works: what went wrong is told apart
+                    try { Played( reply, play ); }
+                    catch( Exception e ) {
+                        reply["playError"] = State.Error = e.Message;
+                        log.Warning( e, "Sent, but not played" );
+                    }
+                }
                 return reply;
             }
             case "play":
-                return new JsonObject { ["ok"] = true, ["played"] = Play( request ) };
+                return Played( new JsonObject { ["ok"] = true }, request );
             case "stop":
-                State.Playing = "";
-                return new JsonObject { ["ok"] = true, ["message"] = Player.Stop() };
+                return new JsonObject { ["ok"] = true, ["message"] = Stop() };
             case "clear":
                 Clear();
                 return new JsonObject { ["ok"] = true };
@@ -155,18 +173,32 @@ public sealed class Plugin : IDalamudPlugin {
         }
     }
 
-    /// <summary>{"kind": "effect" | "timeline" | "emote", "target": path, key or name}: plays it on the character.</summary>
+    /// <summary>Plays it and says so in the reply: also where, which tells the editor that this plugin knows places and loops.</summary>
+    private JsonObject Played( JsonObject reply, JsonObject request ) {
+        reply["played"] = Play( request );
+        if( request["kind"]?.ToString() != "effect" ) return reply;
+        reply["place"] = Player.Stage.Playing?.Place.ToString().ToLowerInvariant();
+        reply["loop"] = Player.Stage.Playing?.Loop;
+        return reply;
+    }
+
+    /// <summary>
+    /// {"kind": "effect" | "timeline" | "emote", "target": path, key or name}: plays it on the character. An effect also takes
+    /// a place, a loop and more, see <see cref="EffectRequest"/>.
+    /// </summary>
     internal string Play( JsonObject request ) {
         var target = request["target"]?.ToString() ?? throw new ArgumentException( "target: what to play" );
-        var done = request["kind"]?.ToString() switch {
-            "effect" => Player.PlayEffect( target ),
+        var kind = request["kind"]?.ToString();
+        var effect = kind == "effect" ? EffectRequest.Parse( request ) : null;
+        var last = new JsonObject { ["kind"] = kind, ["target"] = target };
+        if( effect != null ) foreach( var name in new[] { "place", "loop", "every" } ) if( request[name] is { } value ) last[name] = value.DeepClone();
+        State.LastPlay = last; // also when it fails: the window can then play it on a target chosen meanwhile
+        return State.Playing = kind switch {
+            "effect" => Player.PlayEffect( effect! ),
             "timeline" => Player.PlayTimeline( target ),
             "emote" => Player.PlayEmote( target ),
-            var other => throw new ArgumentException( $"kind {other}: effect, timeline or emote" ),
+            _ => throw new ArgumentException( $"kind {kind}: effect, timeline or emote" ),
         };
-        State.LastPlay = new JsonObject { ["kind"] = request["kind"]?.ToString(), ["target"] = target };
-        State.Playing = done;
-        return done;
     }
 
     /// <summary>
@@ -198,8 +230,13 @@ public sealed class Plugin : IDalamudPlugin {
         return new JsonObject { ["ok"] = true, ["objects"] = objects, ["playing"] = playing, ["recentAnimations"] = animations };
     }
 
+    internal string Stop() {
+        State.Playing = "";
+        return Player.Stop();
+    }
+
     internal string Clear() {
-        Player.StopEffect();
+        Player.Stage.Stop();
         removeMod.Invoke( Tag, Priority );
         redraw.Invoke( 0 );
         State.Files = [];

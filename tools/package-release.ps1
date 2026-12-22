@@ -1,9 +1,11 @@
-param(
+﻿param(
     [string]$Configuration = "Release",
     [string]$Version = "",
     [string]$OutDir = "",
     [ValidateSet("All", "Full", "NoRuntime")]
-    [string]$Variant = "All"
+    [string]$Variant = "All",
+    # Test packages also carry tools/game-test, for trying the build in the game
+    [switch]$WithGameTest
 )
 
 $ErrorActionPreference = "Stop"
@@ -13,9 +15,12 @@ $propsPath = Join-Path $repoRoot "Directory.Build.props"
 if (-not $Version) {
     [xml]$props = Get-Content $propsPath
     $Version = $props.Project.PropertyGroup.VersionPrefix
-    if (-not $Version) { $Version = "0.3.4" }
+    if (-not $Version) { throw "No VersionPrefix in $propsPath" }
 }
 if (-not $OutDir) { $OutDir = Join-Path $repoRoot "dist" }
+
+# The plugin packages in dist/ are built separately: stop when one is older than its source
+& (Join-Path $PSScriptRoot "check-plugins.ps1")
 
 $baseName = "XIV-VFXStudio-v$Version-win-x64"
 $stageRoot = Join-Path $env:TEMP "vfxstudio-pkg-$Version"
@@ -288,6 +293,9 @@ foreach ($f in @("ffxiv_vfx.zip", "VfxStudio.zip", "README.md")) {
     $src = Join-Path $repoRoot "dist\$f"
     if (Test-Path $src) { Copy-Item -Path $src -Destination $pluginsDir -Force }
 }
+
+$gameTest = Join-Path $repoRoot "tools\game-test"
+if ($WithGameTest -and (Test-Path $gameTest)) { Copy-Item -Path $gameTest -Destination $commonDir -Recurse -Force }
 
 if (-not (Test-Path $OutDir)) { New-Item -ItemType Directory -Path $OutDir -Force | Out-Null }
 

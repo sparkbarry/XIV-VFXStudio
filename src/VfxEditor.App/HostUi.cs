@@ -67,6 +67,7 @@ internal sealed unsafe class HostUi {
             Preview.IsLive = () => LiveGame;
             Preview.SetLive = on => { LiveGame = on; if( on ) SyncedChanges = -1; };
             Preview.GamePlays = () => WhatToPlay()?.Label;
+            Preview.Staging = Staging;
         }
         Start = new StartPage( this );
         Updates = new UpdateUi( Notify, () => QuitRequested = true );
@@ -778,6 +779,9 @@ internal sealed unsafe class HostUi {
 
     /// <summary>Keeps the game up to date: changed files go over shortly after each edit, and what was played plays again.</summary>
     public bool LiveGame;
+    /// <summary>Where effects play in the game, and whether they loop.</summary>
+    private readonly GameStagingMenu Staging = new();
+    private string? LiveProblem; // what live sync said last: said once, not after every edit
     private int SyncedChanges = -1, SeenChanges = -1;
     private DateTime ChangesSeenAt;
     private Task? GameWork;
@@ -787,7 +791,7 @@ internal sealed unsafe class HostUi {
 
     /// <summary>
     /// What to play in the game for what is being edited: the skill playing in the preview, the animation in the animation editor,
-    /// otherwise the effect itself at the character's feet. Null when there is nothing.
+    /// otherwise the effect itself, where the staging menu puts it. Null when there is nothing.
     /// </summary>
     public (string Kind, string Target, string Label)? WhatToPlay() {
         if( Preview?.PlayingSkill != null && Preview.PlayingSkillPath.EndsWith( ".tmb", StringComparison.OrdinalIgnoreCase ) )
@@ -828,14 +832,21 @@ internal sealed unsafe class HostUi {
         catch( Exception e ) { Notify( e.Message ); return; }
         var what = play ? WhatToPlay() : null;
         if( files.Count == 0 && what == null ) { if( !quiet ) Notify( "还没有改过的文件 / nothing has changed yet" ); return; }
+        // Live sync keeps the effect where it is: the character may have walked off to look at it, or let go of the target
+        var staging = what?.Kind == "effect" ? Staging.For( Preview?.Selection.File, quiet ) : null;
         // The game is asked off the editor's thread: it may take a moment, or not be there.
         GameWork = Task.Run( () => {
             string message;
             try {
-                var request = what is { } w ? GameBridge.PlayRequest( w.Kind, w.Target ) : null;
-                var reply = files.Count > 0 ? GameBridge.Push( files, request ) : GameBridge.Play( what!.Value.Kind, what.Value.Target );
-                message = ( files.Count > 0 ? $"已发送 {files.Count} 个文件到游戏" : "" ) + ( what is { } shown ? $"{( files.Count > 0 ? "，" : "" )}正在播放{shown.Label}" : "" );
-                if( reply["played"] == null && files.Count > 0 && what != null ) message += "（没有播放）";
+                var request = what is { } w ? GameBridge.PlayRequest( w.Kind, w.Target, staging ) : null;
+                var reply = files.Count > 0 ? GameBridge.Push( files, request ) : GameBridge.Play( what!.Value.Kind, what.Value.Target, staging );
+                var played = what == null || reply["played"] != null;
+                message = ( files.Count > 0 ? $"已发送 {files.Count} 个文件到游戏" : "" )
+                    + ( what is { } shown ? $"{( files.Count > 0 ? "，" : "" )}{( played ? "正在" : "没有" )}播放{shown.Label}{( played && staging != null ? $"（{GameStagingMenu.Words( staging )}）" : "" )}" : "" );
+                var problem = ( reply["playError"] ?? reply["note"] )?.ToString();
+                if( problem != null ) message += $"：{problem}";
+                if( quiet && problem != null && problem != LiveProblem ) quiet = false;
+                LiveProblem = problem;
                 GameFailed = false;
             }
             catch( Exception e ) {

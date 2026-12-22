@@ -45,7 +45,7 @@ internal sealed partial class PoseWindow {
         if( !ImGui.CollapsingHeader( $"{FontAwesomeIcon.Video.ToIconString()}  {Gui.T( "导入动作 / 视频动捕 (BVH · VMD · FBX)¦Import motion / capture (BVH · VMD · FBX)" )}###mocap" ) ) return;
         if( ShowCard == "mocap" ) { ImGui.SetScrollHereY( 0 ); ShowCard = null; }
         LoadMocapSettings();
-        Modern.Hint( "导入别的软件做的动作，从当前帧开始打关键帧：动捕和 Mixamo、Rokoko 的 BVH，MMD 的 VMD（含足IK），以及 FBX（用你电脑上的 Blender 在后台转换）。视频可以先用 RGBMoCap 转成 BVH。¦Bring in motions made elsewhere, keyed from this frame: BVH from mocap, Mixamo or Rokoko, MMD's VMD (leg IK included), and FBX (turned over by your own Blender in the background). Turn a video into a BVH with RGBMoCap first." );
+        Modern.Hint( "导入别的软件做的动作，从当前帧开始打关键帧：动捕和 Mixamo、Rokoko 的 BVH，MMD 的 VMD（含足IK 和镜头），以及 FBX（用你电脑上的 Blender 在后台转换）。视频可以先用 RGBMoCap 转成 BVH。¦Bring in motions made elsewhere, keyed from this frame: BVH from mocap, Mixamo or Rokoko, MMD's VMD (with leg IK and camera), and FBX (turned over by your own Blender in the background). Turn a video into a BVH with RGBMoCap first." );
         var loading = MotionLoading != null;
         if( Modern.Primary( loading ? FontAwesomeIcon.Spinner : FontAwesomeIcon.FileImport, loading ? "正在用 Blender 转换…¦Blender is turning it over…" : "导入动作文件…¦Import motion…", Modern.Blue, !loading )
             && !loading && NativeDialogs.OpenFile( owner, "动作文件 (BVH, VMD, FBX)¦Motion (BVH, VMD, FBX)", "*.bvh;*.vmd;*.fbx" ) is { Length: > 0 } path ) StartImport( path, skeleton );
@@ -66,6 +66,7 @@ internal sealed partial class PoseWindow {
         ImGui.SetNextItemWidth( Math.Min( 140 * ImGuiHelpers.GlobalScale, ImGui.GetContentRegionAvail().X * 0.5f ) );
         if( ImGui.SliderFloat( Gui.T( "MMD 模型手臂下垂角度¦MMD model's arm droop" ), ref droop, 0, 60, "%.0f°" ) ) VmdImport.ArmDroop = droop;
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "VMD 记录的是相对于原 MMD 模型站姿的转动；标准模型手臂比水平低约 37°。导入后手臂偏高或偏低就调这里再导入一次¦A VMD's turns are against its MMD model's stance; standard models hold their arms about 37° below level. If the arms come in too high or low, change this and import again" );
+        CameraControls( skeleton );
         // Blender, for FBX
         var blender = FbxImport.FindBlender( BlenderChosen );
         ImGui.AlignTextToFramePadding();
@@ -102,7 +103,8 @@ internal sealed partial class PoseWindow {
             Say( "正在用 Blender 转换 FBX…¦Blender is turning the FBX over…" );
             return;
         }
-        try { ImportMotion( path, kind == ".vmd" ? VmdImport.Read( path ) : BvhImport.Read( path ), skeleton ); }
+        if( kind == ".vmd" ) { ImportVmd( path, skeleton ); return; }
+        try { ImportMotion( path, BvhImport.Read( path ), skeleton ); }
         catch( Exception e ) { Say( e.Message, true ); }
     }
 

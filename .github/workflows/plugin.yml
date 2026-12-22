@@ -1,0 +1,60 @@
+name: Game plugin (Dalamud)
+
+# Builds bridge/VfxStudio against Dalamud's published files, so that the plugin package can be made without a game install.
+# The package lands in the run's artifacts, to try it in the game. A release builds its own the same way.
+on:
+  push:
+    paths:
+      - 'bridge/**'
+      - 'tools/get-dalamud.ps1'
+      - '.github/workflows/plugin.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plugin:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The Chinese client's Dalamud is a build of its own; the plugin has to fit both
+        dalamud: [ global, cn ]
+    steps:
+      - name: Checkout (SHA-256 repository)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:$env:GH_TOKEN@github.com/$env:REPO.git"
+          git fetch --depth 1 origin "$env:SHA"
+          if ($LASTEXITCODE -ne 0) { throw "git fetch failed" }
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw "git checkout failed" }
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Get Dalamud
+        shell: pwsh
+        env:
+          DALAMUD: ${{ matrix.dalamud }}
+        run: |
+          $dir = ./tools/get-dalamud.ps1 -Build $env:DALAMUD -OutDir (Join-Path $env:RUNNER_TEMP "dalamud")
+          "DALAMUD_HOME=$dir" >> $env:GITHUB_ENV
+
+      - name: Build
+        run: dotnet build bridge/VfxStudio -c Release --nologo
+
+      - name: Keep the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: VfxStudio-${{ matrix.dalamud }}
+          path: bridge/VfxStudio/bin/**/latest.zip
+          if-no-files-found: error

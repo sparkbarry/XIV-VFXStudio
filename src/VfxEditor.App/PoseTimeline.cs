@@ -65,6 +65,7 @@ internal sealed partial class PoseTimeline( PoseWindow studio ) {
 
         var rows = Rows();
         var length = Math.Max( Playback.Host?.Length ?? 60, PoseLayer.Bones.Values.SelectMany( k => k ).Select( k => k.Frame ).DefaultIfEmpty( 0 ).Max() + 10 );
+        if( CameraTrack.Current is { } filmed ) length = Math.Max( length, filmed.End );
         var names = 210 * s;
         var rowHeight = ImGui.GetFrameHeight();
         var rulerHeight = rowHeight;
@@ -188,6 +189,8 @@ internal sealed partial class PoseTimeline( PoseWindow studio ) {
             if( ImGui.IsItemClicked() ) Seek( ( int )MathF.Round( FrameAt( ImGui.GetMousePos().X, rulerAt.X ) ) );
             rulerHeight += strip;
         }
+
+        if( CameraTrack.Current is { } camera ) rulerHeight += CameraStrip( camera, draw, corner.X, new Vector2( rulerAt.X, rulerAt.Y + rulerHeight ), width );
 
         if( Graph ) {
             Curves( corner + new Vector2( 0, rulerHeight ), names, width, Math.Max( avail.Y - rulerHeight, rowHeight * 3 ), draw );

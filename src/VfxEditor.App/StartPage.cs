@@ -12,8 +12,8 @@ namespace VfxEditor.App;
 /// first-launch device language selector, MIT License viewer, and a persistent "show on launch" toggle.
 /// </summary>
 internal sealed class StartPage( HostUi ui ) {
-    public const string ProjectUrl = "https://github.com/LLDDDDd1/XIV-VFXStudio";
-    public const string IssuesUrl = "https://github.com/LLDDDDd1/XIV-VFXStudio/issues";
+    public const string ProjectUrl = "https://github.com/sparkbarry/XIV-VFXStudio";
+    public const string IssuesUrl = "https://github.com/sparkbarry/XIV-VFXStudio/issues";
     public const string QqGroup = "1136618652";
 
     public bool IsOpen;

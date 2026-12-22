@@ -52,6 +52,8 @@ Each patch is one line, marked with a `standalone:` comment.
 | Localization/UiText.cs | caches the translation alone, shown through `Standalone.Gui.Upstream` | labels in one language |
 | Utils/UiUtils.cs (`EnumComboBox`), Parsing/Enums/ParsedEnum.cs | `Standalone.Gui.Choice` | proper Chinese names for choices |
 | Ui/Export/PenumbraDialog.cs | `new(…)` → `new System.Numerics.Vector2(…)` | target-typed `new` is ambiguous between Hexa overloads |
+| Formats/MtrlFormat/MtrlFile.cs | `partial`; another shader name reads its package again, also from the open mod; `Pages.MaterialPage` draws the page | every constant with its default, presets (`Standalone/Core/MaterialSettings.cs`, `MaterialPreset.cs`) |
+| Formats/MdlFormat/Mesh/MdlMesh.cs | `MaterialName` | whether a model has the vertex data a shader reads (`Standalone/Core/MaterialModel.cs`) |
 
 ## Merging a new upstream release
 
@@ -98,3 +100,7 @@ calls and need no change: `DragInt*` (upstream passes a float speed), `AddCircle
 - `Formats/AvfxFormat/Views/Sequencer/ImGuiSequencer.cs`: `BarsOnly` mode — the canvas takes the full width and the selected item is not drawn beside it (the App's timeline window shows it in its own column).
 - `Formats/AvfxFormat/Timeline/AvfxTimeline.cs`: `DrawSettings()` draws the binder select and the timeline's own items, for the App's settings tab.
 - `Standalone/Editor/Playback.cs` (`Elsewhere`): a button that opens the timeline or curves in the bottom panel.
+
+## Models without a device
+
+- `Formats/MdlFormat/MdlFile.cs`: `MeshInstance` is null when there is no `DirectXManager`, so that `vfx model-check` can read .mdl files on any machine.

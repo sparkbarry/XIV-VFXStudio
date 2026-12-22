@@ -24,13 +24,15 @@ namespace VfxEditor.Standalone.Core {
             return reply["ok"]?.GetValue<bool>() == true ? reply : throw new ArgumentException( $"游戏端 / in the game: {reply["error"]}" );
         }
 
-        /// <summary>Applies the files in the game as a temporary mod, in place of what was sent before; then plays <paramref name="play"/> if given.</summary>
+        /// <summary>Applies the files in the game as a temporary mod, in place of what was sent before; then plays <paramref name="play"/> if given (the reply's "playError" says why that did not work).</summary>
         public static JsonObject Push( IEnumerable<ModExport.Item> items, JsonObject play = null ) {
             var files = new JsonObject();
             foreach( var item in items ) files[item.GamePath] = Store( item.GamePath, item.Data );
             var request = new JsonObject { ["command"] = "push", ["files"] = files };
             if( play != null ) request["play"] = play;
-            return Send( request );
+            var reply = Send( request );
+            if( play != null ) EffectStaging.NoteOldPlugin( play, reply );
+            return reply;
         }
 
         /// <summary>
@@ -44,14 +46,23 @@ namespace VfxEditor.Standalone.Core {
             return file;
         }
 
-        /// <summary>What to play: "effect" (an .avfx at the character's feet), "timeline" (a skill's .tmb, an animation's .pap or a timeline key) or "emote".</summary>
-        public static JsonObject PlayRequest( string kind, string target ) => new() { ["kind"] = kind, ["target"] = target };
+        /// <summary>
+        /// What to play: "effect" (an .avfx), "timeline" (a skill's .tmb, an animation's .pap or a timeline key) or "emote".
+        /// <paramref name="staging"/> says where an effect plays and whether it repeats; the other two always play once on the character.
+        /// </summary>
+        public static JsonObject PlayRequest( string kind, string target, EffectStaging staging = null ) {
+            var request = new JsonObject { ["kind"] = kind, ["target"] = target };
+            if( kind == "effect" ) staging?.WriteTo( request );
+            return request;
+        }
 
-        /// <summary>Plays it on the player's character.</summary>
-        public static JsonObject Play( string kind, string target ) {
-            var request = PlayRequest( kind, target );
+        /// <summary>Plays it in the game.</summary>
+        public static JsonObject Play( string kind, string target, EffectStaging staging = null ) {
+            var request = PlayRequest( kind, target, staging );
             request["command"] = "play";
-            return Send( request );
+            var reply = Send( request );
+            EffectStaging.NoteOldPlugin( request, reply );
+            return reply;
         }
 
         public static JsonObject Stop() => Send( new JsonObject { ["command"] = "stop" } );
