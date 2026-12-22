@@ -140,7 +140,7 @@ namespace VfxEditor.Standalone.Preview {
     /// Offscreen D3D11 renderer for the AVFX preview: ground grid plus camera-facing particle quads, batched by
     /// texture and draw mode. Output is a shader resource view usable as an ImGui texture id.
     /// </summary>
-    public sealed class PreviewRenderer : IDisposable {
+    public sealed partial class PreviewRenderer : IDisposable {
         /// <summary>Texture coordinates for the four layers and the distortion, and how strong that is.</summary>
         [StructLayout( LayoutKind.Sequential )]
         private struct Uvs {
@@ -666,6 +666,7 @@ float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
             var characters = FrameProfile.Now;
             // Models put in the scene (a model file being looked at) show even with no effect open
             var drawn = scene ?? ( SceneProps.All.Count > 0 ? ( EmptyScene ??= new PreviewScene() ) : null );
+            Placed = [];
             if( ShowCharacters && drawn != null ) DrawCharacters( viewProj, drawn, lights );
             FrameProfile.Add( "      characters", characters );
             var around = Pack( lights );
@@ -709,6 +710,7 @@ float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
             Ctx.Draw( 3, 0 );
             Ctx.PixelShader.SetShaderResource( 0, null );
             Ctx.OutputMerger.SetRenderTargets( ( RenderTargetView )null );
+            DrawMarks();
         }
 
         /// <summary>Readies the picture of the scene for effects to be drawn over it in the colours of their file.</summary>
@@ -1314,9 +1316,10 @@ float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
             var meshes = new[] { scene.Caster, scene.Target }.Where( a => a.Model != null && !Stage.HideActors ).Select( a => (Actor: a, a.Model, Bones: a.Model.SkinMatrices( a.Pose, weapons: a == scene.Caster )) )
                 .Concat( scene.Props.Select( p => (scene.Caster, p.Model, p.Bones) ) );
             if( Stage.Current is { } stage ) meshes = meshes.Append( (scene.Caster, stage.Model, stage.Bones) );
-            NMatrix Placed( ActorRig actor ) => NMatrix.CreateFromQuaternion( actor.Rotation ) * NMatrix.CreateTranslation( actor.Position );
-            var placed = meshes.Select( m => (m.Model, m.Bones, World: Placed( m.Item1 )) )
-                .Concat( SceneProps.All.Where( p => p.Visible ).Select( p => (p.Model, p.Bones, World: p.OnCharacter ? p.World * Placed( scene.Caster ) : p.World) ) ).ToList();
+            NMatrix Standing( ActorRig actor ) => NMatrix.CreateFromQuaternion( actor.Rotation ) * NMatrix.CreateTranslation( actor.Position );
+            var placed = meshes.Select( m => (m.Model, m.Bones, World: Standing( m.Item1 )) )
+                .Concat( SceneProps.All.Where( p => p.Visible ).Select( p => (p.Model, p.Bones, World: p.OnCharacter ? p.World * Standing( scene.Caster ) : p.World) ) ).ToList();
+            (Placed, PlacedView) = ([.. placed.Where( p => p.Model.Triangles.Count > 0 )], viewProj);
             var shaded = new List<(ShaderPart Part, NMatrix[] Bones, NMatrix World, string Material)>();
             foreach( var (model, bones, world) in placed ) {
                 if( model.Triangles.Count == 0 ) continue;
@@ -1668,6 +1671,7 @@ float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
         private nint TextureView( string path ) => TextureSrv( path )?.NativePointer ?? 0;
 
         public void Dispose() {
+            DisposeMarks();
             foreach( var blend in Blends.Values.Distinct() ) blend.Dispose();
             Opaque.Dispose();
             foreach( var shader in ModShaders.Values ) shader?.Dispose();

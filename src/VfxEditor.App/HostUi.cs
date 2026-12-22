@@ -68,6 +68,7 @@ internal sealed unsafe partial class HostUi {
             Preview.SetLive = on => { LiveGame = on; if( on ) SyncedChanges = -1; };
             Preview.GamePlays = () => WhatToPlay()?.Label;
             Preview.Staging = Staging;
+            Preview.Material.Open = OpenMaterial;
         }
         Start = new StartPage( this );
         Updates = new UpdateUi( Notify, () => QuitRequested = true );
@@ -939,6 +940,20 @@ internal sealed unsafe partial class HostUi {
 
     /// <summary>A file of the open mod, in its editor, replacing the game path it replaces in the mod.</summary>
     private void OpenModFile( string file, string gamePath ) => OpenModFile( file, gamePath, false );
+
+    /// <summary>A material picked on a model: its tab when it is open already, else a new one, so that nothing being worked on is replaced.</summary>
+    private void OpenMaterial( string path ) {
+        foreach( var manager in Plugin.MtrlManager.Managers ) if( manager.Documents.FirstOrDefault( d => d.File != null && Names( d, path ) ) is { } open ) {
+            manager.SelectDocument( open );
+            manager.Show();
+            Gui.ToFront( manager.WindowName );
+            return;
+        }
+        if( EffectMod.Resolve( path ) is { } modFile ) OpenModFile( modFile, path, newTab: true );
+        else if( File.Exists( path ) ) OpenLocalFile( path, newTab: true );
+        else if( GameOverlay.Resolve( path ) is { } local ) OpenLocalFile( local, newTab: true );
+        else OpenGameFile( path, newTab: true );
+    }
 
     private void OpenModFile( string file, string gamePath, bool newTab ) {
         if( IsTexture( file ) || IsTexture( gamePath ) ) {
