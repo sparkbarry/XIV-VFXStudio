@@ -70,6 +70,7 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx game play effect|timeline|emote <target>   play on your character (.avfx, .tmb/.pap/timeline key, emote name)
           vfx game play effect <avfx> [--on self|target|ground] [--loop] [--every <seconds>]   follow you or your target, or stay on the ground; loops until stop
           vfx game timelines <text>           find action timeline keys
+          vfx game-test make|play|record <folder>   a round of tests for the game: mod, launchers, a page to tick off (tools/game-test/make.ps1)
           vfx mcdf <file.mcdf> [--extract dir] [--design]   what a Mare character file holds
           vfx character --mcdf <file.mcdf>    dress the preview character from a Mare file
           vfx pose [--race c0101] [--load x.pose|x.json] [--turn bone=x,y,z] [--ik bone=x,y,z --depth 2] [--mirror l|r|flip] [--export out.pose] [--pages] [--check]
@@ -1692,6 +1693,8 @@ switch( command ) {
         Console.WriteLine( reply.ToJsonString( new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping } ) );
         return reply["ok"]?.GetValue<bool>() == true ? 0 : 2;
     }
+    case "game-test":
+        return VfxEditor.Cli.GameTest.GameTestCommand.Run( Option, argList );
     case "export": {
         // vfx export --out x.pmp --name N [--author A] [--into-mod] [--overwrite] [--check] <game path=local file>…
         var (exportTo, modInfo) = (Option( "--out" ) ?? "", new ModExport.Info( Option( "--name" ) ?? "", Option( "--author" ) ?? "", Option( "--version" ) ?? "" ));
