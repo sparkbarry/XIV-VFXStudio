@@ -69,8 +69,8 @@ internal sealed unsafe partial class PreviewWindow {
     private void DrawShow() {
         var s = ImGuiHelpers.GlobalScale;
         Gui.Checkbox( "角色¦Actors", ref Renderer.ShowCharacters );
-        if( Gear is { Creature: false } ) Gui.Checkbox( $"只看这件：{Gear.Name}¦Only this piece: {Gear.Name}", ref OnlyPiece );
         if( Renderer.ShowCharacters ) Gui.Checkbox( "目标假人¦Target dummy", ref Renderer.ShowTarget );
+        if( Gear is { Creature: false } ) Gui.Checkbox( $"只看这件：{Gear.Name}¦Only this piece: {Gear.Name}", ref OnlyPiece );
         Gui.Checkbox( "地面¦Ground", ref Renderer.ShowGround );
         Gui.Checkbox( "网格¦Grid", ref Renderer.ShowGrid );
         Gui.Checkbox( "模型显示材质贴图¦Models with their textures", ref Renderer.ShowTextures );
