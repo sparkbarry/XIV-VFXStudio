@@ -163,7 +163,7 @@ namespace VfxEditor.Standalone.Core {
                     foreach( var part in new AvfxBase[] { curve.PreBehavior, curve.PostBehavior, curve.Random, curve.KeyList } ) part.SetAssigned( true );
                     curve.PostBehavior.Value = morph["loop"]?.GetValue<bool>() == true ? CurveBehavior.Repeat : CurveBehavior.Const;
                     curve.Keys.Clear();
-                    foreach( var (time, value) in Keys( morph["curve"], 1, default ) ) {
+                    foreach( var (time, value) in Thin( Keys( morph["curve"], 1, default ), "morph.curve" ) ) {
                         if( value.X < 0 || value.X > others.Count ) throw new ArgumentException( $"morph.curve: {value.X}，应在 0..{others.Count} 之间 / out of range" );
                         curve.Keys.Add( new AvfxCurveKey( curve, KeyType.Linear, time, 1, 1, value.X ) );
                     }
@@ -194,18 +194,22 @@ namespace VfxEditor.Standalone.Core {
             // A colour by facing: "edge" where the surface turns away from the camera, "middle" where it faces it.
             // Written the way the game's own files have it, block for block; the game reads them without checking.
             if( e["fresnel"] is JsonObject fresnel && node.GetData() is AvfxParticleDataModel shaded ) {
-                static void Put( AvfxCurveData curve, float x, float y, float z ) {
+                static void PutAll( AvfxCurveData curve, IEnumerable<(int Time, Vector3 Value)> keys ) {
                     curve.SetAssigned( true );
                     foreach( var part in new AvfxBase[] { curve.PreBehavior, curve.PostBehavior, curve.Random, curve.KeyList } ) part.SetAssigned( true );
                     curve.Keys.Clear();
-                    curve.Keys.Add( new AvfxCurveKey( curve, KeyType.Linear, 0, x, y, z ) );
+                    foreach( var (time, value) in keys ) curve.Keys.Add( new AvfxCurveKey( curve, KeyType.Linear, time, value.X, value.Y, value.Z ) );
                 }
+                static void Put( AvfxCurveData curve, float x, float y, float z ) => PutAll( curve, [(0, new( x, y, z ))] );
                 static void Only( AvfxBase owner, params AvfxBase[] kept ) {
                     owner.SetAssigned( true );
                     foreach( var part in EffectBatch.Children( owner ) ) if( part != owner && !kept.Contains( part ) && part is AvfxCurveData ) part.SetAssigned( false );
                 }
+                // One colour, or keys with four numbers each
+                List<(int Time, Vector4 Value)> Colours( string key ) => fresnel[key] is JsonArray { Count: > 0 } k && k[0] is JsonObject ? Thin( Keys( k, 4, Vector4.One ), $"fresnel.{key}" ) : [(0, Colour( key ))];
                 Vector4 Colour( string key ) => fresnel[key] is JsonArray c ? new( ( float )c[0]!.GetValue<double>(), ( float )c[1]!.GetValue<double>(), ( float )c[2]!.GetValue<double>(), c.Count > 3 ? ( float )c[3]!.GetValue<double>() : 1 ) : Vector4.One;
-                var (edge, middle) = (Colour( "edge" ), Colour( "middle" ));
+                var (edge, middle) = (Colours( "edge" ), Colours( "middle" ));
+                var apart = fresnel["separateAlpha"]?.GetValue<bool>() == true;
                 shaded.FresnelType.Value = FresnelType.Camera;
                 shaded.FresnelType.SetAssigned( true );
                 Put( shaded.FresnelCurve, 1, 1, fresnel["power"] is JsonValue power ? ( float )power.GetValue<double>() : 1 );
@@ -214,11 +218,13 @@ namespace VfxEditor.Standalone.Core {
                 foreach( var axis in new AvfxBase[] { shaded.FresnelRotation.AxisConnectType, shaded.FresnelRotation.AxisConnectRandomType } ) axis.SetAssigned( true );
                 Put( shaded.FresnelRotation.Z, 1, 1, 0 );
                 Only( shaded.ColorBegin, shaded.ColorBegin.RGB, shaded.ColorBegin.A );
-                Put( shaded.ColorBegin.RGB, edge.X, edge.Y, edge.Z );
-                Put( shaded.ColorBegin.A, 1, 1, edge.W );
-                // The middle has no alpha of its own: what it would leave out is left out of its colour.
-                Only( shaded.ColorEnd, shaded.ColorEnd.RGB );
-                Put( shaded.ColorEnd.RGB, middle.X * middle.W, middle.Y * middle.W, middle.Z * middle.W );
+                PutAll( shaded.ColorBegin.RGB, edge.Select( k => (k.Time, new Vector3( k.Value.X, k.Value.Y, k.Value.Z )) ) );
+                PutAll( shaded.ColorBegin.A, edge.Select( k => (k.Time, new Vector3( 1, 1, k.Value.W )) ) );
+                // The middle has no alpha of its own in most of the game's files: what it would leave out is left out of its colour.
+                // "separateAlpha" writes it as an alpha, which some of them do have: the only way that thins a Blend element.
+                Only( shaded.ColorEnd, apart ? [shaded.ColorEnd.RGB, shaded.ColorEnd.A] : [shaded.ColorEnd.RGB] );
+                PutAll( shaded.ColorEnd.RGB, middle.Select( k => (k.Time, new Vector3( k.Value.X, k.Value.Y, k.Value.Z ) * ( apart ? 1 : k.Value.W )) ) );
+                if( apart ) PutAll( shaded.ColorEnd.A, middle.Select( k => (k.Time, new Vector3( 1, 1, k.Value.W )) ) );
                 shaded.ColorBegin.RGB.Random.SetAssigned( false );
                 shaded.ColorEnd.RGB.Random.SetAssigned( false );
             }
@@ -237,43 +243,121 @@ namespace VfxEditor.Standalone.Core {
                 Set( id, $"{particle}.TC1.UvSetIdx", 0 );
                 Set( id, $"{particle}.TC1.TextureCalculateColor", "Add" ); // on the first layer these two only switch its colour and alpha on
                 Set( id, $"{particle}.TC1.TextureCalculateAlpha", "Max" );
-                foreach( var border in "UV" ) Set( id, $"{particle}.TC1.TextureBorder{border}", "Repeat" );
+                foreach( var border in "UV" ) Set( id, $"{particle}.TC1.TextureBorder{border}", e["border"]?.ToString() ?? "Repeat" );
             }
             else Set( id, $"{particle}.TC1.Enabled", false );
 
-            // A second texture whose brightness thins the first: it reads the mesh's second UVs and moves by itself.
-            var mask = own ? e["mask"]?.ToString() : null;
-            if( mask is { Length: > 0 } ) {
-                if( !textures.TryGetValue( mask, out var shade ) ) textures[mask] = shade = Texture( mask, folder, $"{custom}/{index}m.atex" );
+            // More textures over the first. "mask" is the short way to write one that thins it; "layers" lists up to three with how each
+            // combines. Every one reads the mesh's next UVs and moves by itself.
+            var covers = new List<(JsonObject From, string Image, string Colour, string Alpha, string Border, string Scroll, string Uv)>();
+            if( own && e["mask"]?.ToString() is { Length: > 0 } mask ) covers.Add( (e, mask, "Multiply", "Multiply", e["maskBorder"]?.ToString() ?? "Repeat", "maskScroll", "maskUv") );
+            if( own && e["layers"] is JsonArray more ) {
+                if( covers.Count > 0 ) throw new ArgumentException( "mask 和 layers 只能写一个 / use either mask or layers" );
+                if( more.Count > 3 ) throw new ArgumentException( "layers 最多 3 层 / at most 3 layers" );
+                foreach( var l in more.OfType<JsonObject>() ) covers.Add( (l, l["texture"]?.ToString() ?? throw new ArgumentException( "layers: texture" ), l["color"]?.ToString() ?? "Multiply", l["alpha"]?.ToString() ?? "Multiply", l["border"]?.ToString() ?? "Repeat", "scroll", "uv") );
+            }
+            if( covers.Count > 0 && e["texture"] == null ) throw new ArgumentException( "mask、layers 需要 texture / they go over a texture" );
+            AvfxNode Cover( string image, string suffix ) {
+                if( !textures.TryGetValue( image, out var shade ) ) textures[image] = shade = Texture( image, folder, $"{custom}/{index}{suffix}.atex" );
                 if( !parts.TryGetValue( shade, out var cover ) ) {
                     var slot = Data( AddNode( id, "texture", 0, donor ) )["index"]!.GetValue<int>();
                     Set( id, $"Main.Textures[{slot}].Path", shade );
                     parts[shade] = cover = file.Main.Textures[slot];
                 }
-                if( node.UvSets.Count < 2 ) {
-                    node.UvSets.Add( Copy( node.UvSets[0], new AvfxParticleUvSet() ) );
-                    node.UvView.UpdateIdx();
-                }
-                file.Command.AddAndExecute( new AvfxNodeSelectCommand<AvfxTexture>( node.TC2.NodeSelects.OfType<AvfxNodeSelect<AvfxTexture>>().First(), ( AvfxTexture )cover ) );
-                foreach( var (field, value) in new (string, JsonNode)[] {
-                    ("Enabled", true), ("ColorToAlpha", false), ("UseScreenCopy", false), ("PreviousFrameCopy", false), ("UvSetIdx", 1),
-                    ("TextureCalculateColor", "Multiply"), ("TextureCalculateAlpha", "Multiply"), ("TextureBorderU", "Repeat"), ("TextureBorderV", "Repeat"),
-                } ) Set( id, $"{particle}.TC2.{field}", value );
+                return cover;
             }
+            // Every texture reads the mesh's next UVs, of which there are four, or with "uvOf" those of an earlier one (0: the first texture).
+            var uvs = new List<(int Set, JsonObject From, string Scroll, string Uv)> { (0, e, "scroll", "uv") };
+            var setOf = new List<int> { 0 };
+            int NextUv( JsonObject from, string scroll, string moves, string what, bool counts ) {
+                int set;
+                if( from != e && from["uvOf"] is JsonValue shared ) {
+                    var other = ( int )shared.GetValue<double>();
+                    set = other >= 0 && other < setOf.Count ? setOf[other] : throw new ArgumentException( $"{what}: uvOf {other}" );
+                }
+                else {
+                    set = uvs.Count;
+                    if( set > 3 ) throw new ArgumentException( $"{what}: 模型只有 4 套 UV，用 uvOf 共用一套 / only four UV sets, share one with uvOf" );
+                    uvs.Add( (set, from, scroll, moves) );
+                    while( node.UvSets.Count < set + 1 ) {
+                        node.UvSets.Add( Copy( node.UvSets[0], new AvfxParticleUvSet() ) );
+                        node.UvView.UpdateIdx();
+                    }
+                }
+                if( counts ) setOf.Add( set );
+                return set;
+            }
+            for( var n = 0; n < covers.Count; n++ ) {
+                var (from2, image2, colourBy, alphaBy, edge2, scroll2, moves2) = covers[n];
+                var cover = Cover( image2, n == 0 ? "m" : $"m{n + 1}" );
+                var uvSet = NextUv( from2, scroll2, moves2, "layers", true );
+                var part = new[] { node.TC2, node.TC3, node.TC4 }[n];
+                if( !part.IsAssigned() ) Data( Assign( id, $"{particle}.TC{n + 2}", true ) );
+                // The game's own files always have a filter here
+                if( !part.TextureFilter.IsAssigned() ) Set( id, $"{particle}.TC{n + 2}.TextureFilter", "Enable" );
+                file.Command.AddAndExecute( new AvfxNodeSelectCommand<AvfxTexture>( part.NodeSelects.OfType<AvfxNodeSelect<AvfxTexture>>().First(), ( AvfxTexture )cover ) );
+                foreach( var (field, value) in new (string, JsonNode)[] {
+                    ("Enabled", true), ("ColorToAlpha", false), ("UseScreenCopy", false), ("PreviousFrameCopy", false), ("UvSetIdx", uvSet),
+                    ("TextureCalculateColor", colourBy), ("TextureCalculateAlpha", alphaBy), ("TextureBorderU", edge2), ("TextureBorderV", edge2),
+                } ) Set( id, $"{particle}.TC{n + 2}.{field}", value );
+            }
+            // A palette: each channel of the first texture, plus the offset, is the place along the palette's width its value is taken from.
+            if( own && e["palette"] is JsonObject palette ) {
+                if( e["texture"] == null ) throw new ArgumentException( "palette 需要 texture / it recolours a texture" );
+                var ramp = Cover( palette["texture"]?.ToString() ?? throw new ArgumentException( "palette: texture" ), "p" );
+                if( !node.TP.IsAssigned() ) Data( Assign( id, $"{particle}.TP", true ) );
+                file.Command.AddAndExecute( new AvfxNodeSelectCommand<AvfxTexture>( node.TP.NodeSelects.OfType<AvfxNodeSelect<AvfxTexture>>().First(), ( AvfxTexture )ramp ) );
+                Set( id, $"{particle}.TP.Enabled", true );
+                Set( id, $"{particle}.TP.TextureBorder", palette["border"]?.ToString() ?? "Clamp" );
+                Data( Curve( id, $"{particle}.TP.Offset", Reduce( Keys( palette["offset"], 1, default ), 0, 0.002f ), "Const", "Const", null ) );
+                if( node.TP.OffsetRandom.IsAssigned() ) Data( Assign( id, $"{particle}.TP.OffsetRandom", false ) );
+            }
+
+            // A texture that bends the others' UVs: red moves them along U and green along V, by (value - 0.5) x power. Switched by UV set.
+            void Extra( string part, AvfxParticleAttribute at, JsonObject from, string suffix, string power, float strength, params (string, JsonNode)[] fields ) {
+                if( e["texture"] == null ) throw new ArgumentException( $"{suffix}: 需要 texture / needs a texture" );
+                var image = Cover( from["texture"]?.ToString() ?? throw new ArgumentException( $"{suffix}: texture" ), suffix );
+                var set = NextUv( from, "scroll", "uv", suffix, false );
+                if( !at.IsAssigned() ) Data( Assign( id, $"{particle}.{part}", true ) );
+                file.Command.AddAndExecute( new AvfxNodeSelectCommand<AvfxTexture>( at.NodeSelects.OfType<AvfxNodeSelect<AvfxTexture>>().First(), ( AvfxTexture )image ) );
+                var edge2 = from["border"]?.ToString() ?? "Repeat";
+                foreach( var (field, value) in fields.Concat( [("Enabled", true), ("UvSetIdx", set), ("TextureBorderU", edge2), ("TextureBorderV", edge2)] ) ) Set( id, $"{particle}.{part}.{field}", value );
+                Data( Curve( id, $"{particle}.{part}.{power}", Reduce( Keys( from["power"], 1, new( strength ) ), 0, 0.0005f ), "Const", "Const", null ) );
+            }
+            if( own && e["distortion"] is JsonObject bend ) {
+                var bent = ( bend["targets"] as JsonArray )?.Select( t => ( int )t!.GetValue<double>() ).ToList() ?? [0];
+                if( bent.Any( t => t < 0 || t >= setOf.Count ) ) throw new ArgumentException( $"distortion: targets 0..{setOf.Count - 1}" );
+                Extra( "TD", node.TD, bend, "distortion", "DPow", 0.1f, [.. Enumerable.Range( 0, 4 ).Select( n => ($"TargetUv{n + 1}", ( JsonNode )bent.Any( t => setOf[t] == n )) )] );
+            }
+            // A normal map, for what goes by the surface's direction: "fresnel".
+            if( own && e["normal"] is JsonObject bumps ) Extra( "TN", node.TN, bumps, "normal", "NPow", 1 );
 
             void Constant( string path, float value ) => Data( Curve( id, path, [new JsonObject { ["time"] = 0, ["value"] = value }], "Const", "Const", null ) );
-            if( own ) foreach( var (set, key) in mask is { Length: > 0 } ? new[] { (0, "scroll"), (1, "maskScroll") } : [(0, "scroll")] ) foreach( var axis in "XY" ) {
-                Constant( $"{particle}.UvSets[{set}].Scale.{axis}", 1 );
-                var speed = e[key]?[axis == 'X' ? 0 : 1]?.GetValue<double>() ?? 0; // texture widths per second
-                if( speed == 0 ) Constant( $"{particle}.UvSets[{set}].Scroll.{axis}", 0 );
-                else Data( Curve( id, $"{particle}.UvSets[{set}].Scroll.{axis}", [new JsonObject { ["time"] = 0, ["value"] = 0 }, new JsonObject { ["time"] = life, ["value"] = speed * life / 30 }], "Const", "Add", null ) );
+            // A UV set turns and stretches about the middle of the texture, then moves: "uv" keys all three, "scroll" is a steady speed.
+            if( own ) foreach( var (set, from, key, moves) in uvs ) {
+                var moving = from[moves] as JsonObject;
+                var (stretch, shift) = (Keys( moving?["scale"], 2, Vector4.One ), moving?["scroll"] == null ? null : Keys( moving["scroll"], 2, default ));
+                foreach( var axis in "XY" ) {
+                    var at = axis == 'X' ? 0 : 1;
+                    Data( Curve( id, $"{particle}.UvSets[{set}].Scale.{axis}", Reduce( stretch, at, 0.001f ), "Const", "Const", null ) );
+                    var speed = from[key]?[at]?.GetValue<double>() ?? 0; // texture widths per second
+                    if( shift != null && moving["step"]?.GetValue<bool>() == true ) // a sheet of pictures: each stays until the next
+                        Data( Curve( id, $"{particle}.UvSets[{set}].Scroll.{axis}", Fits( [.. shift.Where( ( k, i ) => i == 0 || MathF.Abs( k.Value[at] - shift[i - 1].Value[at] ) > 1e-5f ).Select( k => ( JsonNode )new JsonObject { ["time"] = k.Time, ["value"] = k.Value[at], ["type"] = "Step" } )], $"{moves}.scroll" ), "Const", "Const", null ) );
+                    else if( shift != null ) Data( Curve( id, $"{particle}.UvSets[{set}].Scroll.{axis}", Reduce( shift, at, 0.001f ), "Const", "Const", null ) );
+                    else if( speed == 0 ) Constant( $"{particle}.UvSets[{set}].Scroll.{axis}", 0 );
+                    else Data( Curve( id, $"{particle}.UvSets[{set}].Scroll.{axis}", [new JsonObject { ["time"] = 0, ["value"] = 0 }, new JsonObject { ["time"] = life, ["value"] = speed * life / 30 }], "Const", "Add", null ) );
+                }
+                // The template's own sets are turned and moved at random by what they were for: the game shows it, the preview does not.
+                foreach( var (part, name) in new (AvfxBase, string)[] { (node.UvSets[set].RotRandom, "RotRandom"), (node.UvSets[set].Scale.RX, "Scale.RX"), (node.UvSets[set].Scale.RY, "Scale.RY"), (node.UvSets[set].Scroll.RX, "Scroll.RX"), (node.UvSets[set].Scroll.RY, "Scroll.RY") } )
+                    if( part.IsAssigned() ) Data( Assign( id, $"{particle}.UvSets[{set}].{name}", false ) );
+                if( set > 1 ) Set( id, $"{particle}.UvSets[{set}].CalculateUVType", "ByParameter" );
+                if( set != 1 || moving != null ) Data( Curve( id, $"{particle}.UvSets[{set}].Rot", Reduce( Keys( moving?["rotation"], 1, default ), 0, 0.1f ), "Const", "Const", null ) );
             }
-            if( own ) Constant( $"{particle}.UvSets[0].Rot", 0 );
 
             // Colour, at frames counted from the element's start
-            var colour = Keys( e["color"], 3, new( 1, 1, 1, 0 ) );
+            var colour = Thin( Keys( e["color"], 3, new( 1, 1, 1, 0 ) ), "color" );
             Data( Curve( id, $"{particle}.Color.RGB", [.. colour.Select( k => ( JsonNode )new JsonObject { ["time"] = k.Time, ["value"] = new JsonArray( k.Value.X, k.Value.Y, k.Value.Z ) } )], "Const", "Const", null ) );
-            void Scalar( string path, string key, float fallback ) => Data( Curve( id, path, [.. Keys( e[key], 1, new( fallback ) ).Select( k => ( JsonNode )new JsonObject { ["time"] = k.Time, ["value"] = k.Value.X } )], "Const", "Const", null ) );
+            void Scalar( string path, string key, float fallback ) => Data( Curve( id, path, [.. Thin( Keys( e[key], 1, new( fallback ) ), key ).Select( k => ( JsonNode )new JsonObject { ["time"] = k.Time, ["value"] = k.Value.X } )], "Const", "Const", null ) );
             Scalar( $"{particle}.Color.A", "alpha", 1 );
             Scalar( $"{particle}.Color.Bri", "brightness", 1 );
             Constant( $"{particle}.Color.SclA", 1 );
@@ -291,9 +375,24 @@ namespace VfxEditor.Standalone.Core {
             Axes( $"{particle}.Position", Keys( e["position"], 3, default ) );
             Axes( $"{particle}.Scale", Keys( e["scale"], 3, Vector4.One ) );
             Axes( $"{particle}.Rotation", e["quaternion"] != null ? Euler( Keys( e["quaternion"], 4, new( 0, 0, 0, 1 ) ) ) : Keys( e["rotation"], 3, default ) );
+            // How far each copy may differ from that, either way, drawn once for each axis at its birth
+            void Spread( string path, string key, float limit ) {
+                if( e[key] == null ) return;
+                var keys = Keys( e[key], 3, default );
+                for( var axis = 0; axis < 3; axis++ ) Data( Curve( id, $"{path}.R{"XYZ"[axis]}", Reduce( keys, axis, limit ), "Const", "Const", "FirstPlusMinus" ) );
             }
-            Axes( $"{emitter}.Position", [(0, Vector4.Zero)] );
-            Axes( $"{emitter}.Rotation", [(0, Vector4.Zero)] );
+            Spread( $"{particle}.Position", "positionRandom", 0.0005f );
+            Spread( $"{particle}.Rotation", "rotationRandom", 0.1f );
+            }
+            // "carry": the place and turn of what the copies leave from, which they go on following. The game's turning emitters are made so.
+            var carry = e["carry"] as JsonObject;
+            Axes( $"{emitter}.Position", Keys( carry?["position"], 3, default ) );
+            Axes( $"{emitter}.Rotation", carry?["quaternion"] != null ? Euler( Keys( carry["quaternion"], 4, new( 0, 0, 0, 1 ) ) ) : Keys( carry?["rotation"], 3, default ) );
+            if( carry != null ) {
+                Set( id, $"{emitter}.RotationOrderType", "ZXY" );
+                foreach( var field in new[] { "LoopStart", "LoopEnd" } ) Set( id, $"{emitter}.{field}", 0 );
+                Set( id, $"{emitter}.Particles[0].ParentInfluenceCoord", "AllAlways" );
+            }
             Axes( $"{emitter}.Scale", [(0, Vector4.One)] );
             if( e["emitFrom"]?.ToString() is { Length: > 0 } shape ) {
                 // Copies appear at the vertices of a mesh and leave along their normals.
@@ -316,7 +415,7 @@ namespace VfxEditor.Standalone.Core {
                 }
                 var at = ( AvfxModel )ready;
                 new EffectLinks( file ).Slots( source ).First( s => s.Name.Contains( "Shape" ) ).Connect( at );
-                Constant( $"{particle}.AirResistance", 1 ); // what is left of its speed
+                Scalar( $"{particle}.AirResistance", "speedScale", 1 ); // what is left of its speed
                 var data = ( AvfxEmitterDataModel )source.GetData();
                 data.GenerateMethodType.Value = GenerateMethod.RandomOnVertex;
                 data.GenerateMethodType.SetAssigned( true );
@@ -399,7 +498,7 @@ namespace VfxEditor.Standalone.Core {
                 foreach( var (time, v) in keys ) curve.Keys.Add( new AvfxCurveKey( curve, KeyType.Linear, time, v.X, v.Y, v.Z ) );
             }
             static Vector3 Last( float v ) => new( 1, 1, v );
-            List<(int Time, Vector4 Value)> edge = Keys( skin["edge"], 3, Vector4.One ), middle = Keys( skin["middle"], 3, Vector4.One ), amount = Keys( skin["amount"], 1, Vector4.One );
+            List<(int Time, Vector4 Value)> edge = Thin( Keys( skin["edge"], 3, Vector4.One ), "skin.edge" ), middle = Thin( Keys( skin["middle"], 3, Vector4.One ), "skin.middle" ), amount = Thin( Keys( skin["amount"], 1, Vector4.One ), "skin.amount" );
             foreach( var (colour, keys) in new[] { (data.ColorBegin, edge), (data.ColorEnd, middle) } ) {
                 Put( colour.RGB, keys.Select( k => (k.Time, new Vector3( k.Value.X, k.Value.Y, k.Value.Z )) ) );
                 Put( colour.A, amount.Select( k => (k.Time, Last( k.Value.X )) ) );
@@ -479,7 +578,32 @@ namespace VfxEditor.Standalone.Core {
             return [(0, Read( node ))];
         }
 
+        // The longest curve in the game's 4484 effects has 95 keys. One with 224 was not drawn, and the game stopped responding soon after.
+        private const int MostKeys = 90;
+
+        /// <summary>A curve with more keys than the game takes loses those a straight line between its neighbours replaces unseen; what is still too long is refused.</summary>
+        private static List<(int Time, Vector4 Value)> Thin( List<(int Time, Vector4 Value)> keys, string what ) {
+            if( keys.Count <= MostKeys ) return keys;
+            var kept = new List<(int Time, Vector4 Value)> { keys[0] };
+            for( var from = 0; from < keys.Count - 1; ) {
+                bool Straight( int end ) => Enumerable.Range( from + 1, end - from - 1 ).All( i => {
+                    var off = Vector4.Abs( Vector4.Lerp( keys[from].Value, keys[end].Value, ( keys[i].Time - keys[from].Time ) / ( float )( keys[end].Time - keys[from].Time ) ) - keys[i].Value );
+                    return MathF.Max( MathF.Max( off.X, off.Y ), MathF.Max( off.Z, off.W ) ) <= 0.002f;
+                } );
+                var to = from + 1;
+                while( to + 1 < keys.Count && Straight( to + 1 ) ) to++;
+                kept.Add( keys[from = to] );
+            }
+            return kept.Count <= MostKeys ? kept : throw new ArgumentException( $"{what}: {keys.Count} 个关键帧，精简后还有 {kept.Count} 个，最多 {MostKeys} / too many keys" );
+        }
+
+        private static JsonArray Fits( JsonArray keys, string what ) => keys.Count <= MostKeys ? keys : throw new ArgumentException( $"{what}: {keys.Count} 个关键帧，最多 {MostKeys} / too many keys" );
+
         private static JsonArray Reduce( List<(int Time, Vector4 Value)> keys, int axis, float limit ) {
+            for( ; ; limit = MathF.Max( limit, 1e-4f ) * 1.25f ) if( ReduceTo( keys, axis, limit ) is { Count: <= MostKeys } fits ) return fits;
+        }
+
+        private static JsonArray ReduceTo( List<(int Time, Vector4 Value)> keys, int axis, float limit ) {
             var kept = new List<int> { 0 };
             while( kept[^1] < keys.Count - 1 ) {
                 int from = kept[^1], to = from + 1;

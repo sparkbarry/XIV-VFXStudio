@@ -17,7 +17,7 @@ namespace VfxEditor.App;
 /// Live preview of the AVFX file open in the active VFX editor. The runtime reads the parsed file directly,
 /// so parameter edits show up on the next frame without reloading.
 /// </summary>
-internal sealed unsafe class PreviewWindow : IDisposable {
+internal sealed unsafe partial class PreviewWindow : IDisposable {
     public const string Title = "预览¦Preview###LivePreview";
 
     private readonly PreviewRenderer Renderer;
@@ -84,6 +84,8 @@ internal sealed unsafe class PreviewWindow : IDisposable {
         Renderer = new PreviewRenderer( device );
         Look = new PreviewLookPanel( device, Renderer );
         Playback.Host = new Controls( this );
+        Playback.Tools = DrawPlayTools;
+        PoseTimeline.Sound = DrawSoundTools;
         Characters = new CharacterPanel( hwnd );
         Material = new( Renderer ) { Changed = () => {
             MtrlStamp++;
@@ -261,6 +263,7 @@ internal sealed unsafe class PreviewWindow : IDisposable {
             else if( physics == null && Physics.Path.Length > 0 ) CloseSkill();
         }
         FollowEditor( physics );
+        ReturnToMoment();
         if( !Playing || !SoundOn ) Sound.Stop();
         if( Skill != null ) {
             UpdateSkill( deltaSeconds );
@@ -317,15 +320,17 @@ internal sealed unsafe class PreviewWindow : IDisposable {
         if( !IsOpen ) return;
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.SetNextWindowSize( new Vector2( 640, 560 ) * scale, ImGuiCond.FirstUseEver );
-        if( !Gui.Begin( Title, ref IsOpen, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse ) ) {
-            ImGui.End();
+        FullKeys();
+        if( !BeginView( out var ended ) ) {
+            if( !ended ) ImGui.End();
             return;
         }
 
-        DrawToolbar();
+        if( Gui.Modern ) DrawViewBar();
+        else DrawToolbar();
 
         var avail = ImGui.GetContentRegionAvail();
-        var statusHeight = ImGui.GetFrameHeightWithSpacing() + ( ShowTransform ? TransformPanel.Height : 0 );
+        var statusHeight = Gui.Modern ? Math.Max( Under, ImGui.GetFrameHeightWithSpacing() ) : ImGui.GetFrameHeightWithSpacing() + ( ShowTransform ? TransformPanel.Height : 0 );
         var size = new Vector2( MathF.Max( 16, avail.X ), MathF.Max( 16, avail.Y - statusHeight ) );
         var rendering = FrameProfile.Now;
         FollowTrack();
@@ -352,6 +357,7 @@ internal sealed unsafe class PreviewWindow : IDisposable {
         HandleCameraInput( imagePos, size );
         var hovered = ImGui.IsItemHovered();
         Material.Mouse( ModelShown, imagePos, size, hovered );
+        if( Gui.Modern ) DropTarget( imagePos, size );
         var focused = ImGui.IsWindowFocused( ImGuiFocusedFlags.RootAndChildWindows );
         if( focused && !Tools.Busy && !ImGui.GetIO().WantTextInput ) HandleKeys();
         if( Skill != null && Physics.Path.Length > 0 ) Physics.Draw( Camera, imagePos, size, hovered, focused );
@@ -380,8 +386,11 @@ internal sealed unsafe class PreviewWindow : IDisposable {
             ImGui.GetWindowDrawList().AddText( imagePos + ( size - textSize ) / 2, 0xFFBBBBBB, Gui.T( text ) );
         }
 
-        if( ShowTransform ) Transform.Draw();
-        DrawStatus();
+        if( Gui.Modern ) DrawUnder();
+        else {
+            if( ShowTransform ) Transform.Draw();
+            DrawStatus();
+        }
         ImGui.End();
     }
 
@@ -469,6 +478,7 @@ internal sealed unsafe class PreviewWindow : IDisposable {
         draw.PopClipRect();
     }
 
+    /// <summary>The classic interface's; the docked one has <see cref="DrawViewBar"/> and <see cref="DrawUnder"/>.</summary>
     private void DrawToolbar() {
         // The time has one bar, the timeline panel's; only when that is closed does the preview keep its own
         var ownBar = !Playback.TimelineBelow;
@@ -490,11 +500,9 @@ internal sealed unsafe class PreviewWindow : IDisposable {
             ImGui.EndCombo();
         }
         ImGui.SameLine();
-        if( !Gui.Modern ) {
-            DrawSkillButton(); // then a second row of display options
-            ImGui.SameLine();
-            DrawSendButtons();
-        }
+        DrawSkillButton(); // then a second row of display options
+        ImGui.SameLine();
+        DrawSendButtons();
         Gui.Toggle( FontAwesomeIcon.VolumeUp, "声音¦Sound", ref SoundOn );
         ImGui.SameLine();
         Gui.Toggle( FontAwesomeIcon.User, "显示角色¦Show the actors", ref Renderer.ShowCharacters ); // standalone: on the bar, not only in the Show… menu
@@ -503,21 +511,7 @@ internal sealed unsafe class PreviewWindow : IDisposable {
             if( Gui.Tool( FontAwesomeIcon.Music, $"这次播放里的 {HeardSounds.Count} 个声音：试听、替换¦The {HeardSounds.Count} sounds of this playback: listen, replace" ) ) Gui.OpenPopup( "##sounds" );
             ImGui.SameLine();
         }
-        if( ImGui.BeginPopup( "##sounds" ) ) {
-            Gui.TextDisabled( "播放时听到的声音¦Sounds heard while playing" );
-            for( var i = 0; i < HeardSounds.Count; i++ ) {
-                var (path, index) = HeardSounds[i];
-                ImGui.PushID( i );
-                if( Gui.SmallButton( "试听¦Listen" ) ) Sound.Play( path, index );
-                ImGui.SameLine();
-                if( Gui.SmallButton( "替换…¦Replace…" ) ) { ImGui.CloseCurrentPopup(); ReplaceSound( path, index ); }
-                ImGui.SameLine();
-                ImGui.TextUnformatted( $"{System.IO.Path.GetFileName( path )}  #{index}" );
-                if( ImGui.IsItemHovered() ) Gui.SetTooltip( path );
-                ImGui.PopID();
-            }
-            ImGui.EndPopup();
-        }
+        SoundsPopup();
         if( Gui.Tool( FontAwesomeIcon.Mountain, "环境：地面、遮挡、背景¦Surroundings: ground, occlusion, background" ) ) Gui.OpenPopup( "##environment" );
         if( ImGui.BeginPopup( "##environment" ) ) {
             DrawEnvironment();
@@ -569,21 +563,8 @@ internal sealed unsafe class PreviewWindow : IDisposable {
         ImGui.SameLine();
         if( Gui.Tool( FontAwesomeIcon.SlidersH, "校准¦Calibrate" ) ) Gui.OpenPopup( "##calibration" );
         if( ImGui.BeginPopup( "##calibration" ) ) {
-            Gui.TextDisabled( "文件里没有写明的单位约定，对照游戏调整¦Conventions the files do not state; match them to the game" );
-            ImGui.SetNextItemWidth( 220 * ImGuiHelpers.GlobalScale );
-            Gui.SliderFloat( "光带宽度系数¦ribbon width", ref PreviewCalibration.RibbonWidth, 0.01f, 2f, "%.3f" );
-            ImGui.SetNextItemWidth( 220 * ImGuiHelpers.GlobalScale );
-            ImGui.SetNextItemWidth( 220 * ImGuiHelpers.GlobalScale );
-            Gui.SliderFloat( "平面尺寸系数¦plane size", ref PreviewCalibration.PlaneSize, 0.1f, 2f, "%.2f" );
-            if( Gui.Button( "恢复默认¦Reset" ) ) { PreviewCalibration.Reset(); }
+            DrawCalibration();
             ImGui.EndPopup();
-        }
-
-        if( Gui.Modern ) {
-            ImGui.SameLine();
-            DrawSkillButton();
-            ImGui.SameLine();
-            DrawSendButtons();
         }
 
         if( !ownBar ) return;
@@ -592,6 +573,24 @@ internal sealed unsafe class PreviewWindow : IDisposable {
         if( Gui.SliderInt( "##time", ref frame, 0, Length, "帧 %d¦frame %d" ) ) {
             SeekTarget = frame;
             Playing = false;
+        }
+    }
+
+    private void SoundsPopup() {
+        if( ImGui.BeginPopup( "##sounds" ) ) {
+            Gui.TextDisabled( "播放时听到的声音¦Sounds heard while playing" );
+            for( var i = 0; i < HeardSounds.Count; i++ ) {
+                var (path, index) = HeardSounds[i];
+                ImGui.PushID( i );
+                if( Gui.SmallButton( "试听¦Listen" ) ) Sound.Play( path, index );
+                ImGui.SameLine();
+                if( Gui.SmallButton( "替换…¦Replace…" ) ) { ImGui.CloseCurrentPopup(); ReplaceSound( path, index ); }
+                ImGui.SameLine();
+                ImGui.TextUnformatted( $"{System.IO.Path.GetFileName( path )}  #{index}" );
+                if( ImGui.IsItemHovered() ) Gui.SetTooltip( path );
+                ImGui.PopID();
+            }
+            ImGui.EndPopup();
         }
     }
 
@@ -1327,6 +1326,10 @@ internal sealed unsafe class PreviewWindow : IDisposable {
             if( Gui.Button( "物理¦Physics" ) ) PlayPhysics( file.Path );
             if( ImGui.IsItemHovered() ) Gui.SetTooltip( "在角色上预览打开的 .phyb¦Shows the open .phyb on a character" );
         }
+        SkillPicker();
+    }
+
+    private void SkillPicker() {
         ImGui.SetNextWindowSize( new Vector2( 620, 460 ) * ImGuiHelpers.GlobalScale );
         if( !ImGui.BeginPopup( "##skills" ) ) return;
         Gui.TextDisabled( "播放整段技能：角色动作加全部特效¦Play a whole skill: the animation and every effect" );

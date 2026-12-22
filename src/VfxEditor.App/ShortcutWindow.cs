@@ -13,7 +13,7 @@ internal static class ShortcutWindow {
             ("左键点击 / Shift+点击", "选择 / 加选¦Select, add"), ("右键点击", "菜单：挑选鼠标下重叠的内容、按类型选择等¦Menu: pick among what overlaps, select alike"), ("B", "框选（Shift 加选，Ctrl 减选）¦Box select"), ("G  R  S", "移动 / 旋转 / 缩放¦Move, rotate, scale"),
             ("　其中 X Y Z / Shift+X", "锁定一个轴 / 排除一个轴，再输入数字¦One axis, all but one"), ("左键拖动 或 中键拖动", "转动视角¦Orbit"), ("Shift+中键 或 右键拖动", "平移¦Pan"), ("滚轮 / Ctrl+中键", "缩放¦Zoom"),
             ("1  3  7（Ctrl 为反面）", "正面 / 侧面 / 顶部¦Front, side, top"), (".", "对准选中¦Look at selection"), ("Home", "重置视角¦Reset view"), ("J（装备模型）", "高亮选中的颜色行¦Mark the chosen colour row"),
-            ("空格", "播放 / 暂停¦Play, pause"), ("← →", "前后一帧¦One frame"), ("Shift+← →", "开头 / 结尾¦Start, end")]),
+            ("空格", "播放 / 暂停¦Play, pause"), ("← →", "前后一帧¦One frame"), ("Shift+← →", "开头 / 结尾¦Start, end"), ("F11 / Esc", "全屏 / 退出全屏¦Full screen, leave it")]),
         ("预览、大纲和节点图¦Preview, outliner, graph", [
             ("A / Alt+A / Ctrl+I", "全选 / 取消 / 反选¦All, none, invert"), ("Shift+D", "复制（预览里接着移动）¦Duplicate"), ("X 或 Delete", "删除¦Delete"),
             ("H / Shift+H / Alt+H", "隐藏 / 只留选中 / 全部显示¦Hide, isolate, show all"), ("Ctrl+Z / Ctrl+Shift+Z", "撤销 / 重做¦Undo, redo"), ("右键点击", "选择菜单¦Selection menu"), ("N", "打开或关闭大纲¦Toggle outliner"), ("F2（大纲）", "重命名¦Rename"), ("拖动选中的（大纲）", "换上级（Ctrl 保留原来的）¦New parent (Ctrl keeps the old)")]),
@@ -25,7 +25,7 @@ internal static class ShortcutWindow {
             ("A / Alt+A", "全选 / 取消¦All, none"), ("Shift+D / X", "复制 / 删除¦Duplicate, delete"), ("Home", "显示全部¦Fit")]),
         ("物理（打开 .phyb）¦Physics (.phyb)", [("右键骨骼", "创建骨链或碰撞体¦Make a chain or collision shape"), ("拖动碰撞体 / 黄点", "移动 / 改粗细¦Move, resize"), ("拖动骨链", "拉扯试手感¦Pull at it"), ("M / X", "镜像到另一侧 / 删除¦Mirror, delete")]),
         ("时间轴¦Timeline", [("拖动标尺", "预览跟着走¦Move the preview"), ("[  /  ]", "开始 / 结束改到当前帧¦Start, end at the playhead"), ("Ctrl+滚轮 / 中键 / Home", "缩放 / 平移 / 显示全部¦Zoom, pan, fit"), ("Ctrl 或 Shift+点击", "多选，拖动时一起移动¦Select several, drag together"), ("Ctrl+C / V / X 或右键", "复制 / 粘贴 / 剪切，可以贴到别的时间轴¦Copy, paste, cut, also between timelines"), ("A / Shift+D / X / H", "全选 / 复制 / 删除 / 开关¦All, duplicate, delete, toggle")]),
-        ("全局¦Global", [("Ctrl+S / Ctrl+Shift+S", "保存工程 / 另存为¦Save project"), ("Ctrl+D", "把改动存成模组选项¦Save the changes as a mod option"), ("Ctrl+O / Ctrl+G", "打开本地 / 游戏文件¦Open"), ("Ctrl+E", "导出模组¦Export"), ("F1", "这个列表¦This list")]),
+        ("全局¦Global", [("Ctrl+S / Ctrl+Shift+S", "保存工程 / 另存为¦Save project"), ("Ctrl+D", "把改动存成模组选项¦Save the changes as a mod option"), ("Ctrl+O / Ctrl+G", "打开本地 / 游戏文件¦Open"), ("Ctrl+E", "导出模组¦Export"), ("Alt+← / Alt+→", "回到刚才的对象 / 再往前，跨工作区也有效¦Back to the last object, forward again, in any workspace"), ("F1", "这个列表¦This list")]),
     ];
 
     public static void Draw() {

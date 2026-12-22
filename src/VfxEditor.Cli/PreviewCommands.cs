@@ -16,10 +16,10 @@ internal static class PreviewCommands {
                 Console.WriteLine( wrong == 0 ? "PREVIEW CHECK PASSED" : $"PREVIEW CHECK: {wrong} FAILED" );
                 return wrong == 0 ? 0 : 1;
             }
-            case "material-check": {
-                if( option( "--mod" ) is { } mod ) { MaterialCheck.WriteMod( mod ); Console.WriteLine( $"wrote {mod}" ); return 0; }
-                var wrong = MaterialCheck.Run( device, Console.WriteLine, option( "--out" ) );
-                Console.WriteLine( wrong == 0 ? "MATERIAL CHECK PASSED" : $"MATERIAL CHECK: {wrong} FAILED" );
+            case "material-row-check": {
+                if( option( "--mod" ) is { } mod ) { MaterialRowCheck.WriteMod( mod ); Console.WriteLine( $"wrote {mod}" ); return 0; }
+                var wrong = MaterialRowCheck.Run( device, Console.WriteLine, option( "--out" ) );
+                Console.WriteLine( wrong == 0 ? "MATERIAL ROW CHECK PASSED" : $"MATERIAL ROW CHECK: {wrong} FAILED" );
                 return wrong == 0 ? 0 : 1;
             }
             case "preview-bench": {

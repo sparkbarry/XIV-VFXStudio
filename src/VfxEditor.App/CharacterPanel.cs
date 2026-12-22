@@ -66,6 +66,11 @@ internal sealed class CharacterPanel( nint owner ) {
 
     public void DrawButton() {
         if( Gui.Tool( global::Dalamud.Interface.FontAwesomeIcon.User, "角色¦Character" ) ) Gui.OpenPopup( "##character" );
+        DrawPopup();
+    }
+
+    /// <summary>What the button opens.</summary>
+    public void DrawPopup() {
         ImGui.SetNextWindowSize( new Vector2( 620, 0 ) * ImGuiHelpers.GlobalScale );
         if( !ImGui.BeginPopup( "##character" ) ) return;
         Draw();

@@ -41,7 +41,7 @@ namespace VfxEditor.Formats.MtrlFormat {
         Missing
     }
 
-    public class MtrlFile : FileManagerFile {
+    public partial class MtrlFile : /* standalone: Standalone/Core/MtrlFile.Settings.cs */ FileManagerFile {
         public readonly ModelDeferredInstance Instance = new();
 
         public readonly uint Version;
@@ -58,11 +58,6 @@ namespace VfxEditor.Formats.MtrlFormat {
         public bool DyeTableEnabled => Flags.HasFlag( TableFlags.Dyeable );
 
         private MtrlTableBase Table;
-        /// <summary>standalone: the colour table in use, for the preview; null without one.</summary>
-        public MtrlTableBase ColorTable => ColorTableEnabled ? Table : null;
-        /// <summary>standalone: the texture chosen while the textures are on the screen, else null.</summary>
-        public string ShownTexture => ImGui.GetFrameCount() - TexturesSeenAt <= 1 ? TextureView.GetSelected()?.Path.Value : null;
-        private int TexturesSeenAt = -10;
 
         private readonly ParsedFlag<ShaderFlagOptions> ShaderOptions = new( "Shader Options" );
         private readonly ParsedUIntHex ShaderFlags = new( "Shader Flags" );
@@ -119,6 +114,7 @@ namespace VfxEditor.Formats.MtrlFormat {
             ] ) {
                 Value = FileUtils.ReadString( reader )
             };
+            Shader.OnChangeAction = () => ShaderFileState = ShpkFileState.Unloaded; // standalone: another name, by hand, a preset or undo, is another package
 
             reader.BaseStream.Position = stringsStart + stringSize;
             ModdedMod4 = ( int )( reader.BaseStream.Position % 4 );
@@ -261,6 +257,7 @@ namespace VfxEditor.Formats.MtrlFormat {
 
         public override void Draw() {
             if( ShaderFileState == ShpkFileState.Unloaded ) UpdateShaderFile();
+            if( Standalone.Editor.Pages.New && Standalone.Editor.Pages.MaterialPage != null ) { Standalone.Editor.Pages.MaterialPage( this ); return; } // standalone
 
             using var tabBar = ImRaii.TabBar( "Tabs", ImGuiTabBarFlags.NoCloseWithMiddleMouseButton );
             if( !tabBar ) return;
@@ -275,7 +272,7 @@ namespace VfxEditor.Formats.MtrlFormat {
             }
 
             using( var tab = ImRaii.TabItem( UiText.Label( "Textures" ) ) ) {
-                if( tab ) { TextureView.Draw(); TexturesSeenAt = ImGui.GetFrameCount(); } // standalone
+                if( tab ) DrawTextures(); // standalone
             }
 
             using( var tab = ImRaii.TabItem( UiText.Label( "UV Sets" ) ) ) {
@@ -329,20 +326,7 @@ namespace VfxEditor.Formats.MtrlFormat {
             ShaderFileState = ShpkFileState.Missing;
 
             var path = $"shader/sm5/shpk/{Shader.Value}";
-            var newPath = "";
-            var state = ShpkFileState.None;
-
-            if( Plugin.ShpkManager.GetReplacePath( path, out var replacePath ) ) {
-                newPath = replacePath;
-                state = ShpkFileState.Replaced;
-            }
-            else if( Plugin.PenumbraIpc.PenumbraFileExists( path, out var penumbraPath ) ) {
-                newPath = penumbraPath;
-                state = ShpkFileState.Penumbra;
-            }
-            else if( Dalamud.GameFileExists( path ) ) {
-                newPath = path;
-            }
+            var (newPath, state) = PackagePath( Shader.Value ); // standalone: also finds packages a mod brings along
 
             if( string.IsNullOrEmpty( newPath ) ) return;
 

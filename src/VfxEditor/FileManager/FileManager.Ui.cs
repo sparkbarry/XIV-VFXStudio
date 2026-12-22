@@ -31,8 +31,9 @@ namespace VfxEditor.FileManager {
             WindowName = UiText.Label( WindowName );
 
             using var _ = ImRaii.PushId( $"{FormatName}-{WindowId}" );
-            DrawMenu();
-            if( Plugin.Configuration.ShowTabBar ) {
+            if( OneLine ) DrawLine(); // standalone
+            else DrawMenu();
+            if( Plugin.Configuration.ShowTabBar && !OneLine ) { // standalone
                 DrawTabs();
                 ImGui.SetCursorPosY( ImGui.GetCursorPosY() + 2 );
             }

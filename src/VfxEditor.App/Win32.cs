@@ -114,8 +114,10 @@ internal static unsafe partial class Win32 {
     public const uint SC_KEYMENU = 0xF100;
     public const uint CS_HREDRAW = 0x0002, CS_VREDRAW = 0x0001, CS_CLASSDC = 0x0040;
     public const uint WS_OVERLAPPEDWINDOW = 0x00CF0000;
+    public const uint WS_POPUP = 0x80000000;
     public const int CW_USEDEFAULT = unchecked(( int )0x80000000);
     public const int SW_SHOWMAXIMIZED = 3;
+    public const int SW_SHOW = 5;
     public const uint PM_REMOVE = 0x0001;
     public const int IDC_ARROW = 32512;
     public const uint SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;

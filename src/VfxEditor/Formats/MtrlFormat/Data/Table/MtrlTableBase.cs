@@ -34,6 +34,8 @@ namespace VfxEditor.Formats.MtrlFormat.Data.Table {
         /// <summary>The row at a number, for the editor to go to.</summary>
         public abstract object RowAt( int row );
         public abstract bool Holds( object row );
+        /// <summary>Folds away the rows this says no to; null shows them all.</summary>
+        public abstract System.Func<int, bool> Used { set; }
         /// <summary>The frame the rows were last on the screen.</summary>
         public int SeenAt { get; protected set; } = -10;
     }
@@ -64,6 +66,7 @@ namespace VfxEditor.Formats.MtrlFormat.Data.Table {
 
         public override int ChosenRow => Rows.IndexOf( RowView.GetSelected() );
         public override int HoveredRow => RowView.Hovered;
+        public override System.Func<int, bool> Used { set => RowView.Used = value; }
         public override object RowAt( int row ) => row >= 0 && row < Rows.Count ? Rows[row] : null;
         public override bool Holds( object row ) => row is T own && Rows.Contains( own );
 

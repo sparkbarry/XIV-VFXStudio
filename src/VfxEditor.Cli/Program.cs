@@ -56,9 +56,14 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx export --out <pmp> --name <name> <game path=file>...   write a mod (--into-mod with --use-mod: copy that mod with files replaced)
           vfx animation <pap> [--clip name] [--out x.glb]   list animations, or take one to Blender
           vfx animation <pap> --from x.glb --out new.pap    and back; .sklb skeletons work the same way
+          vfx animation <pap> --from x.bvh|x.vmd|x.fbx --out new.pap   retarget a motion of another skeleton (Mixamo, Unity humanoid, MMD; FBX needs Blender)
           vfx spec <json> [--out x.pmp|x.avfx] [--render x.png]   build an effect described by Blender
           vfx spec <effect.avfx> --out x.json   take an effect's meshes and their movement to Blender
           vfx template [id] [--main #rrggbb --accent #rrggbb --size 1 --length 1] [--replaces path] [--out x.pmp|x.avfx] [--render x.png]   start from a ready-made effect; no id lists them
+          vfx material <mtrl> [--show all|common|changed|file] [--preset <name> [--fill]] [--set <id>=1,2,3] [--key <id>=<value>] [--texture <sampler>=<path>] [--reset <id>|all] [--out x.mtrl|x.pmp]   everything its shader takes, with defaults; change it or put it back
+          vfx material presets | save <mtrl> --name <name>   ready-made materials, and your own
+          vfx material collect [--out vfx-materials.json.gz]   the settings of the game's materials in one file, to count elsewhere; changes nothing
+          vfx material survey [--from vfx-materials.json.gz] [--out material-survey.json]   count the game's materials; the ready-made ones come from it
           vfx preset                          list my presets   (save <effect> --name x [--category x --about x] [--nodes particle:0,emitter:*]: keep an effect or parts of it)
           vfx preset make <preset> [--main #rrggbb --accent #rrggbb --size 1 --length 1] [--into effect] [--out x.pmp|x.avfx] [--render x.png]   use one again
           vfx preset edit <preset> [--name x --category x --about x] | delete <preset> | export <x.vfxpreset> [preset…] | import <x.vfxpreset>
@@ -86,7 +91,7 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx render <avfx> ... [--ground] [--no-occlude] [--ground-height m]   the ground and what it hides
           vfx render ... [--light night|off]   effects in the colours the game shows, or as in the file
           vfx preview-check                   the preview's colours against those measured in the game, and its automatic quality
-          vfx material-check [--out <folder>] [--mod x.pmp]   colour rows on a made-up garment: what is marked, what a click finds, dyes (--mod: that garment as a mod)
+          vfx material-row-check [--out <folder>] [--mod x.pmp]   colour rows on a made-up garment: what is marked, what a click finds, dyes (--mod: that garment as a mod)
           vfx preview-bench [avfx]... [--frames 40]   how long the graphics card needs at every preview quality
           vfx game-compare start <folder> <avfx>...   begin a set of game screenshots to compare the preview with
           vfx game-compare <folder> [--accept]     render the set, write report.html and say what came closer to the game (--accept: later runs compare with this one)
@@ -445,7 +450,7 @@ switch( command ) {
         Console.WriteLine( session.MakeTexture( Recipe( type, pixels ), target ?? type + ".png", "", [] ).Info.ToJsonString( new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping } ) );
         return 0;
     }
-    case "preview-check" or "material-check" or "preview-bench" or "game-compare": return VfxEditor.Cli.PreviewCommands.Run( command, rest, Option, Flag, json );
+    case "preview-check" or "material-row-check" or "preview-bench" or "game-compare": return VfxEditor.Cli.PreviewCommands.Run( command, rest, Option, Flag, json );
     case "render": {
         // vfx render <avfx> --out x.png [--frame N] [--view side] [--width W --height H] [--distance M] [--yaw R] [--sheet start:end:count]
         var outPath = Option( "--out" ) ?? "render.png";
@@ -789,7 +794,7 @@ switch( command ) {
         return worstTurned < 1 && worstOther < 1 ? 0 : 2;
     }
     case "animation": {
-        // vfx animation <pap> [--clip name] [--out x.glb]   |   vfx animation <pap> --from x.glb [--clip name] --out new.pap
+        // vfx animation <pap> [--clip name] [--out x.glb]   |   vfx animation <pap> --from x.glb|x.bvh|x.vmd|x.fbx [--clip name] --out new.pap
         var (clipName, motionOut, motionFrom, motionOver) = (Option( "--clip" ) ?? "", Option( "--out" ), Option( "--from" ), Flag( "--overwrite" ));
         var motions = new EditorSession();
         var motionPath = argList[1];
@@ -1567,6 +1572,7 @@ switch( command ) {
         Console.WriteLine( $"{looked} particles, {settings.Count} different settings, {bad} problems" );
         return bad == 0 && looked > 0 ? 0 : 1;
     }
+    case "material": return VfxEditor.Cli.MaterialCommands.Run( argList, json );
     case "template-check": {
         // vfx template-check: every template, as it is and at both ends of size and length, builds without warnings, shows something, and ends
         var (checker, wrong) = (new EditorSession(), 0);

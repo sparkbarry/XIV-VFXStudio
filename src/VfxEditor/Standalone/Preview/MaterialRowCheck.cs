@@ -12,7 +12,7 @@ namespace VfxEditor.Standalone.Preview {
     /// Checks colour rows in the preview on a made-up garment, with the real renderer and no game files: what is marked for a row is
     /// what turns red when the row does, and a click finds that row. Whether the game picks the same rows can only be seen in the game.
     /// </summary>
-    public static class MaterialCheck {
+    public static class MaterialRowCheck {
         public const string Model = "chara/equipment/e9999/model/c0101e9999_top.mdl";
         private const string Folder = "chara/equipment/e9999/";
         public const string New = Folder + "material/v0001/mt_c0101e9999_top_a.mtrl", Old = Folder + "material/v0001/mt_c0101e9999_top_b.mtrl", Skin = Folder + "material/v0001/mt_c0101e9999_top_c.mtrl";
@@ -54,6 +54,7 @@ namespace VfxEditor.Standalone.Preview {
                     var halves = new float[rows.Length == 32 ? 32 : 16];
                     (halves[0], halves[1], halves[2]) = (colour.X, colour.Y, colour.Z);
                     (halves[3], halves[4], halves[5], halves[6]) = (1, 1, 1, 1);
+                    halves[rows.Length == 32 ? 25 : 11] = 0.5f / 64; // the tile, as the game's files have it
                     foreach( var half in halves ) t.Write( ( Half )half );
                 }
                 for( var r = 0; r < ( rows?.Length ?? 0 ); r++ ) {
@@ -129,13 +130,13 @@ namespace VfxEditor.Standalone.Preview {
         public static int Run( Device device, Action<string> say, string pictures = null ) {
             var wrong = 0;
             void Report( bool good, string text ) { if( !good ) wrong++; say( $"{( good ? "PASS" : "FAIL" )}  {text}" ); }
-            var folder = Path.Combine( Path.GetTempPath(), $"vfx-material-check-{Guid.NewGuid():N}" );
+            var folder = Path.Combine( Path.GetTempPath(), $"vfx-material-row-check-{Guid.NewGuid():N}" );
             var (dyeColours, before) = (PreviewDyes.Colour, SceneProps.All.ToList());
             var turn = 0;
 
             CharacterModel Wear( Dictionary<string, byte[]> files ) {
                 var to = Directory.CreateDirectory( Path.Combine( folder, $"{turn++}" ) ).FullName;
-                GameOverlay.Set( files.ToDictionary( f => f.Key, f => { var local = Path.Combine( to, Path.GetFileName( f.Key ) ); File.WriteAllBytes( local, f.Value ); return local; } ), "material-check" );
+                GameOverlay.Set( files.ToDictionary( f => f.Key, f => { var local = Path.Combine( to, Path.GetFileName( f.Key ) ); File.WriteAllBytes( local, f.Value ); return local; } ), "material-row-check" );
                 SceneProps.All.Clear();
                 var prop = SceneProps.Add( Model, files[Model] );
                 prop.Position = Vector3.Zero;

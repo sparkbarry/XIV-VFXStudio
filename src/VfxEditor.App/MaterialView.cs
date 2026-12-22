@@ -42,6 +42,8 @@ internal sealed class MaterialView( PreviewRenderer renderer ) {
         return Rows.Map;
     }
 
+    private static bool IsUsed( RowMap map, int row ) => map.Share( row ) >= 0.00002; // a stray pixel is not a use
+
     /// <summary>Works out what to mark in the picture about to be drawn.</summary>
     /// <param name="stamp">Goes up with every change to an open material.</param>
     public void Update( SceneProp? shown, int stamp ) {
@@ -56,20 +58,23 @@ internal sealed class MaterialView( PreviewRenderer renderer ) {
             if( ImGui.GetFrameCount() > wanted.Until ) Wanted = null;
             else if( FileName( open.Path ).Equals( wanted.File, StringComparison.OrdinalIgnoreCase ) ) { Choose( open.File, wanted.Row ); Wanted = null; }
         }
+        var table = open.File.ColourRows > 0 ? open.File.ColourTable : null;
+        var map = table == null ? null : RowsOf( open.File, stamp );
+        if( table != null ) table.Used = map == null ? null : row => IsUsed( map, row );
         if( !On ) return;
         var materials = shown.Model.Parts.Select( p => p.Material );
         MaterialMark? mark = null;
-        if( open.File.ColorTable is { } table && ImGui.GetFrameCount() - table.SeenAt <= 1 ) {
-            var row = table.HoveredRow >= 0 ? table.HoveredRow : table.ChosenRow;
-            if( row < 0 ) return;
-            if( RowsOf( open.File, stamp ) is not { } map ) Note = "这个材质分不出行：没有 id 贴图，法线贴图里也没有行号¦This material does not say where its rows go: no id texture, and no row numbers in a normal map";
-            else if( map.Share( row ) < 0.00002 ) Note = $"第 #{row} 行没有用在这个材质的贴图上¦Row #{row} is not used by this material's textures";
-            else mark = new( MdlMaterials.Named( materials, open.Path ), map, row );
-        }
-        else if( open.File.ShownTexture is { Length: > 0 } texture ) {
+        if( open.File.ShownTexture is { Length: > 0 } texture ) {
             if( Textured.Texture != texture || Textured.Stamp != stamp || Textured.Model != shown.Model )
                 Textured = (stamp, texture, shown.Model, [.. materials.Distinct().Where( m => MdlMaterials.Find( m, shown.Source ) is { } found && MdlMaterials.Textures( found.Data ).Contains( texture, StringComparer.OrdinalIgnoreCase ) )]);
             if( Textured.Materials.Count < materials.Distinct().Count() ) mark = new( Textured.Materials ); // all of them: nothing to tell apart
+        }
+        if( mark == null && table != null && ImGui.GetFrameCount() - table.SeenAt <= 1 ) {
+            var row = table.HoveredRow >= 0 ? table.HoveredRow : table.ChosenRow;
+            if( row < 0 ) return;
+            if( map == null ) Note = "这个材质分不出行：没有 id 贴图，法线贴图里也没有行号¦This material does not say where its rows go: no id texture, and no row numbers in a normal map";
+            else if( !IsUsed( map, row ) ) Note = $"第 #{row} 行没有用在这个材质的贴图上¦Row #{row} is not used by this material's textures";
+            else mark = new( MdlMaterials.Named( materials, open.Path ), map, row );
         }
         // Out of the way while a colour is being dragged, and a moment after
         var dragging = ImGui.IsMouseDragging( ImGuiMouseButton.Left, 2 ) && ImGui.IsAnyItemActive() && !OverPicture;
@@ -77,7 +82,7 @@ internal sealed class MaterialView( PreviewRenderer renderer ) {
     }
     private bool OverPicture;
 
-    private static void Choose( MtrlFile file, int row ) { if( file.ColorTable?.RowAt( row ) is { } target ) Reveal.Show( target ); }
+    private static void Choose( MtrlFile file, int row ) { if( file.ColourTable?.RowAt( row ) is { } target ) Reveal.Show( target ); }
 
     /// <summary>The mouse over the picture: a click, not a drag, goes to the row that colours what is under it.</summary>
     public void Mouse( SceneProp? shown, Vector2 corner, Vector2 size, bool hovered ) {

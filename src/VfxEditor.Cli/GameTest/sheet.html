@@ -45,10 +45,15 @@ textarea { display: block; width: 100%; margin-top: 6px; padding: 8px 10px; font
   <div id="steps"></div>
   <section>
     <h2>测完了</h2>
-    <p>点下面的按钮，把结果粘贴到对话里，再附上截图和“记录”文件夹里的文件。没测的不用管。</p>
-    <button id="copy" type="button">复制结果</button> <span id="copied" class="soft" role="status"></span>
+    <ol>
+      <li>把截图和录像放进测试文件夹里的“截图”文件夹。</li>
+      <li><button id="copy" type="button">复制结果</button> <span id="copied" class="soft" role="status"></span></li>
+      <li>马上双击测试文件夹里的“打包结果”，把做好的 zip 发给找你测试的人。</li>
+    </ol>
+    <p class="soft">zip 里只有你填的结果、“截图”文件夹里的文件，以及版本号、身上穿的装备和插件状态。除非截图里拍到，否则没有角色名，也没有你电脑上的文件路径。</p>
     <label id="byhand" hidden>浏览器不让复制，请手动全选复制<textarea rows="10" readonly></textarea></label>
   </section>
+  <section><h2>怎么清理干净</h2><ol id="after"></ol></section>
 </main>
 <script>
 const data = "%DATA%";
@@ -67,6 +72,8 @@ for( const line of data.before ) {
     if( part.startsWith( "https://" ) ) Object.assign( make( "a", part, item ), { href: part, target: "_blank", rel: "noopener" } );
     else item.append( part );
 }
+
+for( const line of data.after ) make( "li", line, document.getElementById( "after" ) );
 
 const todo = data.steps.filter( s => !s.missing );
 const count = () => {
@@ -113,7 +120,7 @@ const result = () => [
 ].join( "\n" );
 document.getElementById( "copy" ).onclick = async () => {
   const text = result(), hand = document.getElementById( "byhand" );
-  try { await navigator.clipboard.writeText( text ); document.getElementById( "copied" ).textContent = "已复制"; hand.hidden = true; }
+  try { await navigator.clipboard.writeText( text ); document.getElementById( "copied" ).textContent = "已复制，现在去双击“打包结果”"; hand.hidden = true; }
   catch { hand.hidden = false; hand.lastElementChild.value = text; hand.lastElementChild.select(); }
 };
 
