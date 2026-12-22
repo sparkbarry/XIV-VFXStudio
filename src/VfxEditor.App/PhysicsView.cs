@@ -58,6 +58,7 @@ internal sealed partial class PhysicsView {
         var label = Motions.ElementAtOrDefault( Motion ).Label;
         Motions = [.. PhysicsStage.Motions( path ), .. OpenAnimations()];
         Motion = Math.Max( 0, Motions.FindIndex( m => m.Label == label ) );
+        if( Motions.Count == 0 && PreviewScene.ActorSkeleton != null ) return SkillTimeline.Still( System.IO.Path.GetFileName( path ), 120 ); // standing still, it can be swung all the same
         if( Motions.Count == 0 ) throw new InvalidOperationException( Gui.T( "找不到可以播放的动作¦No animation to play" ) );
         var (_, pap, clip) = Motions[Motion];
         var data = Editing.TryGetValue( pap, out var open ) ? open.ToBytes() : Dalamud.DataManager.GetFile( pap ).Data;
@@ -97,10 +98,11 @@ internal sealed partial class PhysicsView {
     // ===== Toolbar =====
 
     /// <summary>Its part of the toolbar. True when another animation was picked.</summary>
-    public bool Controls( SkillPlayer player ) {
+    /// <param name="parts">With what to draw of the file in the picture.</param>
+    public bool Controls( SkillPlayer player, bool parts = true ) {
         var changed = false;
         ImGui.SetNextItemWidth( 90 * ImGuiHelpers.GlobalScale );
-        if( Gui.BeginCombo( "##motion", Motions[Motion].Label ) ) {
+        if( Motions.Count > 0 && Gui.BeginCombo( "##motion", Motions[Motion].Label ) ) {
             if( ImGui.IsWindowAppearing() ) { // a .pap opened since: its animations too
                 var label = Motions[Motion].Label;
                 Motions = [.. PhysicsStage.Motions( Path ), .. OpenAnimations()];
@@ -109,7 +111,7 @@ internal sealed partial class PhysicsView {
             for( var i = 0; i < Motions.Count; i++ ) if( Gui.Selectable( Motions[i].Label, i == Motion ) ) (Motion, changed) = (i, true);
             ImGui.EndCombo();
         }
-        ImGui.SameLine();
+        if( Motions.Count > 0 ) ImGui.SameLine();
         Gui.Checkbox( "晃一晃¦Shake", ref Shaking );
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "让身体左右晃，看甩动效果¦Swings the body to show the physics" );
         player.Shake = Drag == null && Shaking ? Shake : 0; // holds still while something is placed
@@ -123,6 +125,7 @@ internal sealed partial class PhysicsView {
         ImGui.SetNextItemWidth( 90 * ImGuiHelpers.GlobalScale );
         var wind = MathF.Abs( PhysicsSway.Steady.Z );
         if( Gui.SliderFloat( "##wind", ref wind, 0, 20, "风 %.0f¦wind %.0f" ) ) PhysicsSway.Steady = new Vector3( 0, 0, -wind );
+        if( !parts ) return changed;
         Modern.Flow( "骨链¦Chains" );
         Gui.Checkbox( "骨链¦Chains", ref Strands );
         Modern.Flow( "碰撞体¦Collision" );
@@ -230,10 +233,13 @@ internal sealed partial class PhysicsView {
                 grips.Add( new( chain, i, at, points[i] ) );
             }
         }
+        var heldAt = held.Where( n => skeleton.IndexOf( n ) >= 0 ).Select( n => At( sway.Bone( n ).Translation ) ).OfType<Vector2>().ToList();
+        var centre = heldAt.Count > 0 ? heldAt.Average( p => p.X ) : 0;
         foreach( var name in held ) if( skeleton.IndexOf( name ) >= 0 && At( sway.Bone( name ).Translation ) is { } at ) {
             draw.AddCircleFilled( at, 5, 0xFF000000 );
             draw.AddCircleFilled( at, 4, state.Bones.Contains( name ) || name == BonePick.Shown ? Bright : Beside );
-            Words( draw, at + new Vector2( 9, -9 ), name, state.Bones.Contains( name ) || name == BonePick.Shown ? Bright : Beside );
+            // Names go outwards, so that those of a pair do not run into each other
+            Words( draw, at + new Vector2( at.X < centre - 1 ? -9 - ImGui.CalcTextSize( name ).X : 9, -9 ), name, state.Bones.Contains( name ) || name == BonePick.Shown ? Bright : Beside );
         }
         if( passive ) { draw.PopClipRect(); return; }
         if( BonePick.Waiting ) {

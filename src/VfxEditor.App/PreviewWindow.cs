@@ -840,6 +840,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     private void FollowEditor( (VfxEditor.PhybFormat.PhybFile File, string Path)? physics ) {
         if( !Gui.Modern || FollowGear( Gui.ShownEditor?.Group ) || StaysOnOption( Gui.ShownEditor?.Group ) || Gui.ShownEditor?.Group is not { } front ) return;
         var came = front != FrontWas;
+        if( came && FrontWas == ( object? )Plugin.SklbManager && Physics.Path.Length == 0 ) CharacterSetup.GiveBack(); // the user's own again
         FrontWas = front;
         if( front == ( object? )Plugin.PhybManager ) {
             if( physics is { } open && open.Path != Physics.Path ) PlayPhysics( open.Path );
@@ -851,7 +852,13 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             if( came ) Renderer.ShowCharacters = true;
             if( doc != null && (source, doc.File.Command.Changes) != (SkeletonBones.Source, SkeletonBones.Changes) ) SkeletonBones = (source, doc.File.Command.Changes, [.. doc.File.Bones?.Bones.Select( b => b.Name.Value ) ?? []]);
             // Someone to wear it: standing, when nothing else is playing
-            if( doc != null && ( Skill == null && Runtime == null || came && Physics.Path.Length > 0 ) && SkeletonShown != source ) StandFor( source );
+            if( doc != null && ( Skill == null && Runtime == null || came && Physics.Path.Length > 0 || SkeletonShown.Length > 0 ) && SkeletonShown != source ) {
+                Physics.Close();
+                CharacterSetup.GiveBack();
+                PhysicsStage.Dress( source );
+                StandFor( source );
+            }
+            else if( came && SkeletonShown.Length > 0 && SkeletonShown == source ) PhysicsStage.Dress( source );
         }
         else if( front == ( object? )Plugin.PapManager ) {
             // An animation shows by itself: the one chosen in the editor (the one the file was opened for at first), again
@@ -1113,7 +1120,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         SkeletonShown = source;
         if( StandInBody.On ) {
             if( PreviewScene.ActorSkeleton == null ) CharacterSetup.Current.Apply();
-            Play( source, () => SkillTimeline.Still( source, 120 ) );
+            Play( System.IO.Path.GetFileName( source ), () => SkillTimeline.Still( source, 120 ) );
             if( Skill != null ) Skill.Endless = true;
             return;
         }
@@ -1127,6 +1134,8 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
 
     private static VfxEditor.SklbFormat.SklbFile? OpenSkeleton => Plugin.SklbManager.Managers.Select( m => m.ActiveDocument?.File ).FirstOrDefault( f => f?.Bones != null );
     private bool SkeletonInFront => Gui.Modern && Gui.ShownEditor?.Group == ( object? )Plugin.SklbManager;
+
+    private static bool PhysicsInFront => Gui.Modern && Gui.ShownEditor?.Group == ( object? )Plugin.PhybManager;
 
     /// <summary>With the skeleton editor in front: every bone of the character, those of the open file brighter, the one chosen marked with what it hangs on.</summary>
     private void DrawSkeleton( ImDrawListPtr draw, bool hovered ) {
@@ -1149,13 +1158,17 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             var distance = Vector2.Distance( at, mouse );
             if( distance < best && ( !waiting || BonePick.Fits( name ) ) ) (best, nearest) = (distance, name);
         }
-        void Name( string? name, uint color ) {
-            if( name == null || ScreenOf( caster.Bone( name ) ) is not { } at || skeleton.IndexOf( name ) < 0 ) return;
-            draw.AddText( at + new Vector2( 10, -8 ), 0xC0000000, name );
-            draw.AddText( at + new Vector2( 9, -9 ), color, name );
+        Vector2? Place( string? name ) => name == null || skeleton.IndexOf( name ) < 0 ? null : ScreenOf( caster.Bone( name ) );
+        void Name( string? name, uint color, bool left = false ) {
+            if( Place( name ) is not { } at ) return;
+            at += new Vector2( left ? -9 - ImGui.CalcTextSize( name! ).X : 9, -9 );
+            draw.AddText( at + new Vector2( 1 ), 0xC0000000, name );
+            draw.AddText( at, color, name );
         }
-        Name( above, 0xFF52B8F2 );
-        Name( picked, 0xFFFFB45A );
+        // Side by side, so that they do not run into each other
+        var leftmost = Place( picked ) is { } p1 && Place( above ) is { } p2 && p1.X < p2.X;
+        Name( above, 0xFF52B8F2, !leftmost && above != null && picked != null );
+        Name( picked, 0xFFFFB45A, leftmost );
         if( BonePick.Shown is { } over && skeleton.IndexOf( over ) >= 0 && ScreenOf( caster.Bone( over ) ) is { } there ) { draw.AddCircle( there, 8, 0xFFFFB45A, 0, 2.5f ); Name( over, 0xFFFFB45A ); }
         if( waiting ) draw.AddText( LastCorner + new Vector2( 12, 9 + LabelHeight ), 0xFFFFFFFF, Gui.T( "点一根骨骼，Esc 取消¦Click a bone, Esc to stop" ) );
         if( !hovered || nearest == null ) return;

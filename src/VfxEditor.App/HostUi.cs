@@ -922,13 +922,13 @@ internal sealed unsafe partial class HostUi {
 
     public void OpenExport( string output = null ) => ( Exports ??= new( Hwnd ) ).Open( output );
 
-    /// <summary>Partial skeletons open in the skeleton editor, as they are now; a race's base skeleton is already the character's.</summary>
+    /// <summary>The skeletons open in the skeleton editor, as they are now. Each is named after what it replaces, or where it came from.</summary>
     private static IEnumerable<global::VfxEditor.Standalone.Core.HavokSkeleton> OpenSkeletons() {
         var found = new List<global::VfxEditor.Standalone.Core.HavokSkeleton>();
         foreach( var manager in Plugin.SklbManager?.Managers ?? [] ) foreach( var doc in manager.Documents ) {
             if( doc.File == null ) continue;
-            var source = doc.AutomationSummary()["source"]?.ToString() ?? "";
-            if( source.Replace( "\\", "/" ).Contains( "/skeleton/base/" ) ) continue;
+            var about = doc.AutomationSummary();
+            var source = about["replace"]?.ToString() is { Length: > 0 } replaced ? replaced : about["source"]?.ToString() ?? "";
             try { found.Add( global::VfxEditor.Standalone.Core.HavokSkeleton.FromSklb( doc.File.ToBytes(), source ) ); }
             catch( Exception e ) { Dalamud.Error( $"skeleton {source}: {e.Message}" ); }
         }

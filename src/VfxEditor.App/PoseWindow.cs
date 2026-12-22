@@ -63,8 +63,9 @@ internal sealed partial class PoseWindow {
     public void Draw() {
         var posing = IsOpen && PoseMode;
         preview.PoseMode = posing;
-        preview.Above = IsOpen && ( ShowBones || posing ) ? Overlay : null;
-        preview.UnderPose = IsOpen && Gui.Modern ? Strip : null;
+        var rigging = Gui.Modern && Working is { } working && ( working == ( object? )Plugin.PhybManager || working == ( object? )Plugin.SklbManager ); // the picture is theirs
+        preview.Above = IsOpen && !rigging && ( ShowBones || posing ) ? Overlay : null;
+        preview.UnderPose = IsOpen && Gui.Modern && !rigging ? Strip : null;
         preview.ChosenBone = () => IsOpen && posing && Bone is { } bone && Skeleton is { } own && own.IndexOf( bone ) >= 0 ? preview.Caster?.Bone( bone ) : null;
         preview.Grabbing = () => IsOpen && ( Gizmo.Dragging || IkDrag != null || PointDrag != null || ControllerPress != null || ControllerHovered != null && ImGui.IsMouseDown( ImGuiMouseButton.Left ) );
         if( Skeleton is { } skeleton ) PoseTools.Skeleton = skeleton;

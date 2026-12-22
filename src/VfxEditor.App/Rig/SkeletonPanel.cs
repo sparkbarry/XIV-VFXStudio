@@ -101,10 +101,15 @@ internal sealed class SkeletonPanel {
         if( above.Contains( bone ) ) ImGui.SetNextItemOpen( true );
         var parent = chosen?.Parent == bone;
         ImGui.PushStyleColor( ImGuiCol.Header, Gui.AeSelectedBg );
+        ImGui.PushStyleColor( ImGuiCol.HeaderHovered, bone == chosen ? Gui.AeSelectedBg : Gui.AeInputBg );
         if( parent ) ImGui.PushStyleColor( ImGuiCol.Text, RigUi.RelatedColour );
         var open = ImGui.TreeNodeEx( $"{bone.Name.Value}###{bone.Id}", flags );
         if( parent ) ImGui.PopStyleColor();
-        ImGui.PopStyleColor();
+        ImGui.PopStyleColor( 2 );
+        if( bone == chosen ) {
+            var (row, end) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+            ImGui.GetWindowDrawList().AddRectFilled( row, new Vector2( row.X + 3 * RigUi.S, end.Y ), ImGui.GetColorU32( Gui.AeBlueActive ), 1 );
+        }
         if( ImGui.IsItemClicked( ImGuiMouseButton.Left ) && !ImGui.IsItemToggledOpen() ) Choose( file, state, bone );
         if( bone == chosen && scroll ) ImGui.SetScrollHereY( 0.4f );
         Menu( file, bone );

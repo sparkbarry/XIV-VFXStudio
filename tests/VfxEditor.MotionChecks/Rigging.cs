@@ -206,9 +206,9 @@ internal static class Rigging {
         foreach( var bone in new[] { "j_kami_a", "j_ex_h0101_ke_l", "j_ex_h0101_ke_r" } ) edit.AddChain( body.IndexOf( bone ), PhysicsFeel.All[0] );
         foreach( var part in "fsb" ) foreach( var side in "lr" ) edit.AddChain( body.IndexOf( $"j_sk_{part}_a_{side}" ), PhysicsFeel.All[3] );
         edit.AddChain( body.IndexOf( "n_sippo_a" ), PhysicsFeel.All[2] );
-        foreach( var bone in new[] { "j_kao", "j_kubi", "j_sebo_c", "j_sebo_b", "j_sako_l", "j_sako_r", "j_ude_a_l", "j_ude_a_r", "j_asi_a_l", "j_asi_a_r" } ) edit.AddShape( bone == "j_kao" ? PhybParts.Shape.Sphere : PhybParts.Shape.Capsule, bone );
+        foreach( var bone in new[] { "j_kao", "j_kubi", "j_sebo_c", "j_sebo_b", "j_sako_l", "j_sako_r", "j_ude_a_l", "j_ude_a_r", "j_asi_a_l", "j_asi_a_r" } ) _ = bone == "j_kao" ? edit.AddSphere( body.IndexOf( bone ) ) : ( object )edit.AddCapsule( body.IndexOf( bone ) );
         edit.AddShape( PhybParts.Shape.NormalPlane, "j_sebo_c" );
-        foreach( var chain in PhybParts.ChainsOf( file ).ToList() ) edit.Avoid( chain, chain.Nodes[0].BoneName.Value.Contains( "_sk_" ) ? $"j_asi_a_{chain.Nodes[0].BoneName.Value[^1]}" : "j_kao", true );
+        foreach( var chain in PhybParts.ChainsOf( file ).ToList() ) edit.Avoid( chain, chain.Nodes[0].BoneName.Value.Contains( "_sk_" ) ? $"asi_a_{chain.Nodes[0].BoneName.Value[^1]}" : "kao", true );
         File.WriteAllBytes( Path.Combine( folder, "phy_c0801b0001.phyb" ), file.ToBytes() );
     }
 

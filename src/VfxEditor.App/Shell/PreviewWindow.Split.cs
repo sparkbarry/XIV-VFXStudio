@@ -122,7 +122,7 @@ internal sealed unsafe partial class PreviewWindow {
 
         var focused = !Passive && ImGui.IsWindowFocused( ImGuiFocusedFlags.RootAndChildWindows );
         if( focused && !Tools.Busy && !ImGui.GetIO().WantTextInput ) HandleKeys();
-        if( Skill != null && Physics.Path.Length > 0 ) Physics.Draw( Eye, corner, size, hovered, focused, Passive );
+        if( Skill != null && Physics.Path.Length > 0 && UnderPose == null ) Physics.Draw( Eye, corner, size, hovered, focused, Passive ); // while posing, the bones are the pose's
         if( Skill == null && Runtime != null && !PoseMode ) {
             if( Passive ) Tools.Show( Runtime, Eye, corner, size );
             else Tools.Update( Runtime, corner, size, hovered, focused );

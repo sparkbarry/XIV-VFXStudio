@@ -133,7 +133,7 @@ internal sealed unsafe partial class PreviewWindow {
         if( Physics.Path.Length > 0 && Skill != null ) {
             if( Gui.Button( "退出物理¦Close physics" ) ) { CloseSkill(); return; }
             ImGui.SameLine();
-            if( Physics.Controls( Skill ) ) PlayPhysics( Physics.Path );
+            if( Physics.Controls( Skill, UnderPose == null ) ) PlayPhysics( Physics.Path );
             return;
         }
         if( Space is not SkillWorkspace || Skill == null ) { // there, another is picked in the list on the left
@@ -181,7 +181,7 @@ internal sealed unsafe partial class PreviewWindow {
     private void DrawUnder() {
         var top = ImGui.GetCursorPosY();
         if( UnderPose is { } pose && ( Space is PoseWorkspace || !ShowTransform ) ) pose();
-        else if( ShowTransform && !OnOption ) Transform.Draw();
+        else if( ShowTransform && !OnOption && !SkeletonInFront && !PhysicsInFront ) Transform.Draw();
         if( Skill != null || Space.Skills ) DrawSkillRow();
         if( PickSkill ) { PickSkill = false; SearchSkills(); Gui.OpenPopup( "##skills" ); }
         SkillPicker();

@@ -9,6 +9,7 @@ namespace VfxEditor.App;
 /// preview (the dropper). Whatever draws bones in a picture calls <see cref="Offer"/> with the one clicked while <see cref="Waiting"/>.
 /// </summary>
 internal static class BonePick {
+    private static Vector2 Below; // the field, for its list
     private static uint Owner, Listing;
     private static string? Taken;
     private static int Seen;
@@ -58,6 +59,7 @@ internal static class BonePick {
         var wide = MathF.Max( 40 * s, width - dropper - 3 * s );
         if( ImGui.Button( $"{VfxEditor.Standalone.Editor.Pages.Fit( text, wide - 12 * s )}###open", new Vector2( wide, 0 ) ) ) {
             ImGui.OpenPopup( "##bones" );
+            Below = new Vector2( ImGui.GetItemRectMin().X, ImGui.GetItemRectMax().Y + 2 * s );
             Words = "";
             Cancel();
         }
@@ -73,6 +75,7 @@ internal static class BonePick {
         if( mine ) ImGui.PopStyleColor();
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "吸管：点一下，再到画面里点要用的骨骼（Esc 取消）¦Dropper: click it, then the bone in the picture (Esc to stop)" );
 
+        ImGui.SetNextWindowPos( Below, ImGuiCond.Appearing );
         ImGui.SetNextWindowSizeConstraints( new Vector2( MathF.Max( width, 240 * s ), 0 ), new Vector2( 460 * s, 420 * s ) );
         if( ImGui.BeginPopup( "##bones" ) ) {
             if( List( bone, known, fits, none ) is { } chosen ) { result = chosen; ImGui.CloseCurrentPopup(); }

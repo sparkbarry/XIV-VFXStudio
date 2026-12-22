@@ -17,6 +17,7 @@ internal sealed partial class PhysicsView {
         public readonly List<string> Bones = []; // bones, when no part is chosen
         public readonly HashSet<object> Hidden = new( ReferenceEqualityComparer.Instance ), Solo = new( ReferenceEqualityComparer.Instance ), Apart = new( ReferenceEqualityComparer.Instance ); // Apart: pairs not edited together
         public readonly HashSet<PhybParts.Shape> Kinds = []; // only these are listed; none: all
+        public List<object> Listed = []; // in the order they are listed, for Shift
         public string Find = "";
         public object? Anchor, ScrollTo;
 
@@ -173,7 +174,7 @@ internal sealed partial class PhysicsView {
 
         if( ImGui.BeginChild( "##parts" ) ) {
             var words = state.Find.Trim();
-            var seen = new List<object>(); // in the order they are listed, for Shift
+            var seen = new List<object>();
             bool Found( params string[] texts ) => words.Length == 0 || texts.Any( t => t.Contains( words, StringComparison.OrdinalIgnoreCase ) );
 
             var chains = state.Chains.Where( r => Found( r.Name, Gui.T( r.Area ), RigUi.Meaning( PhybParts.NameOf( r.Part ) ), string.Join( ' ', PhybParts.Bones( r.Part ).Select( b => b.Value ) ) ) ).ToList();
@@ -219,6 +220,7 @@ internal sealed partial class PhysicsView {
                 }
             }
             if( words.Length > 0 && seen.Count == 0 ) Modern.Hint( $"没有找到“{words}”¦Nothing like \"{words}\"" );
+            state.Listed = seen;
             // Room below to click on nothing
             if( ImGui.IsWindowHovered() && ImGui.IsMouseClicked( ImGuiMouseButton.Left ) && !ImGui.IsAnyItemHovered() ) Pick( file, null );
             if( ImGui.IsWindowFocused() && !ImGui.GetIO().WantTextInput ) ListKeys( file, state );
@@ -248,7 +250,9 @@ internal sealed partial class PhysicsView {
             if( y < 0 || y > ImGui.GetWindowHeight() - RigUi.LineHeight ) ImGui.SetScrollHereY( 0.4f );
         }
         var (clicked, button, over) = RigUi.Line( $"{RuntimeHelpers.GetHashCode( row.Part )}", icon, row.Name, detail, mark, hidden || state.Solo.Count > 0 && !solo && drawn, buttons );
-        if( ImGui.BeginPopupContextItem( $"##menu{RuntimeHelpers.GetHashCode( row.Part )}" ) ) {
+        var menu = $"##menu{RuntimeHelpers.GetHashCode( row.Part )}";
+        if( over && ImGui.IsMouseReleased( ImGuiMouseButton.Right ) ) ImGui.OpenPopup( menu ); // the last item is one of the row's buttons
+        if( ImGui.BeginPopup( menu ) ) {
             if( ImGui.IsWindowAppearing() && !parts.Any( state.Picked.Contains ) ) Pick( file, row.Part, false );
             PartMenu( file, row.Part );
             ImGui.EndPopup();
@@ -257,8 +261,8 @@ internal sealed partial class PhysicsView {
         if( button == 0 ) { foreach( var part in parts ) if( solo ) state.Solo.Remove( part ); else state.Solo.Add( part ); }
         if( button == 1 ) { foreach( var part in parts ) if( hidden ) state.Hidden.Remove( part ); else state.Hidden.Add( part ); }
         if( !clicked ) return;
-        if( ImGui.GetIO().KeyShift && state.Anchor is { } from && seen.FindIndex( x => state.RowOf( x )?.Holds( from ) ?? x == from ) is >= 0 and var start ) {
-            foreach( var part in seen.Skip( start ) ) if( !state.Picked.Contains( part ) ) state.Picked.Add( part );
+        if( ImGui.GetIO().KeyShift && state.Anchor is { } from && state.Listed.FindIndex( x => state.RowOf( x )?.Holds( from ) ?? x == from ) is >= 0 and var start && state.Listed.IndexOf( row.Part ) is >= 0 and var last ) {
+            foreach( var part in state.Listed[Math.Min( start, last )..( Math.Max( start, last ) + 1 )] ) if( !state.Picked.Contains( part ) ) state.Picked.Add( part );
             state.Picks++;
         }
         else if( parts.Length > 1 && ImGui.GetIO().KeyCtrl && parts.FirstOrDefault( state.Picked.Contains ) is { } there ) Pick( file, there, true );
