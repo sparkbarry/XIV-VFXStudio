@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using VfxEditor;
+using VfxEditor.Cli;
 using VfxEditor.Standalone.Core;
 using VfxEditor.Utils;
 
@@ -59,8 +60,12 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx template [id] [--main #rrggbb --accent #rrggbb --size 1 --length 1] [--replaces path] [--out x.pmp|x.avfx] [--render x.png]   start from a ready-made effect; no id lists them
           vfx project <vfxproj> [--out x.pmp]   show a project, or make a mod from it
           vfx skills <name>                   find skills by name or job
-          vfx swap [kind] [what changes] [what it becomes | model.mdl] [--from kind] [--out <pmp>]   replace the model of gear, a minion or a mount
+          vfx swap [kind] [what changes] [what it becomes | model.mdl|.glb|.fbx] [--from kind] [--out <pmp>]   replace the model of gear, a minion or a mount
           vfx parts <kind> <name> [files or folder…] [--export <folder>] [--out <pmp>]   its models, materials and textures; put files of your own in their place by name
+          vfx model build <in.glb|in.fbx> <out.mdl> [--for <game path>] [--like <model>] [--bone <bone>]   a new model from Blender: its own meshes, weights and materials
+          vfx model box <out.glb> [--bone j_kao] [--size 0.2]   the smallest thing to try that with
+          vfx model test-mod <out.pmp> [--item <gear>] [--garment]   a mod with that box, or with a garment made anew, to look at in the game
+          vfx model compare <a.mdl> <b.mdl>   how far two models differ
           vfx replace <skill>=<other>[:motion|:effects]... [--out <pmp> --name <name>]   make a skill look like another
           vfx check <path>...                 the checks an export runs
           vfx mod <pmp> [text] [--ext avfx]   list a mod's files by option
@@ -205,6 +210,9 @@ if( argList[0] == "update" ) {
             return 1;
     }
 }
+
+// Without the game these need no graphics device either, so they run anywhere
+if( gamePath == null && ModelCommands.Handles( argList ) ) return ModelCommands.Run( argList );
 
 Plugin.Initialize( new StandaloneOptions {
     RootLocation = AppContext.BaseDirectory,
@@ -447,6 +455,8 @@ switch( command ) {
         Console.WriteLine( $"wrote {outPath} ({result.Png.Length} bytes)" );
         return 0;
     }
+    case "model" or "model-check" when ModelCommands.Handles( argList ):
+        return ModelCommands.Run( argList );
     case "model" when rest.Count >= 3 && rest[0] == "export": {
         // vfx model export <mdl path or game path> <out.glb>: the model for Blender, each vertex numbered
         var data = FormatRegistry.ReadBytes( rest[1], out _ );
@@ -1692,7 +1702,7 @@ switch( command ) {
         return exported["ok"]!.GetValue<bool>() ? 0 : 2;
     }
     case "swap": {
-        // vfx swap <kind> <what changes> <what it becomes | model.mdl> [--out x.pmp]; vfx swap <kind> [text] lists
+        // vfx swap <kind> <what changes> <what it becomes | model.mdl, .glb or .fbx> [--out x.pmp]; vfx swap <kind> [text] lists
         if( rest.Count < 3 ) {
             var text = rest.Count > 1 ? rest[1] : "";
             foreach( var (id, name) in ModelSwap.Kinds.Where( k => rest.Count == 0 ) ) Console.WriteLine( $"{id,-10} {name}" );
@@ -1700,6 +1710,7 @@ switch( command ) {
             return 0;
         }
         var target = ModelSwap.Find( rest[0], rest[1] );
+        if( File.Exists( rest[2] ) && ModelCommands.Makes( rest[2] ) ) rest[2] = ModelCommands.ForSwap( target, rest[2], Option( "--blender" ) );
         var made = File.Exists( rest[2] ) ? ModelSwap.Apply( target, rest[2] ) : ModelSwap.Apply( target, ModelSwap.Find( Option( "--from" ) ?? rest[0], rest[2] ) );
         Console.WriteLine( $"{made.Target.Name} -> {made.SourceName}: {made.Files.Count} files, {made.Settings.Count} settings" );
         foreach( var f in made.Files ) Console.WriteLine( $"  {f.Key}  {f.Value.Length}" );

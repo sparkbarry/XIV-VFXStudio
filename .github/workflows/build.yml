@@ -62,4 +62,5 @@ jobs:
           Check "bundled files read and write back unchanged" { & $vfx --game "$env:RUNNER_TEMP\no-game" roundtrip src/VfxEditor/Files/default_vfx.avfx src/VfxEditor/Files/default_weapon.avfx src/VfxEditor/Files/default_pap_tmb.tmb } 'identical: 3'
           Check "circle movement on curves" { & $vfx --game "$env:RUNNER_TEMP\no-game" circle-check } 'radius off by'
           Check "problem report" { & $vfx --game "$env:RUNNER_TEMP\no-game" report --out "$env:RUNNER_TEMP\report.zip" } 'files\)'
+          Check "new models from glTF" { & $vfx --game "$env:RUNNER_TEMP\no-game" model-check } 'models from glTF: 0 problems'
           if ($failed -gt 0) { throw "$failed check(s) failed" }

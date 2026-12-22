@@ -47,7 +47,7 @@ namespace VfxEditor.Formats.MdlFormat {
     }
 
     public class MdlFile : FileManagerFile {
-        public readonly ModelDeferredInstance MeshInstance = new();
+        public readonly ModelDeferredInstance MeshInstance = Plugin.DirectXManager == null ? null : new(); // reading a file needs no device
 
         public const uint VERSION_6 = 0x01000006; // Updated dawntrail model
 
