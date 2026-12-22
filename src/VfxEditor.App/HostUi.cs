@@ -70,6 +70,7 @@ internal sealed unsafe partial class HostUi {
             Preview.Staging = Staging;
             Preview.Material.Open = OpenMaterial;
         }
+        if( Preview != null ) Preview.Selection.Keep = () => Shelf.Mine.Keep();
         Start = new StartPage( this );
         Updates = new UpdateUi( Notify, () => QuitRequested = true );
         Updates.StartAutoCheck();
@@ -480,7 +481,7 @@ internal sealed unsafe partial class HostUi {
     private EffectShelf? Presets;
 
     internal void ShowPresets( bool open ) {
-        ( Presets ??= new( this, new( Preview.Selection ) ) ).IsOpen = open;
+        Shelf.IsOpen = open;
         if( open ) Gui.ToFront( EffectShelf.Title );
     }
 
@@ -1362,6 +1363,7 @@ internal sealed unsafe partial class HostUi {
         if( path.EndsWith( ".vfxproj", StringComparison.OrdinalIgnoreCase ) || path.EndsWith( ".vfxworkspace", StringComparison.OrdinalIgnoreCase ) ) { Projects.Open( path ); return; }
         if( path.EndsWith( ".pmp", StringComparison.OrdinalIgnoreCase ) ) { OpenMod( path ); return; }
         if( path.EndsWith( ".json", StringComparison.OrdinalIgnoreCase ) ) { OpenSpec( path ); return; }
+        if( path.EndsWith( PresetLibrary.Extension, StringComparison.OrdinalIgnoreCase ) ) { Start.Dismiss(); Shelf.Mine.Import( path ); return; }
         if( IsTexture( path ) ) {
             OpenTexture( path );
             Recent.Record( path, "local" );
@@ -1447,7 +1449,7 @@ internal sealed unsafe partial class HostUi {
     }
 
     internal bool OpenLocalFileDialog() {
-        var path = NativeDialogs.OpenFile( Hwnd, "FFXIV 文件与工程¦FFXIV files & projects", "*.vfxproj;*.vfxworkspace;*.pmp;*.avfx;*.tmb;*.pap;*.scd;*.eid;*.atch;*.uld;*.phyb;*.sklb;*.skp;*.kdb;*.pbd;*.shpk;*.shcd;*.mtrl;*.mdl;*.atex;*.tex;*.json" );
+        var path = NativeDialogs.OpenFile( Hwnd, "FFXIV 文件与工程¦FFXIV files & projects", "*.vfxproj;*.vfxworkspace;*.vfxpreset;*.pmp;*.avfx;*.tmb;*.pap;*.scd;*.eid;*.atch;*.uld;*.phyb;*.sklb;*.skp;*.kdb;*.pbd;*.shpk;*.shcd;*.mtrl;*.mdl;*.atex;*.tex;*.json" );
         if( path == null ) return false;
         OpenLocalFile( path );
         return true;

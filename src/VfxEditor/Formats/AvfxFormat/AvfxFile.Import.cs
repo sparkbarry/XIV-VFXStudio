@@ -44,12 +44,18 @@ namespace VfxEditor.AvfxFormat {
                 List<string> renames = [];
 
                 for( var i = 0; i < numberOfItems; i++ ) {
-                    renames.Add( FileUtils.ReadString( reader ) );
+                    renames.Add( ReadName( reader ) );
                 }
 
                 reader.BaseStream.Position = dataOffset;
                 Import( reader, dataSize, hasDependencies, renames );
             }
+        }
+
+        private static string ReadName( BinaryReader reader ) {
+            var bytes = new List<byte>();
+            for( byte b; ( b = reader.ReadByte() ) != 0; ) bytes.Add( b );
+            return System.Text.Encoding.UTF8.GetString( [.. bytes] );
         }
 
         public void Import( BinaryReader reader, int size, bool hasDependencies, List<string> renames ) {
