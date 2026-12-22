@@ -23,11 +23,13 @@ namespace VfxEditor.Standalone.Core {
             public float Strength;
             /// <summary>Metres a second it moves and degrees a second it turns while it can be seen; metres across of the largest one.</summary>
             public float Speed, Turn, Size;
+            /// <summary>Metres a second it goes up, less than 0 when it falls.</summary>
+            public float Climb;
             /// <summary>The middle height, over all the time it can be seen.</summary>
             public float Height;
             public bool Seen => First >= 0;
 
-            internal double Weight, HeightSum, SpeedSum, TurnSum, Moved;
+            internal double Weight, HeightSum, SpeedSum, ClimbSum, TurnSum, Moved;
             internal Vector3 ColourSum;
             internal double StrengthSum;
             internal int States;
@@ -69,6 +71,7 @@ namespace VfxEditor.Standalone.Core {
             var runtime = new AvfxRuntime( file );
             runtime.Scene.TargetDistance = targetDistance;
             var before = new Dictionary<ParticleState, (Vector3 Place, Vector3 Along)>( ReferenceEqualityComparer.Instance as IEqualityComparer<ParticleState> );
+            var counted = new HashSet<ParticleState>( ReferenceEqualityComparer.Instance as IEqualityComparer<ParticleState> );
             var limit = Math.Clamp( Math.Max( Watched, adjust.LongestPart() + main.Timelines.SelectMany( t => t.Items ).Select( i => ( int )i.StartTime.Value ).DefaultIfEmpty( 0 ).Max() + 60 ), Watched, Longest );
             while( !runtime.Finished && runtime.Time < limit ) {
                 runtime.Step();
@@ -88,9 +91,10 @@ namespace VfxEditor.Standalone.Core {
                     now[index] += sparks;
                     if( part.First < 0 ) part.First = frame;
                     part.Last = frame;
-                    if( !before.TryGetValue( p, out var was ) ) part.Total += sparks;
-                    else {
+                    if( counted.Add( p ) ) part.Total += sparks; // many are born invisible and fade in
+                    if( before.TryGetValue( p, out var was ) ) {
                         part.SpeedSum += ( p.Position - was.Place ).Length() * 30;
+                        part.ClimbSum += ( p.Position.Y - was.Place.Y ) * 30;
                         part.TurnSum += MathF.Acos( Math.Clamp( Vector3.Dot( along, was.Along ), -1, 1 ) ) * 180 / MathF.PI * 30;
                         part.Moved++;
                     }
@@ -116,7 +120,7 @@ namespace VfxEditor.Standalone.Core {
                 part.Colour = part.ColourSum / ( float )part.Weight;
                 part.Strength = ( float )( part.StrengthSum / part.States );
                 part.Height = ( float )( part.HeightSum / part.Weight );
-                if( part.Moved > 0 ) (part.Speed, part.Turn) = (( float )( part.SpeedSum / part.Moved ), ( float )( part.TurnSum / part.Moved ));
+                if( part.Moved > 0 ) (part.Speed, part.Climb, part.Turn) = (( float )( part.SpeedSum / part.Moved ), ( float )( part.ClimbSum / part.Moved ), ( float )( part.TurnSum / part.Moved ));
             }
             var palette = adjust.ReadPalette( load );
             (measure.Main, measure.Accent) = (palette.Main, palette.Accent);

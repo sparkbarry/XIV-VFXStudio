@@ -23,6 +23,9 @@ namespace VfxEditor.Standalone.Core {
             if( Get( id ) is { File: AvfxFile file } doc ) doc.Begun = MomentOf( file );
         }
 
+        /// <summary>From now on "begun" is another effect: how it was somewhere else, such as in an earlier project.</summary>
+        public void CompareWith( string id, byte[] data ) => On( () => { lock( Lock ) { Follow(); Get( id ).Begun = new( data, null ); return true; } } );
+
         // ===== Changing =====
 
         public const float DarkestTimes = 0.05f, BrightestTimes = 10;
@@ -30,7 +33,8 @@ namespace VfxEditor.Standalone.Core {
         /// <summary>Changes an open effect as a whole, as one undo step. What is left out stays.</summary>
         /// <param name="main">What its main colour becomes. Shades of it follow, white and grey stay.</param>
         /// <param name="brightness">Times as bright.</param>
-        public JsonObject Adjust( string id, Vector3? main = null, Vector3? accent = null, float size = 1, float length = 1, float brightness = 1 ) => Run( () => {
+        /// <param name="delay">Frames it starts later, or earlier when less than 0.</param>
+        public JsonObject Adjust( string id, Vector3? main = null, Vector3? accent = null, float size = 1, float length = 1, float brightness = 1, int delay = 0 ) => Run( () => {
             var file = Effect( id );
             var adjust = new EffectAdjust( file );
             static void Within( float value, float low, float high, string what ) {
@@ -39,7 +43,10 @@ namespace VfxEditor.Standalone.Core {
             Within( size, EffectTemplates.SmallestSize, EffectTemplates.LargestSize, "size" );
             Within( length, EffectTemplates.ShortestLength, adjust.Longest, "length" );
             Within( brightness, DarkestTimes, BrightestTimes, "brightness" );
+            var starts = file.Main.Schedulers.SelectMany( s => s.Items ).Select( i => i.StartTime ).ToList();
+            if( delay != 0 && ( starts.Count == 0 || starts.Min( s => s.Value ) + delay is < 0 or > 3600 ) ) throw new ArgumentException( $"delay: {delay}，现在从第 {starts.Select( s => s.Value ).DefaultIfEmpty( 0 ).Min()} 帧开始 / it starts at that frame now" );
             var from = adjust.ReadPalette( TextureOf );
+            if( accent != null && from.Accent == null ) adjust.Warnings.Add( "没有找到第二色，accent 没有用上；单独改一个粒子的颜色用 vfx_batch / no second colour was found, accent was not used; vfx_batch recolours single particles" );
             var painted = new List<string>();
             bool changed;
             try {
@@ -57,6 +64,7 @@ namespace VfxEditor.Standalone.Core {
                     adjust.Resize( size );
                     adjust.Stretch( length );
                     adjust.Brighten( brightness );
+                    if( delay != 0 ) foreach( var start in starts ) start.Value += delay;
                     if( length != 1 ) EffectRepair.RaiseLimits( file, true ); // shorter intervals can round to more at once
                 } );
             }
@@ -64,8 +72,9 @@ namespace VfxEditor.Standalone.Core {
                 foreach( var texture in painted ) SkillReplace.Take( texture );
                 throw;
             }
+            var to = adjust.ReadPalette( TextureOf );
             return Wire.Success( new JsonObject {
-                ["changed"] = changed, ["mainWas"] = Named( from.Main ), ["accentWas"] = from.Accent is { } second ? Named( second ) : null,
+                ["changed"] = changed, ["main"] = Named( to.Main ), ["accent"] = to.Accent is { } other ? Named( other ) : null, ["mainWas"] = Named( from.Main ), ["accentWas"] = from.Accent is { } second ? Named( second ) : null,
                 ["paintedTextures"] = new JsonArray( [.. painted.Select( p => ( JsonNode )p )] ), ["warnings"] = new JsonArray( [.. adjust.Warnings.Select( w => ( JsonNode )w )] ), ["document"] = Summary( Get( id ) ),
             } );
         } );
@@ -88,8 +97,8 @@ namespace VfxEditor.Standalone.Core {
             ["main"] = Named( m.Main ), ["accent"] = m.Accent is { } a ? Named( a ) : null, ["light"] = Round( light, 4 ), ["mostParticles"] = m.Most,
         };
 
-        private static JsonObject Describe( EffectMeasure.Part p ) => p.Seen ? new() {
-            ["node"] = $"particle:{p.Index}", ["name"] = p.Name, ["kind"] = p.Kind, ["frames"] = $"{p.First}-{p.Last}", ["colour"] = Named( p.Colour ), ["strength"] = Round( p.Strength ),
+        private static JsonObject Describe( EffectMeasure.Part p, AvfxFile file ) => p.Seen ? new() {
+            ["node"] = $"particle:{p.Index}", ["from"] = string.Join( ", ", file.Main.Emitters.Where( e => e.Particles.Any( i => i.ParticleSelect.Selected == file.Main.Particles[p.Index] ) ).Select( e => $"emitter:{e.GetIdx()}" ) ), ["name"] = p.Name, ["kind"] = p.Kind, ["frames"] = $"{p.First}-{p.Last}", ["colour"] = Named( p.Colour ), ["strength"] = Round( p.Strength ),
             ["metres"] = Round( p.Size ), ["height"] = Round( p.Height ), ["atOnce"] = p.Most, ["altogether"] = p.Total, ["metresPerSecond"] = Round( p.Speed ), ["degreesPerSecond"] = Round( p.Turn, 0 ),
         } : new() { ["node"] = $"particle:{p.Index}", ["name"] = p.Name, ["kind"] = p.Kind, ["seen"] = false };
 
@@ -181,15 +190,15 @@ namespace VfxEditor.Standalone.Core {
                     if( before != null ) {
                         info["before"] = Describe( before, lights[0] );
                         info["change"] = new JsonObject {
-                            ["length"] = Ratio( before.Frames, after.Frames ), ["size"] = Ratio( before.Size, after.Size ), ["light"] = Ratio( lights[0], lights[^1] ), ["startsLaterByFrames"] = after.First - before.First,
+                            ["length"] = Ratio( before.Frames - before.First, after.Frames - after.First ), ["size"] = Ratio( before.Size, after.Size ), ["light"] = Ratio( lights[0], lights[^1] ), ["startsLaterByFrames"] = after.First - before.First,
                             ["main"] = Same( before.Main, after.Main ), ["accent"] = Same( before.Accent, after.Accent ), ["parts"] = new JsonArray( [.. Changes( before, after ).Select( c => ( JsonNode )c )] ),
                         };
                     }
-                    if( parts ) info["parts"] = new JsonArray( [.. after.Parts.Select( p => ( JsonNode )Describe( p ) )] );
+                    if( parts ) info["parts"] = new JsonArray( [.. after.Parts.Select( p => ( JsonNode )Describe( p, file ) )] );
                     info["problems"] = new JsonArray( [.. Problems( doc, now.Data, before, after ).Select( p => ( JsonNode )p )] );
                     info["view"] = view;
                     info["light"] = GameLook.Find( light )?.Id ?? "off";
-                    info["note"] = "近似预览，每秒 30 帧；颜色只按夜晚校准过，白天和室内会有差别 / approximate preview, 30 frames a second; its colours are matched to the game at night only";
+                    info["note"] = "近似预览，每秒 30 帧；颜色只按夜晚校准过，白天和室内会有差别。light 是画面里的总光量，变大也会增加；随机摆放的粒子每次略有不同 / approximate preview, 30 frames a second; its colours are matched to the game at night only. light is all of it in the picture, so a larger effect has more; what is placed at random differs a little after a change";
                     doc.Looked = now;
                     return new RenderResult( info, FrameCapture.EncodePng( sheetWidth, sheetHeight, sheet ) );
                 }

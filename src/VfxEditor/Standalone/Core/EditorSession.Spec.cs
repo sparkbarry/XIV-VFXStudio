@@ -63,7 +63,10 @@ namespace VfxEditor.Standalone.Core {
             foreach( var warning in read.Warnings ) data["warnings"]!.AsArray().Add( warning );
             var opened = Get( data["document"]!["id"]!.GetValue<string>() );
             opened.Made = true;
-            foreach( var old in earlier.Where( d => d != opened && d.SourcePath == opened.SourcePath ) ) Data( Close( old.Id ) );
+            foreach( var old in earlier.Where( d => d != opened && d.SourcePath == opened.SourcePath ) ) {
+                opened.Looked ??= old.Looked; // so that "last" compares with the one before
+                Data( Close( old.Id ) );
+            }
             return made;
         }
 

@@ -60,6 +60,9 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx spec <json> [--out x.pmp|x.avfx] [--render x.png]   build an effect described by Blender
           vfx spec <effect.avfx> --out x.json   take an effect's meshes and their movement to Blender
           vfx template [id] [--main #rrggbb --accent #rrggbb --size 1 --length 1] [--replaces path] [--out x.pmp|x.avfx] [--render x.png]   start from a ready-made effect; no id lists them
+          vfx adjust <effect.avfx> [--main #rrggbb --accent #rrggbb --size 1 --length 1 --brightness 1 --delay 0] [--picture x.png] [--out x.pmp|x.avfx]   change a whole effect; the picture has it before and after
+          vfx effect-guide [textures]         how to write an effect description, for people and AI clients
+          vfx ai-eval start <folder> | score <folder> | check   ten requests for an AI client and whether it got them right (tests/ai-eval.py runs one)
           vfx material <mtrl> [--show all|common|changed|file] [--preset <name> [--fill]] [--set <id>=1,2,3] [--key <id>=<value>] [--texture <sampler>=<path>] [--reset <id>|all] [--out x.mtrl|x.pmp]   everything its shader takes, with defaults; change it or put it back
           vfx material presets | save <mtrl> --name <name>   ready-made materials, and your own
           vfx material collect [--out vfx-materials.json.gz]   the settings of the game's materials in one file, to count elsewhere; changes nothing
@@ -262,6 +265,7 @@ if( command != "mcp" && !json && Environment.GetEnvironmentVariable( "VFXSTUDIO_
 
 switch( command ) {
     case "mcp": {
+        if( Flag( "--stand-in" ) ) EffectStandIn.Use(); // for tests without the game
         // When the desktop editor is running, the client works on what is open there.
         if( !Flag( "--headless" ) ) {
             using var editor = new System.IO.Pipes.NamedPipeClientStream( ".", "ffxiv-vfx-editor", System.IO.Pipes.PipeDirection.InOut, System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly );
@@ -1577,6 +1581,7 @@ switch( command ) {
     case "effect-guide": return EffectCommands.Guide( rest.FirstOrDefault() ?? "" );
     case "adjust": return EffectCommands.Adjust( rest.FirstOrDefault() ?? throw new ArgumentException( "vfx adjust <effect.avfx>" ), Option, Flag( "--overwrite" ) );
     case "ai-check": return EffectCommands.Check( Option( "--out" ) );
+    case "ai-eval": return AiEval.Run( argList.Skip( 1 ).ToList(), !Flag( "--no-pictures" ) );
     case "template-check": {
         // vfx template-check: every template, as it is and at both ends of size and length, builds without warnings, shows something, and ends
         var (checker, wrong) = (new EditorSession(), 0);

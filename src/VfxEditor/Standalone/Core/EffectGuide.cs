@@ -14,13 +14,13 @@ namespace VfxEditor.Standalone.Core {
             Editor for Final Fantasy XIV visual effects (.avfx). Nothing here writes to the game; exports are mod packs. Answer in the user's language.
 
             Changing an effect:
-            1. vfx_open it (or vfx_documents for what is open), then vfx_look: a row of pictures, and every particle with its name, colour, size, times and speed.
-            2. Change it. Colour, size, length and brightness of the whole: vfx_adjust. One part: vfx_inspect that particle or emitter, then vfx_set, vfx_curve or vfx_batch; vfx_remove_node takes a part out. Change what was asked for and leave the rest.
+            1. vfx_open it, or vfx_open_project for a .vfxproj (vfx_documents lists what is open), then vfx_look: a row of pictures, and every particle with its name, colour, size, times and speed.
+            2. Change it. Colour, size, length, brightness and start of the whole: vfx_adjust. One part: vfx_inspect that particle or emitter, then vfx_set, vfx_curve or vfx_batch; vfx_remove_node takes a part out, its emitter ("from" in vfx_look) with it. How many: CreateInterval (frames between copies) and CreateCount of the emitter, with vfx_curve. Change what was asked for and leave the rest.
             3. vfx_look again: before above, now below, and the differences in numbers. Check them against every point of the request, and that "problems" is empty. vfx_undo and change again until it fits.
             4. Say what changed and what you could not check. The preview is close, not exact, and its colours are matched to the game at night only.
 
             Making an effect: vfx_list_templates and vfx_make_template or vfx_apply_preset when one fits; otherwise vfx_effect_guide, then vfx_make_effect with a description (vfx_template_spec gives a template's, to start from). Then look and change as above.
-            Handing it over: vfx_replace_skill or a game path in "replaces" says what it stands in for; vfx_export_mod writes the pack and runs the checks.
+            Handing it over: vfx_replace_skill or a game path in "replaces" says what it stands in for; vfx_export_mod writes the pack and runs the checks. vfx_save_project keeps the work to go on with.
             """;
 
         private static string Path => System.IO.Path.Combine( Plugin.RootLocation ?? AppContext.BaseDirectory, "Files", "effect-format.md" );

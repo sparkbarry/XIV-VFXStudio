@@ -67,7 +67,7 @@ namespace VfxEditor.Standalone.Core {
             return ValueFields[type] = found;
         }
 
-        private static bool Holds( Type type ) => typeof( AvfxBase ).IsAssignableFrom( type ) || typeof( ParsedBase ).IsAssignableFrom( type ) || typeof( GenericItem ).IsAssignableFrom( type ) || type == typeof( AvfxCurveKey ) || type == typeof( AvfxVertex ) || type == typeof( UiEmitVertex ) || type == typeof( AvfxEmitVertex );
+        private static bool Holds( Type type ) => typeof( AvfxBase ).IsAssignableFrom( type ) || typeof( ParsedBase ).IsAssignableFrom( type ) || typeof( GenericItem ).IsAssignableFrom( type ) || type == typeof( AvfxSchedulerItem ) || type == typeof( AvfxCurveKey ) || type == typeof( AvfxVertex ) || type == typeof( UiEmitVertex ) || type == typeof( AvfxEmitVertex );
 
         private static FieldInfo[] FieldsOf( Type type ) {
             if( Inside.TryGetValue( type, out var known ) ) return known;

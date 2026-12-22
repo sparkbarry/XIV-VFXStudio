@@ -213,11 +213,12 @@ public sealed class McpTools( EditorSession session ) {
     }
 
     [McpServerTool( Name = "vfx_adjust", Destructive = false, OpenWorld = false )]
-    [Description( "Change an open effect as a whole: colour, size, length, brightness, together one undo step. Shades follow their colour; white and what is left out stay. Use it before editing single parameters / 整体改特效的颜色、大小、时长、亮度，合为一步撤销；没写的不变" )]
+    [Description( "Change an open effect as a whole: colour, size, length, brightness, start, together one undo step. Every shade keeps its distance from the main colour, so check the parts with vfx_look and set those that land elsewhere with vfx_batch; white and what is left out stay. size also scales heights and speeds, length also slows or speeds up all movement / 整体改特效的颜色、大小、时长、亮度、开始时间，合为一步撤销；没写的不变" )]
     public string Adjust( string documentId,
         [Description( "New main colour: #rrggbb / 新的主色" )] string main = "", [Description( "New second colour / 新的第二色" )] string accent = "",
-        [Description( "Times as large now, 0.2 to 5" )] float size = 1, [Description( "Times as long now: 0.5 plays it in half the time" )] float length = 1, [Description( "Times as bright now, 0.05 to 10" )] float brightness = 1 ) {
-        try { return Out( session.Adjust( documentId, EffectTemplates.ParseColour( main ), EffectTemplates.ParseColour( accent ), size, length, brightness ) ); }
+        [Description( "Times as large now, 0.2 to 5" )] float size = 1, [Description( "Times as long now: 0.5 plays it in half the time" )] float length = 1, [Description( "Times as bright now, 0.05 to 10" )] float brightness = 1,
+        [Description( "Frames it starts later, 30 a second / 整体晚多少帧出现" )] int delay = 0 ) {
+        try { return Out( session.Adjust( documentId, EffectTemplates.ParseColour( main ), EffectTemplates.ParseColour( accent ), size, length, brightness, delay ) ); }
         catch( ArgumentException e ) { return Out( VfxEditor.Automation.Wire.Error( "invalid_argument", e.Message ) ); }
     }
 

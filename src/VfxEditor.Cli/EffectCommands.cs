@@ -18,12 +18,12 @@ internal static class EffectCommands {
 
     internal static string Id( JsonObject made ) => ( made["document"] ?? made )["id"]!.GetValue<string>();
 
-    /// <summary>vfx adjust &lt;effect&gt; [--main #rrggbb --accent #rrggbb --size 1 --length 1 --brightness 1] [--picture x.png] [--out x.pmp|x.avfx]</summary>
+    /// <summary>vfx adjust &lt;effect&gt; [--main #rrggbb --accent #rrggbb --size 1 --length 1 --brightness 1 --delay 0] [--picture x.png] [--out x.pmp|x.avfx]</summary>
     public static int Adjust( string path, Func<string, string?> option, bool overwrite ) {
         float Times( string name ) => option( name ) is { } text ? float.Parse( text, CultureInfo.InvariantCulture ) : 1;
         var session = new EditorSession();
         var id = Id( Data( session.Open( path ) ) );
-        var adjusted = session.Adjust( id, EffectTemplates.ParseColour( option( "--main" ) ), EffectTemplates.ParseColour( option( "--accent" ) ), Times( "--size" ), Times( "--length" ), Times( "--brightness" ) );
+        var adjusted = session.Adjust( id, EffectTemplates.ParseColour( option( "--main" ) ), EffectTemplates.ParseColour( option( "--accent" ) ), Times( "--size" ), Times( "--length" ), Times( "--brightness" ), int.TryParse( option( "--delay" ), out var later ) ? later : 0 );
         Console.WriteLine( adjusted.ToJsonString( Pretty ) );
         if( !Good( adjusted ) ) return 2;
         if( option( "--picture" ) is { } picture ) {
@@ -125,6 +125,13 @@ internal static class EffectCommands {
         Data( session.MakeEffect( Slash(), "again" ) );
         Data( session.MakeEffect( Slash( 2 ), "again" ) );
         Expect( session.OpenDocuments.Count == 1, "the same name again replaces the first" );
+        var late = session.OpenDocuments.First().Id;
+        var (soon, bytes) = (session.Measure( late ), FileOf( late ).ToBytes());
+        var started = session.Adjust( late, delay: 15 );
+        var later = session.Measure( late );
+        Expect( Good( started ) && later.First == soon.First + 15 && later.Frames == soon.Frames + 15, "it can start later", $"{soon.First}-{soon.Frames} → {later.First}-{later.Frames}{( Good( started ) ? "" : started.ToJsonString() )}" );
+        Expect( !Good( session.Adjust( late, delay: -20 ) ), "but not before it begins" );
+        Expect( Good( session.Undo( late ) ) && FileOf( late ).ToBytes().AsSpan().SequenceEqual( bytes ), "and back" );
         foreach( var d in session.OpenDocuments.ToList() ) Data( session.Close( d.Id ) );
         SkillReplace.Clear();
 

@@ -21,6 +21,8 @@ moves, turns, scales and changes colour in between. With `count` or `interval` i
 ## Rules of thumb / 经验
 
 - Frames, 30 a second. An element's keys count from its own `start`; a copy's from its own birth. Metres, Y up, +Z is ahead of the character, whose feet are at the origin and who is about 1.7 tall. A target usually stands 3 to 6 metres ahead.
+- With `interval`, `end` is when no more copies appear; the last ones live on for `life` frames. To be over at frame 60 with a `life` of 25, `end` is 35.
+- Much `brightness` washes a colour out towards white: 1 to 2 keeps it.
 - Let everything end: bring `alpha` to 0 at the end of each element. Skills last 1 to 3 seconds; no effect of the game lasts over 20.
 - `Add` glows and black in its texture is nothing; use `Blend` for what hides things: smoke, petals, rock.
 - Several layered elements look better than one: a bright white core, a coloured glow, something that moves outward, a few sparks.

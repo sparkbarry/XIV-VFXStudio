@@ -72,6 +72,8 @@ jobs:
           Check "material settings and presets" { & $vfx --game "$env:RUNNER_TEMP\no-game" material check } 'presets: 0 problems'
           Check "new models from glTF" { & $vfx --game "$env:RUNNER_TEMP\no-game" model-check } 'models from glTF: 0 problems'
           Check "a model from Blender in place of gear" { & $vfx --game "$env:RUNNER_TEMP\no-game" gear-import-check } 'gear from Blender: 0 problems'
+          Check "effects an AI client makes and changes" { & $vfx --game "$env:RUNNER_TEMP\no-game" ai-check } 'ai: all fine'
+          Check "the judge of the AI evaluation" { & $vfx --game "$env:RUNNER_TEMP\no-game" ai-eval check } 'the judge is fine'
           Check "SlotFX mods are not damaged" { & $vfx --game "$env:RUNNER_TEMP\no-game" slotfx-check } 'stay whole: 0 problems'
           if ($failed -gt 0) { throw "$failed check(s) failed" }
 
