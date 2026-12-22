@@ -8,8 +8,10 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using VfxEditor;
+using VfxEditor.Cli;
 using VfxEditor.Standalone.Core;
 using VfxEditor.Utils;
+using VfxEditor.Cli;
 
 Console.OutputEncoding = Encoding.UTF8;
 
@@ -57,24 +59,38 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx spec <json> [--out x.pmp|x.avfx] [--render x.png]   build an effect described by Blender
           vfx spec <effect.avfx> --out x.json   take an effect's meshes and their movement to Blender
           vfx template [id] [--main #rrggbb --accent #rrggbb --size 1 --length 1] [--replaces path] [--out x.pmp|x.avfx] [--render x.png]   start from a ready-made effect; no id lists them
+          vfx preset                          list my presets   (save <effect> --name x [--category x --about x] [--nodes particle:0,emitter:*]: keep an effect or parts of it)
+          vfx preset make <preset> [--main #rrggbb --accent #rrggbb --size 1 --length 1] [--into effect] [--out x.pmp|x.avfx] [--render x.png]   use one again
+          vfx preset edit <preset> [--name x --category x --about x] | delete <preset> | export <x.vfxpreset> [preset…] | import <x.vfxpreset>
           vfx project <vfxproj> [--out x.pmp]   show a project, or make a mod from it
           vfx skills <name>                   find skills by name or job
-          vfx swap [kind] [what changes] [what it becomes | model.mdl] [--from kind] [--out <pmp>]   replace the model of gear, a minion or a mount
+          vfx swap [kind] [what changes] [what it becomes | model.mdl|.glb|.fbx] [--from kind] [--out <pmp>]   replace the model of gear, a minion or a mount
           vfx parts <kind> <name> [files or folder…] [--export <folder>] [--out <pmp>]   its models, materials and textures; put files of your own in their place by name
+          vfx model build <in.glb|in.fbx> <out.mdl> [--for <game path>] [--like <model>] [--bone <bone>]   a new model from Blender: its own meshes, weights and materials
+          vfx model box <out.glb> [--bone j_kao] [--size 0.2]   the smallest thing to try that with
+          vfx model test-mod <out.pmp> [--item <gear>] [--garment]   a mod with that box, or with a garment made anew, to look at in the game
+          vfx model compare <a.mdl> <b.mdl>   how far two models differ
           vfx replace <skill>=<other>[:motion|:effects]... [--out <pmp> --name <name>]   make a skill look like another
           vfx check <path>...                 the checks an export runs
           vfx mod <pmp> [text] [--ext avfx]   list a mod's files by option
           vfx mod <pmp> --check               parse + write back every supported file of a mod
           vfx game status|recent|stop|clear   the running game (needs the VFX Studio plugin)
-          vfx game push <game path=local file>... [--play effect|timeline|emote --target X]   show files in the game, then play
+          vfx game push <game path=local file>... [--play effect|timeline|emote --target X] [--on … --loop]   show files in the game, then play
           vfx game play effect|timeline|emote <target>   play on your character (.avfx, .tmb/.pap/timeline key, emote name)
+          vfx game play effect <avfx> [--on self|target|ground] [--loop] [--every <seconds>]   follow you or your target, or stay on the ground; loops until stop
           vfx game timelines <text>           find action timeline keys
+          vfx game-test make|play|record <folder>   a round of tests for the game: mod, launchers, a page to tick off (tools/game-test/make.ps1)
           vfx mcdf <file.mcdf> [--extract dir] [--design]   what a Mare character file holds
           vfx character --mcdf <file.mcdf>    dress the preview character from a Mare file
           vfx pose [--race c0101] [--load x.pose|x.json] [--turn bone=x,y,z] [--ik bone=x,y,z --depth 2] [--mirror l|r|flip] [--export out.pose] [--pages] [--check]
           vfx render <avfx> ... [--ground] [--no-occlude] [--ground-height m]   the ground and what it hides
+          vfx render ... [--light night|off]   effects in the colours the game shows, or as in the file
+          vfx preview-check                   the preview's colours against those measured in the game, and its automatic quality
+          vfx preview-bench [avfx]... [--frames 40]   how long the graphics card needs at every preview quality
+          vfx game-compare start <folder> <avfx>...   begin a set of game screenshots to compare the preview with
+          vfx game-compare <folder> [--accept]     render the set, write report.html and say what came closer to the game (--accept: later runs compare with this one)
           vfx update [--check|--apply|--open|--skip]   check GitHub Releases or update GUI & CLI together
-          vfx version                         print version
+          vfx version [--newer <a> <b>]       print version, or say whether a is newer than b
 
         options: --game <install dir>  --json  --use-mod <pmp> (its files replace the game's)
         Paths that are not local files are read from the game install (Lumina).
@@ -83,6 +99,11 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
 }
 
 if( argList[0] is "version" or "--version" or "-v" ) {
+    if( argList.Count == 4 && argList[1] == "--newer" ) {
+        var newer = UpdateService.IsNewerVersion( argList[2], argList[3] );
+        Console.WriteLine( newer ? "newer" : "not newer" );
+        return newer ? 0 : 1;
+    }
     var installInfo = UpdateService.DetectInstall();
     if( json ) {
         Console.WriteLine( new JsonObject {
@@ -205,6 +226,9 @@ if( argList[0] == "update" ) {
             return 1;
     }
 }
+
+// Without the game these need no graphics device either, so they run anywhere
+if( gamePath == null && ModelCommands.Handles( argList ) ) return ModelCommands.Run( argList );
 
 Plugin.Initialize( new StandaloneOptions {
     RootLocation = AppContext.BaseDirectory,
@@ -420,12 +444,13 @@ switch( command ) {
         Console.WriteLine( session.MakeTexture( Recipe( type, pixels ), target ?? type + ".png", "", [] ).Info.ToJsonString( new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping } ) );
         return 0;
     }
+    case "preview-check" or "preview-bench" or "game-compare": return VfxEditor.Cli.PreviewCommands.Run( command, rest, Option, Flag, json );
     case "render": {
         // vfx render <avfx> --out x.png [--frame N] [--view side] [--width W --height H] [--distance M] [--yaw R] [--sheet start:end:count]
         var outPath = Option( "--out" ) ?? "render.png";
         var frameArg = int.TryParse( Option( "--frame" ), out var fa ) ? fa : 30;
         var view = Option( "--view" ) ?? "side";
-        var sheet = Option( "--sheet" );
+        var (sheet, light) = (Option( "--sheet" ), Option( "--light" ));
         var session = new EditorSession();
         var opened = session.Open( argList[1] );
         if( opened["ok"]?.GetValue<bool>() != true ) { Console.WriteLine( opened.ToJsonString() ); return 2; }
@@ -433,11 +458,11 @@ switch( command ) {
         EditorSession.RenderResult result;
         if( sheet != null ) {
             var parts = sheet.Split( ':' ).Select( int.Parse ).ToArray();
-            result = session.RenderSequence( id, parts[0], parts[1], parts[2], 320, 240, new EditorSession.RenderRequest { View = view, ShowGround = Flag( "--ground" ), GroundOccludes = !Flag( "--no-occlude" ) } );
+            result = session.RenderSequence( id, parts[0], parts[1], parts[2], 320, 240, new EditorSession.RenderRequest { View = view, ShowGround = Flag( "--ground" ), GroundOccludes = !Flag( "--no-occlude" ), Light = light } );
         }
         else {
             result = session.RenderFrame( id, new EditorSession.RenderRequest {
-                Frame = frameArg, View = view, ShowGround = Flag( "--ground" ), GroundOccludes = !Flag( "--no-occlude" ), GroundHeight = float.TryParse( Option( "--ground-height" ), out var gh ) ? gh : 0,
+                Frame = frameArg, View = view, Light = light, ShowGround = Flag( "--ground" ), GroundOccludes = !Flag( "--no-occlude" ), GroundHeight = float.TryParse( Option( "--ground-height" ), out var gh ) ? gh : 0,
                 Width = int.TryParse( Option( "--width" ), out var w ) ? w : 640, Height = int.TryParse( Option( "--height" ), out var h ) ? h : 480,
                 Distance = float.TryParse( Option( "--distance" ), out var dist ) ? dist : null, Yaw = float.TryParse( Option( "--yaw" ), out var yaw ) ? yaw : null,
             } );
@@ -447,6 +472,8 @@ switch( command ) {
         Console.WriteLine( $"wrote {outPath} ({result.Png.Length} bytes)" );
         return 0;
     }
+    case "model" or "model-check" when ModelCommands.Handles( argList ):
+        return ModelCommands.Run( argList );
     case "model" when rest.Count >= 3 && rest[0] == "export": {
         // vfx model export <mdl path or game path> <out.glb>: the model for Blender, each vertex numbered
         var data = FormatRegistry.ReadBytes( rest[1], out _ );
@@ -1589,6 +1616,12 @@ switch( command ) {
         Console.WriteLine( handed.ToJsonString( pretty ) );
         return handed["ok"]!.GetValue<bool>() ? 0 : 2;
     }
+    case "preset-check": return PresetCommands.Check( Option( "--out" ) ); // vfx preset-check [--out folder]
+    case "preset": {
+        // vfx preset [save|make|edit|delete|export|import] …
+        var presetOptions = new[] { "--main", "--accent", "--size", "--length", "--name", "--replaces", "--into", "--out", "--render", "--view", "--category", "--about", "--nodes", "--kind" }.ToDictionary( o => o, Option );
+        return PresetCommands.Run( argList.Skip( 1 ).ToList(), presetOptions, Flag( "--overwrite" ) );
+    }
     case "spec": {
         // vfx spec <x.json> … [--out x.pmp|x.avfx] [--render x.png]: builds an effect from a description
         var (specOut, specRender, specOver) = (Option( "--out" ), Option( "--render" ), Flag( "--overwrite" ));
@@ -1656,11 +1689,14 @@ switch( command ) {
         return packed["ok"]!.GetValue<bool>() ? 0 : 2;
     }
     case "game": {
-        // vfx game status | recent | character | stop | pose <file.pose>|release | clear | timelines <text> | play <kind> <target> | push <game path=file>… [--play kind --target X]
+        // vfx game status | recent | character | stop | pose <file.pose>|release | clear | timelines <text> | play <kind> <target> | push <game path=file>… [--play kind --target X]; effects: [--on self|target|ground] [--loop] [--every seconds]
         var (playKind, playTarget) = (Option( "--play" ), Option( "--target" ));
+        var (playOn, playLoop, playEvery) = (Option( "--on" ), Flag( "--loop" ), Option( "--every" ));
         var words = argList.Skip( 1 ).ToList();
         JsonObject reply;
         try {
+            var staging = new EffectStaging( EffectStaging.PlaceOf( playOn ), playLoop, playEvery == null ? null
+                : double.TryParse( playEvery, System.Globalization.CultureInfo.InvariantCulture, out var seconds ) ? seconds : throw new ArgumentException( $"--every: {playEvery} is not a number of seconds" ) );
             reply = words.FirstOrDefault() switch {
                 "status" => GameBridge.Status(),
                 "recent" => GameBridge.Send( new JsonObject { ["command"] = "recent" } ),
@@ -1670,10 +1706,10 @@ switch( command ) {
                 "pose" when words.Count > 1 && File.Exists( words[1] ) => GameBridge.Pose( File.ReadAllText( words[1] ) ),
                 "clear" => GameBridge.Send( new JsonObject { ["command"] = "clear" } ),
                 "timelines" when words.Count > 1 => GameBridge.Timelines( string.Join( " ", words.Skip( 1 ) ) ),
-                "play" when words.Count > 2 => GameBridge.Play( words[1], string.Join( " ", words.Skip( 2 ) ) ),
+                "play" when words.Count > 2 => GameBridge.Play( words[1], string.Join( " ", words.Skip( 2 ) ), staging ),
                 "push" when words.Count > 1 => GameBridge.Push( words.Skip( 1 ).Select( pair => pair.Split( '=', 2 ) is [var game, var local] && File.Exists( local )
                     ? new ModExport.Item( game.Trim().Replace( '\\', '/' ).ToLowerInvariant(), File.ReadAllBytes( local ) )
-                    : throw new ArgumentException( $"expected <game path>=<local file>: {pair}" ) ).ToList(), playKind == null ? null : GameBridge.PlayRequest( playKind, playTarget ?? "" ) ),
+                    : throw new ArgumentException( $"expected <game path>=<local file>: {pair}" ) ).ToList(), playKind == null ? null : GameBridge.PlayRequest( playKind, playTarget ?? "", staging ) ),
                 _ => throw new ArgumentException( "vfx game status | recent | character | stop | pose <file.pose>|release | clear | timelines <text> | play <effect|timeline|emote> <target> | push <game path=file>…" ),
             };
         }
@@ -1683,6 +1719,8 @@ switch( command ) {
         Console.WriteLine( reply.ToJsonString( new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping } ) );
         return reply["ok"]?.GetValue<bool>() == true ? 0 : 2;
     }
+    case "game-test":
+        return VfxEditor.Cli.GameTest.GameTestCommand.Run( Option, argList );
     case "export": {
         // vfx export --out x.pmp --name N [--author A] [--into-mod] [--overwrite] [--check] <game path=local file>…
         var (exportTo, modInfo) = (Option( "--out" ) ?? "", new ModExport.Info( Option( "--name" ) ?? "", Option( "--author" ) ?? "", Option( "--version" ) ?? "" ));
@@ -1692,7 +1730,7 @@ switch( command ) {
         return exported["ok"]!.GetValue<bool>() ? 0 : 2;
     }
     case "swap": {
-        // vfx swap <kind> <what changes> <what it becomes | model.mdl> [--out x.pmp]; vfx swap <kind> [text] lists
+        // vfx swap <kind> <what changes> <what it becomes | model.mdl, .glb or .fbx> [--out x.pmp]; vfx swap <kind> [text] lists
         if( rest.Count < 3 ) {
             var text = rest.Count > 1 ? rest[1] : "";
             foreach( var (id, name) in ModelSwap.Kinds.Where( k => rest.Count == 0 ) ) Console.WriteLine( $"{id,-10} {name}" );
@@ -1700,6 +1738,7 @@ switch( command ) {
             return 0;
         }
         var target = ModelSwap.Find( rest[0], rest[1] );
+        if( File.Exists( rest[2] ) && ModelCommands.Makes( rest[2] ) ) rest[2] = ModelCommands.ForSwap( target, rest[2], Option( "--blender" ) );
         var made = File.Exists( rest[2] ) ? ModelSwap.Apply( target, rest[2] ) : ModelSwap.Apply( target, ModelSwap.Find( Option( "--from" ) ?? rest[0], rest[2] ) );
         Console.WriteLine( $"{made.Target.Name} -> {made.SourceName}: {made.Files.Count} files, {made.Settings.Count} settings" );
         foreach( var f in made.Files ) Console.WriteLine( $"  {f.Key}  {f.Value.Length}" );

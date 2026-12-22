@@ -1,11 +1,11 @@
 # Regression check: builds everything, round-trips the bundled game path lists through the parsers,
 # and runs the MCP end-to-end smoke test. Needs the game install (auto-detected from XIVLauncher/XIVLauncherCN).
 # Everything runs by default. -Only runs the named parts, so that they can run side by side after one build (-NoBuild):
-# common_vfx common_tmb common_shpk common_uld circle pose solo ring template fields pack swap local shader mcp
+# common_vfx common_tmb common_shpk common_uld circle pose solo ring template fields pack swap local shader model mcp
 param([string[]]$Only = @(), [switch]$NoBuild)
 $ErrorActionPreference = 'Stop'
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
-$parts = 'common_vfx', 'common_tmb', 'common_shpk', 'common_uld', 'circle', 'pose', 'solo', 'ring', 'template', 'fields', 'pack', 'swap', 'local', 'shader', 'mcp'
+$parts = 'common_vfx', 'common_tmb', 'common_shpk', 'common_uld', 'circle', 'pose', 'solo', 'ring', 'template', 'preset', 'fields', 'pack', 'swap', 'local', 'shader', 'model', 'mcp'
 foreach ($name in $Only) { if ($parts -notcontains $name) { throw "no such part: $name" } }
 function Test-Part([string]$name) { $Only.Count -eq 0 -or $Only -contains $name }
 $root = Split-Path $PSScriptRoot -Parent
@@ -72,6 +72,11 @@ if (Test-Part 'template') {
     & $vfx template-check
     if ($LASTEXITCODE -ne 0) { throw 'template-check failed' }
 }
+if (Test-Part 'preset') {
+    Write-Host '== my presets'
+    & $vfx preset-check
+    if ($LASTEXITCODE -ne 0) { throw 'preset-check failed' }
+}
 if (Test-Part 'fields') {
     Write-Host '== particle properties'
     & $vfx fields-check --list "$bin\Files\common_vfx" | Select-Object -Last 5
@@ -91,6 +96,11 @@ if (Test-Part 'local') {
     Write-Host '== files of one''s own'
     & $vfx local-check body,head,ring,weapon,minion,mount 2 | Select-Object -Last 3
     if ($LASTEXITCODE -ne 0) { throw 'local-check failed' }
+}
+if (Test-Part 'model') {
+    Write-Host '== new models from glTF'
+    & $vfx model-check --game-models
+    if ($LASTEXITCODE -ne 0) { throw 'model-check failed' }
 }
 if (Test-Part 'mcp') {
     Write-Host '== MCP smoke test'

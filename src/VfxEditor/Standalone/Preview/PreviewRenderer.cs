@@ -345,10 +345,13 @@ float4 PS(PSIn i) : SV_TARGET {
             public NVector2 Uv;
         }
 
-        // Final pass: colours up to 0.7 as they are, brighter ones compressed towards 1 so overlapping glows keep their hue.
-        private const string ResolveShader = @"
+        // Final pass. With a game look, effects' colours turn into what the game shows. Without one, colours up to 0.7 stay as
+        // they are, brighter ones are compressed towards 1 so overlapping glows keep their hue.
+        // Before: what is behind the effects is put into the colours that the final pass turns back, so only effects change.
+        private const string ResolveShader = GameLook.Hlsl + @"
 Texture2D Scene : register(t0); SamplerState Edge : register(s0);
 cbuffer B : register(b0) { float4 Blur; float4 Size; }; // centre in uv, length, strength; inner and outer radius, image size
+float3 Compressed(float3 c) { float3 over = max(c - 0.7, 0) / 0.3; return min(c, 0.7) + 0.3 * over / (1 + over); }
 float4 VS(uint id : SV_VertexID) : SV_POSITION { return float4(id == 1 ? 3 : -1, id == 2 ? 3 : -1, 0, 1); }
 float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
     float3 c = max(Scene.Load(int3(pos.xy, 0)).rgb, 0);
@@ -359,9 +362,9 @@ float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
         for (int k = 0; k < 16; k++) sum += max(Scene.SampleLevel(Edge, uv - out_ * Blur.z * there * k / 15.0, 0).rgb, 0);
         c = lerp(c, sum / 16, saturate(Blur.w));
     }
-    float3 over = max(c - 0.7, 0) / 0.3;
-    return float4(min(c, 0.7) + 0.3 * over / (1 + over), 1);
-}";
+    return float4(Rest.w > 0.5 ? ToGame(c) : Compressed(c), 1);
+}
+float4 Before(float4 pos : SV_POSITION) : SV_TARGET { return float4(FromGame(Compressed(max(Scene.Load(int3(pos.xy, 0)).rgb, 0))), 1); }";
 
         // Puts what mods' own shaders drew over the picture. They give light as the game adds it up, before it is made fit for the screen
         private const string OverShader = @"
@@ -377,7 +380,7 @@ float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
         private readonly VertexShader Vs;
         private readonly PixelShader Ps;
         private readonly InputLayout Layout;
-        private readonly Buffer ConstantBuffer, LightBuffer, BlurBuffer;
+        private readonly Buffer ConstantBuffer, LightBuffer, BlurBuffer, LookBuffer;
         private Buffer VertexBuffer;
         private int VertexCapacity;
         private readonly SamplerState[] Samplers = new SamplerState[9]; // by U, V border type: wrap, clamp, mirror
@@ -397,7 +400,7 @@ float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
         private Buffer BoneBuffer;
         private ShaderResourceView BoneView;
         private readonly VertexShader ResolveVs;
-        private readonly PixelShader ResolvePs;
+        private readonly PixelShader ResolvePs, BeforePs;
         private readonly RasterizerState Raster, FrontOnly, BackOnly;
         private float DepthPerMetre;
         private readonly DepthStencilState DepthReadWrite, DepthRead, DepthOff;
@@ -419,6 +422,8 @@ float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
         public nint Output => ColorSrv?.NativePointer ?? 0;
         public Texture2D OutputTexture => ColorTexture;
         public System.Numerics.Vector4 Background = new( 0.11f, 0.115f, 0.13f, 1f );
+        /// <summary>Effects in the colours the game shows them in; null: as they are in the file.</summary>
+        public GameLook Look = GameLook.Default;
         public bool ShowGrid = true;
         public bool ShowGround = true; // the preview shows its ground from the start
         /// <summary>Models drawn with their materials' colour textures.</summary>
@@ -525,6 +530,7 @@ float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
             Cubes = new( device );
             LightBuffer = new Buffer( device, Utilities.SizeOf<LightConstants>(), ResourceUsage.Default, BindFlags.ConstantBuffer, CpuAccessFlags.None, ResourceOptionFlags.None, 0 );
             BlurBuffer = new Buffer( device, 32, ResourceUsage.Default, BindFlags.ConstantBuffer, CpuAccessFlags.None, ResourceOptionFlags.None, 0 );
+            LookBuffer = new Buffer( device, Utilities.SizeOf<GameLook.Constants>(), ResourceUsage.Default, BindFlags.ConstantBuffer, CpuAccessFlags.None, ResourceOptionFlags.None, 0 );
             ConstantBuffer = new Buffer( device, Utilities.SizeOf<Constants>(), ResourceUsage.Default, BindFlags.ConstantBuffer, CpuAccessFlags.None, ResourceOptionFlags.None, 0 );
             var borders = new[] { TextureAddressMode.Wrap, TextureAddressMode.Clamp, TextureAddressMode.Mirror };
             for( var i = 0; i < Samplers.Length; i++ ) Samplers[i] = new SamplerState( device, new SamplerStateDescription {
@@ -556,6 +562,8 @@ float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
             using var resolvePs = ShaderBytecode.Compile( ResolveShader, "PS", "ps_5_0" );
             ResolveVs = new VertexShader( device, resolveVs );
             ResolvePs = new PixelShader( device, resolvePs );
+            using var beforePs = ShaderBytecode.Compile( ResolveShader, "Before", "ps_5_0" );
+            BeforePs = new PixelShader( device, beforePs );
             Raster = new RasterizerState( device, new RasterizerStateDescription { CullMode = CullMode.None, FillMode = FillMode.Solid, IsDepthClipEnabled = true } );
             RasterizerState Side( CullMode hidden ) => new( device, new RasterizerStateDescription { CullMode = hidden, IsFrontCounterClockwise = true, FillMode = FillMode.Solid, IsDepthClipEnabled = true } );
             (FrontOnly, BackOnly) = (Side( CullMode.Back ), Side( CullMode.Front ));
@@ -663,6 +671,8 @@ float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
             var around = Pack( lights );
             Ctx.UpdateSubresource( ref around, LightBuffer );
             Ctx.PixelShader.SetConstantBuffer( 1, LightBuffer );
+            var look = runtimes.Count > 0 ? Look : null;
+            BeginLook( look );
             Skipped.Clear();
             Missing.Clear();
             DrawnParticles = 0;
@@ -694,10 +704,32 @@ float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
             NVector4[] blurred = [at.W > 0 ? new( at.X / at.W / 2 + 0.5f, 0.5f - at.Y / at.W / 2, blur.Length, blur.Strength ) : default, new( blur.Inner, blur.Outer, Width, Height )];
             Ctx.UpdateSubresource( blurred, BlurBuffer );
             Ctx.PixelShader.SetConstantBuffer( 0, BlurBuffer );
+            Ctx.PixelShader.SetConstantBuffer( 2, LookBuffer );
             Ctx.PixelShader.SetSampler( 0, Samplers[4] );
             Ctx.Draw( 3, 0 );
             Ctx.PixelShader.SetShaderResource( 0, null );
             Ctx.OutputMerger.SetRenderTargets( ( RenderTargetView )null );
+        }
+
+        /// <summary>Readies the picture of the scene for effects to be drawn over it in the colours of their file.</summary>
+        private void BeginLook( GameLook look ) {
+            var constants = look?.Shader ?? default;
+            Ctx.UpdateSubresource( ref constants, LookBuffer );
+            if( look == null ) return;
+            Ctx.CopyResource( HdrTexture, BehindTexture );
+            Ctx.OutputMerger.SetRenderTargets( HdrView );
+            Ctx.OutputMerger.SetBlendState( Opaque );
+            Ctx.InputAssembler.InputLayout = null;
+            Ctx.InputAssembler.PrimitiveTopology = PrimitiveTopology.TriangleList;
+            Ctx.VertexShader.Set( ResolveVs );
+            Ctx.PixelShader.Set( BeforePs );
+            Ctx.PixelShader.SetConstantBuffer( 2, LookBuffer );
+            Ctx.PixelShader.SetShaderResource( 0, BehindSrv );
+            Ctx.Draw( 3, 0 );
+            Ctx.PixelShader.SetShaderResource( 0, null );
+            Ctx.InputAssembler.InputLayout = Layout;
+            Ctx.VertexShader.Set( Vs );
+            Ctx.PixelShader.Set( Ps );
         }
 
         private AvfxFormat.AvfxNode Only; // draws nothing else
@@ -1643,7 +1675,7 @@ float4 PS(float4 pos : SV_POSITION) : SV_TARGET {
             OverPs.Dispose(); Premultiplied.Dispose(); ShaderCamera.Dispose(); ShaderCommon.Dispose(); OverSrv?.Dispose(); OverView?.Dispose(); OverTexture?.Dispose();
             White?.Dispose();
             DepthReadWrite.Dispose(); DepthRead.Dispose(); DepthOff.Dispose();
-            Raster.Dispose(); FrontOnly.Dispose(); BackOnly.Dispose(); foreach( var sampler in Samplers ) sampler.Dispose(); ResolveVs.Dispose(); ResolvePs.Dispose(); CharacterVs.Dispose(); CharacterPs.Dispose(); CharacterLayout.Dispose(); BoneView?.Dispose(); BoneBuffer?.Dispose(); foreach( var mesh in Meshes.Values ) mesh.Dispose(); ConstantBuffer.Dispose(); LightBuffer.Dispose(); BlurBuffer.Dispose(); VertexBuffer?.Dispose();
+            Raster.Dispose(); FrontOnly.Dispose(); BackOnly.Dispose(); foreach( var sampler in Samplers ) sampler.Dispose(); ResolveVs.Dispose(); ResolvePs.Dispose(); BeforePs.Dispose(); CharacterVs.Dispose(); CharacterPs.Dispose(); CharacterLayout.Dispose(); BoneView?.Dispose(); BoneBuffer?.Dispose(); foreach( var mesh in Meshes.Values ) mesh.Dispose(); ConstantBuffer.Dispose(); LightBuffer.Dispose(); BlurBuffer.Dispose(); LookBuffer.Dispose(); VertexBuffer?.Dispose();
             DepthSrv?.Dispose(); DepthReadView?.Dispose(); BehindSrv?.Dispose(); BehindTexture?.Dispose(); Cubes.Dispose();
             Layout.Dispose(); Vs.Dispose(); Ps.Dispose();
             HdrSrv?.Dispose(); HdrView?.Dispose(); HdrTexture?.Dispose(); ColorSrv?.Dispose(); ColorView?.Dispose(); ColorTexture?.Dispose(); DepthView?.Dispose(); DepthTexture?.Dispose();

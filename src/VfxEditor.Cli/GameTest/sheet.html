@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>游戏实测勾选表</title>
+<style>
+:root { color-scheme: dark; --back: #16181d; --card: #1f2229; --line: #333843; --text: #e8eaee; --soft: #a4abb8; --good: #55c08a; --bad: #f0805f; --skip: #8d96a8; --focus: #7db4ff; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--back); color: var(--text); font: 16px/1.65 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif; }
+header { position: sticky; top: 0; z-index: 1; background: var(--back); border-bottom: 1px solid var(--line); }
+header > div, main { max-width: 860px; margin: 0 auto; padding: 12px 20px; }
+header > div { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; }
+h1 { font-size: 20px; margin: 0; }
+#count, #clock { color: var(--soft); font-variant-numeric: tabular-nums; }
+#count { margin-left: auto; }
+h2 { font-size: 17px; margin: 0 0 6px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; margin: 0 0 14px; }
+section[data-is="good"] { border-color: var(--good); }
+section[data-is="bad"] { border-color: var(--bad); }
+section[data-is="skip"] { opacity: .7; }
+a { color: var(--focus); overflow-wrap: anywhere; }
+ol, ul { margin: 4px 0 10px; padding-left: 24px; }
+.expect { margin: 0 0 12px; }
+.expect b, .soft { color: var(--soft); font-weight: normal; }
+img { display: block; max-width: 100%; max-height: 340px; border-radius: 6px; margin: 0 0 12px; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px; }
+button { font: inherit; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 7px; padding: 6px 18px; min-height: 42px; cursor: pointer; }
+button:hover { border-color: var(--soft); }
+button:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button[aria-pressed="true"] { color: #14161a; font-weight: 600; }
+button[data-set="good"][aria-pressed="true"] { background: var(--good); border-color: var(--good); }
+button[data-set="bad"][aria-pressed="true"] { background: var(--bad); border-color: var(--bad); }
+button[data-set="skip"][aria-pressed="true"] { background: var(--skip); border-color: var(--skip); }
+label { display: block; margin-top: 12px; color: var(--soft); }
+textarea { display: block; width: 100%; margin-top: 6px; padding: 8px 10px; font: inherit; color: var(--text); background: var(--back); border: 1px solid var(--line); border-radius: 7px; resize: vertical; }
+#copy { background: var(--focus); border-color: var(--focus); color: #14161a; font-weight: 600; }
+[hidden] { display: none; }
+</style>
+</head>
+<body>
+<header><div><h1></h1><span id="clock"></span><span id="count" aria-live="polite"></span></div></header>
+<main>
+  <section><h2>开始前</h2><ul id="before"></ul></section>
+  <div id="steps"></div>
+  <section>
+    <h2>测完了</h2>
+    <p>点下面的按钮，把结果粘贴到对话里，再附上截图和“记录”文件夹里的文件。没测的不用管。</p>
+    <button id="copy" type="button">复制结果</button> <span id="copied" class="soft" role="status"></span>
+    <label id="byhand" hidden>浏览器不让复制，请手动全选复制<textarea rows="10" readonly></textarea></label>
+  </section>
+</main>
+<script>
+const data = "%DATA%";
+const names = { good: "通过", bad: "有问题", skip: "没测" };
+const key = "game-test:" + data.id;
+let answers = {};
+try { answers = JSON.parse( localStorage.getItem( key ) ) || {}; } catch { }
+const save = () => { try { localStorage.setItem( key, JSON.stringify( answers ) ); } catch { } };
+const make = ( tag, text, parent, look ) => { const e = document.createElement( tag ); if( text ) e.textContent = text; if( look ) e.className = look; parent.append( e ); return e; };
+
+document.title = data.title;
+document.querySelector( "h1" ).textContent = data.title;
+for( const line of data.before ) {
+  const item = make( "li", "", document.getElementById( "before" ) );
+  for( const part of line.split( /(https:\/\/\S+)/ ) )
+    if( part.startsWith( "https://" ) ) Object.assign( make( "a", part, item ), { href: part, target: "_blank", rel: "noopener" } );
+    else item.append( part );
+}
+
+const todo = data.steps.filter( s => !s.missing );
+const count = () => {
+  const done = todo.filter( s => answers[s.id]?.is ), bad = done.filter( s => answers[s.id].is === "bad" );
+  document.getElementById( "count" ).textContent = `已填 ${done.length} / ${todo.length}` + ( bad.length ? `，${bad.length} 项有问题` : "" );
+};
+
+for( const step of data.steps ) {
+  const card = make( "section", "", document.getElementById( "steps" ) );
+  make( "h2", `${step.id}. ${step.title}`, card );
+  if( step.missing ) { make( "div", "这次不用测：" + step.missing, card, "soft" ); card.dataset.is = "skip"; continue; }
+  const list = make( "ol", "", card );
+  for( const line of step.do ) make( "li", line, list );
+  const expect = make( "p", "", card, "expect" );
+  make( "b", "应该看到：", expect );
+  expect.append( step.expect );
+  if( step.picture ) { const picture = make( "img", "", card ); picture.src = encodeURI( step.picture ); picture.alt = "预览里的样子，颜色和游戏里会有差别"; }
+  const pick = make( "div", "", card, "pick" );
+  const more = make( "label", step.wrong, card );
+  const words = make( "textarea", "", more );
+  words.rows = 3;
+  const answer = answers[step.id] ??= { is: "", words: "" };
+  words.value = answer.words;
+  const show = () => {
+    card.dataset.is = answer.is;
+    more.hidden = answer.is !== "bad";
+    for( const b of pick.children ) b.setAttribute( "aria-pressed", b.dataset.set === answer.is );
+    count();
+  };
+  for( const set in names ) {
+    const button = make( "button", names[set], pick );
+    button.type = "button";
+    button.dataset.set = set;
+    button.onclick = () => { answer.is = answer.is === set ? "" : set; save(); show(); if( answer.is === "bad" ) words.focus(); };
+  }
+  words.oninput = () => { answer.words = words.value; save(); };
+  show();
+}
+count();
+
+const result = () => [
+  `${data.title}（${data.id}）`, ...data.facts.map( f => `${f.name}：${f.value}` ), "",
+  ...data.steps.map( s => `${s.id}. ${s.title}：` + ( s.missing ? `没有生成（${s.missing}）` : ( names[answers[s.id].is] || "没填" ) + ( answers[s.id].is === "bad" && answers[s.id].words.trim() ? `。${answers[s.id].words.trim()}` : "" ) ) ),
+].join( "\n" );
+document.getElementById( "copy" ).onclick = async () => {
+  const text = result(), hand = document.getElementById( "byhand" );
+  try { await navigator.clipboard.writeText( text ); document.getElementById( "copied" ).textContent = "已复制"; hand.hidden = true; }
+  catch { hand.hidden = false; hand.lastElementChild.value = text; hand.lastElementChild.select(); }
+};
+
+// 175 real seconds are an hour in Eorzea
+const tick = () => {
+  const minutes = Math.floor( Date.now() / 1000 * 144 / 7 / 60 ) % 1440, hour = Math.floor( minutes / 60 );
+  document.getElementById( "clock" ).textContent = `艾欧泽亚时间 ${String( hour ).padStart( 2, "0" )}:${String( minutes % 60 ).padStart( 2, "0" )}` + ( hour >= 9 && hour < 16 ? "，适合拍白天" : "" );
+};
+tick();
+setInterval( tick, 1000 );
+</script>
+</body>
+</html>

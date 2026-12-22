@@ -1,9 +1,16 @@
 name: Release (Windows x64)
 
+# A version tag packages and publishes. A pull request that touches packaging makes the same packages and tries them, without publishing.
 on:
   push:
     tags:
       - 'v*'
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'tools/**'
+      - 'bridge/**'
+      - 'Directory.Build.props'
   workflow_dispatch:
     inputs:
       version:
@@ -12,23 +19,29 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-and-release:
+  package:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
     steps:
       - name: Checkout repository (SHA-256 compatible)
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
         run: |
           # Values come in through the environment, never pasted into the script text
-          $repoUrl = "https://x-access-token:$env:GH_TOKEN@github.com/$env:REPO.git"
-          git clone --depth 1 --branch "$env:REF_NAME" $repoUrl .
-          if ($LASTEXITCODE -ne 0) { throw "git clone failed" }
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:$env:GH_TOKEN@github.com/$env:REPO.git"
+          git fetch --depth 1 origin "$env:SHA"
+          if ($LASTEXITCODE -ne 0) { throw "git fetch failed" }
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw "git checkout failed" }
 
       - name: Setup .NET 9 & 10 SDK
         uses: actions/setup-dotnet@v4
@@ -48,6 +61,9 @@ jobs:
           if ($env:EVENT_NAME -eq "workflow_dispatch") {
             $v = "$env:INPUT_VERSION".Trim().TrimStart('v', 'V')
             $tag = "v$v"
+          } elseif ($env:EVENT_NAME -eq "pull_request") {
+            $v = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.VersionPrefix
+            $tag = "v$v"
           } else {
             $tag = $env:REF_NAME
             $v = $tag.TrimStart('v', 'V')
@@ -57,19 +73,120 @@ jobs:
           echo "version=$v" >> $env:GITHUB_OUTPUT
           echo "tag=$tag" >> $env:GITHUB_OUTPUT
 
+      - name: Build the game plugin
+        shell: pwsh
+        run: |
+          $env:DALAMUD_HOME = ./tools/get-dalamud.ps1 -Build cn -OutDir (Join-Path $env:RUNNER_TEMP "dalamud")
+          dotnet build bridge/VfxStudio -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { throw "Plugin build failed" }
+          $zip = @(Get-ChildItem bridge/VfxStudio/bin -Recurse -Filter latest.zip)
+          if ($zip.Count -ne 1) { throw "Expected one plugin package, found $($zip.Count)" }
+          Copy-Item $zip[0].FullName dist/VfxStudio.zip -Force
+
       - name: Package unified GUI + CLI releases (Full + NoRuntime)
         shell: powershell
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          .\tools\package-release.ps1 -Configuration Release -Version "${{ steps.ver.outputs.version }}" -OutDir "out" -Variant All
+          # Builds to try (pull requests and test versions) bring the in-game test along; releases do not
+          $test = $env:EVENT_NAME -eq 'pull_request' -or $env:VERSION.Contains('-')
+          .\tools\package-release.ps1 -Configuration Release -Version $env:VERSION -OutDir "out" -Variant All -WithGameTest:$test
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+      # What a user does first: unpack the full package somewhere new and start it, with its own .NET and no game installed
+      - name: Try the full package
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          VFX_CONFIG_DIR: ${{ runner.temp }}\try-config
+          VFXSTUDIO_NO_UPDATE_NOTICE: '1'
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "try package"
+          Expand-Archive "out/XIV-VFXStudio-v$env:VERSION-win-x64.zip" -DestinationPath $dir
+          $root = Join-Path $dir "XIV-VFXStudio-v$env:VERSION-win-x64"
+          $out = & "$root\vfx.exe" --game "$env:RUNNER_TEMP\no-game" doctor 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0 -or -not $out.Contains($env:VERSION)) { throw "vfx.exe does not start: $out" }
+          if (-not (Test-Path "$root\data")) { throw "data\ is not in the package's folder" }
+          Write-Host $out
+
+      # Without the game nothing can be made, but the way there runs: the .cmd, Windows PowerShell, the bundled .NET, the command
+      - name: Try the in-game test in the package
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          # Windows PowerShell started below must not load the modules of this newer one
+          $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+          $root = Join-Path $env:RUNNER_TEMP "try package/XIV-VFXStudio-v$env:VERSION-win-x64"
+          foreach ($file in '生成第一轮.cmd', '生成第二轮.cmd') {
+            $out = '' | & (Join-Path $root "game-test/$file") -Game "$env:RUNNER_TEMP\no-game" -Out "$env:RUNNER_TEMP\实测 $file" 2>&1 | Out-String
+            Write-Host $out
+            if (-not $out.Contains('没有找到游戏')) { throw "$file did not get as far as looking for the game" }
+          }
+
+      - name: Take the release notes along
+        shell: pwsh
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          $notes = ".github/release-notes/$env:TAG.md"
+          if (-not (Test-Path $notes)) { return }
+          if ($env:EVENT_NAME -ne 'pull_request' -and (Get-Content $notes -Raw) -match 'to be filled in') { throw "$notes is not finished" }
+          Copy-Item $notes out/release-notes.md
+
+      - name: Keep the packages
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ steps.ver.outputs.tag }}
-          name: XIV-VFXStudio ${{ steps.ver.outputs.tag }}
-          generate_release_notes: true
-          files: |
-            out/XIV-VFXStudio-v${{ steps.ver.outputs.version }}-win-x64.zip
-            out/XIV-VFXStudio-v${{ steps.ver.outputs.version }}-win-x64.zip.sha256
-            out/XIV-VFXStudio-v${{ steps.ver.outputs.version }}-win-x64-no-runtime.zip
-            out/XIV-VFXStudio-v${{ steps.ver.outputs.version }}-win-x64-no-runtime.zip.sha256
+          name: packages
+          path: out/
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Get the packages
+        uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: out
+
+      # GitHub's own command line, not a third-party action: this step holds the token that can write to the repository
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.package.outputs.version }}
+          TAG: ${{ needs.package.outputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          $files = foreach ($variant in '', '-no-runtime') {
+            $zip = "out/XIV-VFXStudio-v$env:VERSION-win-x64$variant.zip"
+            $zip, "$zip.sha256"
+          }
+          foreach ($file in $files) { if (-not (Test-Path $file)) { throw "Missing: $file" } }
+
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            # A second run for the same version replaces the files
+            gh release upload $env:TAG @files --clobber
+          } else {
+            $options = @('--title', "XIV-VFXStudio $env:TAG", '--generate-notes')
+            $notes = "out/release-notes.md"
+            if (Test-Path $notes) {
+              $options += '--notes-file', $notes
+            }
+            # A test version must not be offered to everyone as the latest one
+            if ($env:VERSION.Contains('-')) { $options += '--prerelease' }
+            if ($env:EVENT_NAME -eq 'push') { $options += '--verify-tag' } else { $options += '--target', $env:SHA }
+            gh release create $env:TAG @files @options
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Publishing failed" }
