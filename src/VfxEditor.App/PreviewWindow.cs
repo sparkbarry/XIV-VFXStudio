@@ -871,11 +871,12 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
                     var edited = key.Item1 == ClipShown.File && key.Item2 == ClipShown.Clip;
                     if( key != ClipShown && !( edited && ImGui.IsAnyItemActive() ) ) {
                         // The same animation, changed (posed, fitted, undone): it goes on from where it is
-                        var (at, running) = (Skill == null ? 0 : ( int )Skill.Time, Playing);
+                        var (at, running, stood) = (Skill == null ? 0 : ( int )Skill.Time, Playing, StandingCreature?.Code);
                         ClipShown = key;
                         try {
                             PlayClip( pap.ToBytes(), pap.Animations.IndexOf( item ), item.GetName() );
                             if( edited ) (SeekTarget, Playing) = (at, running);
+                            if( StandingCreature?.Code != stood ) FramePerson(); // a mouse and a dragon need another distance
                         }
                         catch( Exception e ) { Dalamud.Error( e, "Animation preview" ); }
                     }
@@ -1075,8 +1076,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             float middle = 1, far = 3.2f;
             if( thing.Creature ) {
                 if( ModelSwap.IdleOf( thing ) is not { } path || CharacterSetup.ReadCharacterFile( path ) is not { } pap ) return;
-                var clips = new PapClips( pap, path ).Clips;
-                var idle = new[] { "cbnm_id0", "cbbm_id0" }.Select( n => clips.FindIndex( c => c.Name == n ) ).FirstOrDefault( i => i >= 0, Math.Max( 0, clips.FindIndex( c => !c.IsFace ) ) );
+                var idle = Posables.Idle( new PapClips( pap, path ).Clips );
                 Play( thing.Name, () => SkillTimeline.OfClip( pap, idle, setup.Race, thing.Name ) );
                 if( Skill?.Skill.Actor?.Model is { Triangles.Count: > 0 } model ) {
                     var tall = Math.Clamp( model.Triangles.Max( t => t.Position.Y ), 0.1f, 30 );
@@ -1106,11 +1106,40 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         }
     }
 
+    /// <summary>What stands in the preview instead of a person; null for a person.</summary>
+    public Creature? StandingCreature => Skill?.Skill.Actor;
+
+    /// <summary>A minion, mount, monster or weapon stands in the preview to be posed.</summary>
+    /// <returns>Why it does not, or empty.</returns>
+    public string ShowCreature( ModelSwap.Thing thing ) {
+        Renderer.ShowCharacters = true;
+        Play( thing.Name, () => Posables.Stand( thing ) );
+        if( SkillError.Length > 0 ) return SkillError;
+        if( Skill != null ) Skill.Endless = true;
+        FramePerson();
+        return "";
+    }
+
+    /// <summary>The open animation plays on whom it was made for; without one the character stands.</summary>
+    public void ShowOwn( VfxEditor.PapFormat.PapFile? animation ) {
+        if( animation != null && ( animation.AnimationsDropdown.GetSelected() ?? animation.Animations.FirstOrDefault() ) is { } item ) PlayClip( animation.ToBytes(), animation.Animations.IndexOf( item ), item.GetName() );
+        else StandFor( "idle" );
+        FramePerson();
+    }
+
     /// <summary>The one a skill is aimed at: in the way while posing.</summary>
     public void ShowTarget( bool on ) => Renderer.ShowTarget = on;
 
     /// <summary>Looks at the whole character from a little to the side, filling most of the picture's height.</summary>
     public void FramePerson() {
+        if( StandingCreature is { } creature ) {
+            // All of it, whatever its shape
+            var points = creature.Model.Triangles.Count > 0 ? creature.Model.Triangles.Select( t => new Vector3( t.Position.X, t.Position.Y, t.Position.Z ) ) : creature.Skeleton.WorldMatrices().Select( m => m.Translation );
+            var (low, high) = (new Vector3( float.MaxValue ), new Vector3( float.MinValue ));
+            foreach( var p in points ) (low, high) = (Vector3.Min( low, p ), Vector3.Max( high, p ));
+            Split.Show( new( "", ( low + high ) / 2, 0.7f, 0.15f, Math.Clamp( ( high - low ).Length(), 0.2f, 60 ) / 1.6f / MathF.Tan( Camera.Fov / 2 ), false ) );
+            return;
+        }
         var tall = PreviewScene.ActorModel is { Height: > 0.2f } model ? model.Height : Caster is { Skeleton: { } skeleton } ? skeleton.WorldMatrices().Max( m => m.Translation.Y ) : 1.75f;
         Split.Show( new( "", new Vector3( 0, tall / 2, 0 ), 0.45f, 0.08f, tall / 0.7f / ( 2 * MathF.Tan( Camera.Fov / 2 ) ), false ) );
     }

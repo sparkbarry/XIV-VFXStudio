@@ -3,6 +3,7 @@ using Dalamud.Interface;
 using Hexa.NET.ImGui;
 using VfxEditor.PapFormat;
 using VfxEditor.Standalone;
+using VfxEditor.Standalone.Core;
 using VfxEditor.Standalone.Editor;
 using VfxEditor.Standalone.Preview;
 using ImGuiHelpers = global::Dalamud.Interface.Utility.ImGuiHelpers;
@@ -21,15 +22,25 @@ internal sealed partial class PoseWindow {
     /// <summary>The file and race whose difference was looked at and left.</summary>
     private (PapFile? File, string Key) MismatchSeen;
 
+    /// <summary>The group in front in the list: people first, then <see cref="Posables.Groups"/>.</summary>
+    private int SkeletonGroup;
+    private Task<List<ModelSwap.Thing>[]>? Things;
+    private (List<ModelSwap.Thing>? In, string Query, ModelSwap.Thing[] Found) ThingsFor = (null, "", []);
+    private ModelSwap.Thing? Shown;
+
+    /// <summary>Whose bones are in the preview: a race's code, or a creature's.</summary>
+    private string PosedCode => preview.StandingCreature?.Code ?? CharacterSetup.Current.Race;
+
     private static string SkeletonName( CharacterSetup setup ) =>
         setup.UsesSkeletonFile ? Path.GetFileName( setup.SkeletonFile ) : setup.UsedSkeletonMod is { } mod ? Path.GetFileNameWithoutExtension( mod ) : Gui.T( "原版骨架¦the game's skeleton" );
 
     private void SkeletonRow( float width ) {
         var s = ImGuiHelpers.GlobalScale;
         var setup = CharacterSetup.Current;
-        var name = $"{Gui.T( CharacterPanel.RaceName( setup.Race ) )} · {SkeletonName( setup )}";
+        var name = preview.StandingCreature is { } creature ? CreatureName( creature.Code ) : $"{Gui.T( CharacterPanel.RaceName( setup.Race ) )} · {SkeletonName( setup )}";
         if( ImGui.Button( $"{FontAwesomeIcon.Bone.ToIconString()}  {Fit( name, width - 50 * s )} {FontAwesomeIcon.CaretDown.ToIconString()}###skeleton", new Vector2( width, 0 ) ) ) {
             (SkeletonQuery, SkeletonError, SkeletonMods) = ("", "", null);
+            if( preview.StandingCreature == null ) SkeletonGroup = 0;
             ImGui.OpenPopup( "##skeletons" );
         }
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( $"{name}\n{Gui.T( "换成别的种族、模组或本地文件的骨架；只换预览，姿势和关键帧都留着¦Another race's, a mod's or a local file's skeleton. Only the preview changes; the pose and its keys stay" )}" );
@@ -37,7 +48,9 @@ internal sealed partial class PoseWindow {
         ImGui.SetNextWindowPos( new Vector2( at.X, ImGui.GetItemRectMax().Y + 2 * s ), ImGuiCond.Appearing );
         ImGui.SetNextWindowSize( new Vector2( Math.Max( 380 * s, width ), 0 ) );
         if( ImGui.BeginPopup( "##skeletons" ) ) {
-            SkeletonList( setup );
+            SkeletonGroups();
+            if( SkeletonGroup == 0 ) SkeletonList( setup );
+            else ThingList( SkeletonGroup - 1 );
             ImGui.EndPopup();
         }
         if( CharacterSetup.SkeletonProblem is { } problem ) Modern.Hint( FontAwesomeIcon.ExclamationTriangle, $"骨架没换成，现在用的是原版：{problem.Split( '¦' )[0]}¦The skeleton could not be used, the game's is shown: {problem.Split( '¦' )[^1]}", Modern.Amber );
@@ -59,7 +72,7 @@ internal sealed partial class PoseWindow {
         if( ImGui.BeginTable( "##races", 2, ImGuiTableFlags.SizingStretchSame ) ) {
             foreach( var (code, name) in races ) {
                 ImGui.TableNextColumn();
-                if( ImGui.Selectable( $"{Gui.T( name )}##{code}", code == setup.Race ) ) UseSkeleton( () => setup.Race = code );
+                if( ImGui.Selectable( $"{Gui.T( name )}##{code}", code == setup.Race && preview.StandingCreature == null ) ) UseSkeleton( () => setup.Race = code );
                 if( ImGui.IsItemHovered() ) ImGui.SetTooltip( code );
             }
             ImGui.EndTable();
@@ -103,9 +116,62 @@ internal sealed partial class PoseWindow {
         try {
             choose(); // refused, everything stays
             CharacterSetup.Set( CharacterSetup.Current );
+            if( preview.StandingCreature != null ) preview.ShowOwn( OpenAnimation is { } pap && Creature.IsHuman( PapMotionPanel.For( pap ) ) ? pap : null );
             ImGui.CloseCurrentPopup();
         }
         catch( Exception e ) { SkeletonError = e.Message; }
+    }
+
+    // ===== What is not a person =====
+
+    private string CreatureName( string code ) => Shown?.Code == code ? $"{Shown.Name} · {code}"
+        : ( Things is { IsCompletedSuccessfully: true } ? Things.Result.SelectMany( g => g ).FirstOrDefault( t => t.Code == code ) : null ) is { } thing ? $"{thing.Name} · {code}" : code;
+
+    private void SkeletonGroups() {
+        var s = ImGuiHelpers.GlobalScale;
+        Things ??= Task.Run( Posables.All ); // the names, before they are asked for
+        var width = ( ImGui.GetContentRegionAvail().X - 3 * s * Posables.Groups.Length ) / ( Posables.Groups.Length + 1 );
+        if( Segment( "人物¦People", SkeletonGroup == 0, width ) ) (SkeletonGroup, SkeletonQuery) = (0, "");
+        for( var i = 0; i < Posables.Groups.Length; i++ ) {
+            ImGui.SameLine( 0, 3 * s );
+            if( Segment( Posables.Groups[i].Name, SkeletonGroup == i + 1, width ) ) (SkeletonGroup, SkeletonQuery, SkeletonError) = (i + 1, "", "");
+        }
+    }
+
+    private unsafe void ThingList( int group ) {
+        var s = ImGuiHelpers.GlobalScale;
+        Things ??= Task.Run( Posables.All );
+        ImGui.SetNextItemWidth( -1 );
+        Gui.InputTextWithHint( "##thingquery", $"{FontAwesomeIcon.Search.ToIconString()}  {Gui.T( "搜索名字或编号，例如 m0001¦Search by name or number, such as m0001" )}", ref SkeletonQuery, 64 );
+        if( !Things.IsCompleted ) { Gui.TextDisabled( "正在读取列表…¦Reading the list…" ); return; }
+        if( Things.IsFaulted ) {
+            Modern.Hint( FontAwesomeIcon.ExclamationTriangle, Things.Exception!.GetBaseException().Message, Modern.Red );
+            if( Gui.SmallButton( "重试¦Try again" ) ) Things = null;
+            return;
+        }
+        var things = Things.Result[group];
+        if( things.Count == 0 ) { Modern.Hint( "没有可选的：这一类要从游戏文件里读，请先设置游戏目录¦Nothing to choose: these are read from the game's files, so set the game folder first" ); return; }
+        if( ThingsFor.In != things || ThingsFor.Query != SkeletonQuery ) ThingsFor = (things, SkeletonQuery, Posables.Find( things, SkeletonQuery ));
+        ImGui.BeginChild( "##things", new Vector2( 0, 330 * s ), ImGuiChildFlags.Borders );
+        var clipper = new ImGuiListClipper();
+        clipper.Begin( ThingsFor.Found.Length );
+        while( clipper.Step() ) for( var i = clipper.DisplayStart; i < clipper.DisplayEnd; i++ ) {
+                var thing = ThingsFor.Found[i];
+                ImGui.PushID( i );
+                if( Choice( thing.Name, $"{thing.Code}¦{thing.Code}", preview.StandingCreature?.Code == thing.Code && Shown?.Body == thing.Body, true ) ) {
+                    SkeletonError = preview.ShowCreature( thing );
+                    if( SkeletonError.Length == 0 ) {
+                        Shown = thing;
+                        ImGui.CloseCurrentPopup();
+                    }
+                }
+                ImGui.PopID();
+            }
+        clipper.End();
+        if( ThingsFor.Found.Length == 0 ) Gui.TextDisabled( "没有找到¦Nothing found" );
+        ImGui.EndChild();
+        if( SkeletonError.Length > 0 ) Modern.Hint( FontAwesomeIcon.ExclamationTriangle, SkeletonError, Modern.Red );
+        if( Posables.Groups[group].Kinds.Contains( "weapon" ) ) Modern.Hint( "只列出自己有骨骼的武器¦Only weapons with bones of their own" );
     }
 
     // ===== The open animation is for another =====
@@ -113,25 +179,38 @@ internal sealed partial class PoseWindow {
     private static PapFile? OpenAnimation => Plugin.PapManager?.Managers.Select( m => m.ActiveDocument ).FirstOrDefault( d => d?.File != null )?.File;
 
     private void Mismatch( CharacterSetup setup ) {
-        if( OpenAnimation is not { } pap || PapMotionPanel.HumanRace( pap ) is not { } race || race == setup.Race || MismatchSeen == (pap, race + setup.Race) ) return;
+        if( OpenAnimation is not { } pap ) return;
+        var (theirs, ours) = (PapMotionPanel.For( pap ), PosedCode);
+        if( theirs == ours || MismatchSeen == (pap, theirs + ours) ) return;
         var s = ImGuiHelpers.GlobalScale;
-        var (theirs, ours) = (CharacterPanel.RaceName( race ).Split( '¦' ), CharacterPanel.RaceName( setup.Race ).Split( '¦' ));
+        var (whose, shown) = (NameOf( theirs ).Split( '¦' ), NameOf( ours ).Split( '¦' ));
+        var people = Creature.IsHuman( theirs ) && Creature.IsHuman( ours );
         Modern.Card( "##mismatch", () => {
             ImGui.PushStyleColor( ImGuiCol.Text, Modern.Amber );
-            Gui.TextWrapped( $"打开的动作是给{theirs[0]}的，只换了预览，文件没变¦The open animation is for {theirs[^1]}; only the preview changed, not the file" );
+            Gui.TextWrapped( $"打开的动作是给{whose[0]}的，只换了预览，文件没变¦The open animation is for {whose[^1]}; only the preview changed, not the file" );
             ImGui.PopStyleColor();
-            if( Gui.SmallButton( "换成文件用的骨架¦Use the file's skeleton" ) ) UseSkeleton( () => setup.Race = race );
-            if( ImGui.IsItemHovered() ) Gui.SetTooltip( $"预览换回{theirs[0]}¦The preview goes back to {theirs[^1]}" );
-            Modern.Flow( ImGui.CalcTextSize( Gui.T( "把动作改给它用¦Fit the animation" ) ).X + 10 * s );
-            if( Gui.SmallButton( "把动作改给它用¦Fit the animation" ) ) {
-                var (done, note) = PapMotionPanel.Fit( pap, int.Parse( setup.Race.AsSpan( 1 ) ) );
-                Say( note, !done );
+            if( Gui.SmallButton( "换成文件用的骨架¦Use the file's skeleton" ) ) {
+                if( people ) UseSkeleton( () => setup.Race = theirs );
+                else {
+                    if( Creature.IsHuman( theirs ) ) { setup.Race = theirs; CharacterSetup.Set( setup ); }
+                    preview.ShowOwn( pap );
+                }
             }
-            if( ImGui.IsItemHovered() ) Gui.SetTooltip( $"把这个文件里的每个动作改成{ours[0]}的骨骼比例，可以撤销¦Fits every animation of the file to the proportions of {ours[^1]}; can be undone" );
+            if( ImGui.IsItemHovered() ) Gui.SetTooltip( $"预览换回{whose[0]}¦The preview goes back to {whose[^1]}" );
+            if( people ) {
+                Modern.Flow( ImGui.CalcTextSize( Gui.T( "把动作改给它用¦Fit the animation" ) ).X + 10 * s );
+                if( Gui.SmallButton( "把动作改给它用¦Fit the animation" ) ) {
+                    var (done, note) = PapMotionPanel.Fit( pap, int.Parse( setup.Race.AsSpan( 1 ) ) );
+                    Say( note, !done );
+                }
+                if( ImGui.IsItemHovered() ) Gui.SetTooltip( $"把这个文件里的每个动作改成{shown[0]}的骨骼比例，可以撤销¦Fits every animation of the file to the proportions of {shown[^1]}; can be undone" );
+            }
             Modern.Flow( ImGui.CalcTextSize( Gui.T( "就这样¦Leave it" ) ).X + 10 * s );
-            if( Gui.SmallButton( "就这样¦Leave it" ) ) MismatchSeen = (pap, race + setup.Race);
+            if( Gui.SmallButton( "就这样¦Leave it" ) ) MismatchSeen = (pap, theirs + ours);
         }, edge: Modern.Amber );
     }
+
+    private string NameOf( string code ) => Creature.IsHuman( code ) ? CharacterPanel.RaceName( code ) : CreatureName( code );
 
     // ===== Bones only one of them has =====
 

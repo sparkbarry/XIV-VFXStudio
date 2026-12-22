@@ -212,33 +212,6 @@ internal sealed partial class PoseWindow {
         draw.AddText( ImGui.GetFont(), small, new Vector2( max.X - width - 18 * s, min.Y + ( max.Y - min.Y - small ) / 2 ), ImGui.GetColorU32( ImGuiCol.TextDisabled ), name );
     }
 
-    /// <summary>Bones that are not a person's, as they hang from each other.</summary>
-    private void BoneTree( Standalone.Core.HavokSkeleton skeleton, float height ) {
-        ImGui.BeginChild( "##tree", new Vector2( 0, height + ImGui.GetFrameHeightWithSpacing() ), ImGuiChildFlags.Borders );
-        void Node( int i, int deep ) {
-            var children = Enumerable.Range( i + 1, skeleton.Count - i - 1 ).Where( c => skeleton.Parents[c] == i ).ToList();
-            var name = skeleton.Names[i];
-            var flags = ImGuiTreeNodeFlags.OpenOnArrow | ImGuiTreeNodeFlags.SpanAvailWidth | ( deep < 2 ? ImGuiTreeNodeFlags.DefaultOpen : 0 ) | ( children.Count == 0 ? ImGuiTreeNodeFlags.Leaf : 0 ) | ( Chosen.Contains( name ) ? ImGuiTreeNodeFlags.Selected : 0 );
-            var open = ImGui.TreeNodeEx( $"{( PoseLayer.Bones.ContainsKey( name ) ? "● " : "" )}{BoneNames.Full( name )}###{i}", flags );
-            if( ImGui.IsItemHovered() ) PanelOver = [name];
-            if( ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen() ) {
-                if( ImGui.IsMouseDoubleClicked( ImGuiMouseButton.Left ) ) ChooseAll( Hanging( skeleton, i ), ImGui.GetIO().KeyCtrl, true );
-                else Choose( name, ImGui.GetIO().KeyCtrl, reveal: false );
-            }
-            if( !open ) return;
-            foreach( var child in children ) Node( child, deep + 1 );
-            ImGui.TreePop();
-        }
-        for( var i = 0; i < skeleton.Count; i++ ) if( skeleton.Parents[i] < 0 ) Node( i, 0 );
-        ImGui.EndChild();
-    }
-
-    private static string[] Hanging( Standalone.Core.HavokSkeleton skeleton, int bone ) {
-        var inside = new HashSet<int> { bone };
-        for( var i = bone + 1; i < skeleton.Count; i++ ) if( inside.Contains( skeleton.Parents[i] ) ) inside.Add( i );
-        return [.. inside.Order().Select( i => skeleton.Names[i] )];
-    }
-
     // ===== Choosing several =====
 
     /// <param name="together">Whether they turn together from now on; null leaves that as it is.</param>

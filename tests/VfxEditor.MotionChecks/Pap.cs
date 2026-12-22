@@ -7,7 +7,8 @@ internal static class Pap {
     public sealed record Clip( string Name, int[] Bones, BoneTransform[][] Frames, bool Face = false );
 
     /// <param name="timeline">The timeline embedded for a clip.</param>
-    public static byte[] Write( IReadOnlyList<Clip> clips, Func<Clip, byte[]> timeline, int race = 101 ) {
+    /// <param name="type">Whose number <paramref name="race"/> is: 0 a person's, 1 a monster's, 2 a demihuman's, 3 a weapon's.</param>
+    public static byte[] Write( IReadOnlyList<Clip> clips, Func<Clip, byte[]> timeline, int race = 101, int type = 0 ) {
         var tag = HavokTagFile.Open( Empty( clips ) );
         var bindings = tag.All.First( o => o.Type == "hkaAnimationContainer" ).List( "bindings" ).Cast<HkObject>().ToList();
         for( var i = 0; i < clips.Count; i++ ) HavokAnimationWriter.Write( bindings[i], clips[i].Frames );
@@ -17,7 +18,7 @@ internal static class Pap {
         const int info = 26;
         var at = info + clips.Count * 40;
         var footer = ( at + havok.Length + 15 ) / 16 * 16;
-        w.Write( 0x20706170 ); w.Write( 0x00020001 ); w.Write( ( short )clips.Count ); w.Write( ( ushort )race ); w.Write( ( short )0 );
+        w.Write( 0x20706170 ); w.Write( 0x00020001 ); w.Write( ( short )clips.Count ); w.Write( ( ushort )race ); w.Write( ( short )type );
         w.Write( info ); w.Write( at ); w.Write( footer );
         for( var i = 0; i < clips.Count; i++ ) {
             var name = new byte[32];

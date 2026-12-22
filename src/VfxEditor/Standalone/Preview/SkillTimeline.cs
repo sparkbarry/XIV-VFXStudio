@@ -83,13 +83,16 @@ namespace VfxEditor.Standalone.Preview {
         }
 
         /// <summary>Nothing happening for a while: the character stands, to be posed.</summary>
-        public static SkillTimeline Still( string source, float frames ) => new() { Source = source, Key = "", Length = frames };
+        public static SkillTimeline Still( string source, float frames, Creature actor = null ) => new() { Source = source, Key = "", Length = frames, Actor = actor };
 
         /// <summary>One animation out of a .pap, with the timeline embedded for it.</summary>
-        public static SkillTimeline OfClip( byte[] pap, int index, string race, string source ) {
-            var clip = new PapClips( pap, source ).Clips[index];
+        /// <param name="path">Its game path, where it has one, so that it can be opened and written into.</param>
+        public static SkillTimeline OfClip( byte[] pap, int index, string race, string source, string path = null ) {
+            var clips = new PapClips( pap, source );
+            var clip = clips.Clips[index];
             var frames = clip.Animation.Duration * FramesPerSecond;
             var skill = new SkillTimeline { Source = source, Race = race, Key = "" };
+            if( path != null ) skill.Paps[path] = clips;
             var from = Creature.CodeOf( pap );
             if( !Creature.IsHuman( from ) ) {
                 skill.Actor = Creature.Load( from );
