@@ -157,6 +157,7 @@ internal sealed partial class PoseWindow {
     // ===== The window =====
 
     private void Body() {
+        ImportButton();
         if( Pending != null && preview.Caster is { Skeleton: { } ready } rig ) {
             Load( Pending, rig, ready );
             Pending = null;
