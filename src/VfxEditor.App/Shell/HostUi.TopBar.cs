@@ -38,9 +38,10 @@ internal sealed unsafe partial class HostUi {
         }
         // Try it in the game
         if( LiveGame ) ImGui.PushStyleColor( ImGuiCol.Text, Gui.AeGreen );
-        if( ImGui.Button( $"{tryText}###topTry" ) ) SendToGame();
+        var option = Bench.Current == 4 && Pack is { Split: true, IsOpen: true, ToTry.Length: > 0 } ? Pack : null;
+        if( ImGui.Button( $"{tryText}###topTry" ) ) { if( option != null ) option.TryInGame(); else SendToGame(); }
         if( LiveGame ) ImGui.PopStyleColor();
-        if( ImGui.IsItemHovered() ) Gui.SetTooltip( "把改过的文件作为临时模组放进正在运行的游戏，再播放" + ( WhatToPlay()?.Label ?? "正在编辑的内容" )
+        if( ImGui.IsItemHovered() ) Gui.SetTooltip( option != null ? $"在运行中的游戏里临时换上 {option.ToTry}，不用安装（需要游戏里的 VFX Studio 插件）¦Shows {option.ToTry} in the running game for now, without installing (needs the VFX Studio plugin in the game)" : "把改过的文件作为临时模组放进正在运行的游戏，再播放" + ( WhatToPlay()?.Label ?? "正在编辑的内容" )
             + "（需要游戏里的 VFX Studio 插件，/vfxstudio 查看状态）¦Puts the changed files into the running game as a temporary mod, then plays what is being edited (needs the VFX Studio plugin in the game; /vfxstudio shows it)" );
         ImGui.SameLine( 0, 1 * s );
         if( ImGui.Button( $"{down}###topTryMore" ) ) ImGui.OpenPopup( "##tryMore" );
@@ -77,10 +78,14 @@ internal sealed unsafe partial class HostUi {
     }
 
     private void ExportItems() {
-        if( Gui.MenuItem( "模组 (.pmp)…¦Mod (.pmp)…", "Ctrl+E" ) ) OpenExport();
+        if( Gui.MenuItem( "模组 (.pmp)…¦Mod (.pmp)…", "Ctrl+E" ) ) ExportMod();
+        if( ImGui.IsItemHovered() && Bench.Current != 4 ) Gui.SetTooltip( "去“打包”选好放哪些改动、分成哪些选项，再导出¦Goes to Pack, where you say which changes go in and as which options, and then export" );
+        if( Bench.Current == 4 && Pack != null ) {
+            if( Gui.MenuItem( Pack.InstallWords, "", false, Pack.Free && !Pack.Pack.Empty ) ) Pack.InstallNow();
+            if( ImGui.IsItemHovered( ImGuiHoveredFlags.AllowWhenDisabled ) ) Gui.SetTooltip( Pack.InstallHelp );
+        }
         var editor = CurrentEditor();
         if( Gui.MenuItem( $"单个文件{( editor != null ? $" (.{editor.Extension})" : "" )}…¦This file{( editor != null ? $" (.{editor.Extension})" : "" )}…", "", false, editor?.ActiveCommands != null ) ) editor?.ExportActiveStandalone();
-        if( Gui.MenuItem( "带选项的模组…¦Mod with options…" ) ) UseWorkspace( 4 );
         ImGui.Separator();
         var sendable = Preview?.Selection.File != null || Gui.ShownEditor?.Group is { } g && ( g == ( object? )Plugin.MdlManager || g == ( object? )Plugin.PapManager || g == ( object? )Plugin.SklbManager );
         if( Gui.MenuItem( Blender?.Connected == true ? "Blender（已连接）¦Blender (connected)" : "Blender（未连接）¦Blender (not connected)", "Ctrl+B", false, Blender != null && sendable ) ) SendToBlender();

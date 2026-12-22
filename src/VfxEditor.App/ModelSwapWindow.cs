@@ -9,7 +9,7 @@ namespace VfxEditor.App;
 
 /// <summary>Makes gear, a minion or a mount look like another: pick what changes, pick what it becomes, see it, keep it as an option.</summary>
 internal sealed unsafe partial class ModelSwapWindow {
-    public const string Title = "替换模型¦Replace model###ModelSwap";
+    public const string Title = "装备与部件¦Gear & parts###ModelSwap";
     public bool IsOpen;
 
     private static readonly (string Name, string[] Kinds)[] Groups = [
@@ -42,12 +42,15 @@ internal sealed unsafe partial class ModelSwapWindow {
     /// <summary>Self-test: "kind|what changes|what it becomes".</summary>
     public void Open( string? test = null ) {
         IsOpen = true;
+        if( Gui.Modern && Target == null && test == null ) Local = true;
+        // Back in the workspace with something chosen: it is worn again
+        if( Target != null && !Showing && test == null ) Look( Target );
         if( test?.Split( '|' ) is not [var kind, var target, ..] parts ) return;
         (Kind, SourceKind) = (kind, kind);
         Choose( ModelSwap.Find( kind, target ) );
         if( parts.Length < 3 ) return;
         if( parts[2] == "local" ) Local = true;
-        else if( File.Exists( parts[2] ) ) { Local = true; if( VfxEditor.Standalone.Core.GearImport.Is( parts[2] ) ) New.Start( Target!, parts[2], [] ); else Use( parts[2] ); }
+        else if( File.Exists( parts[2] ) ) { Local = true; if( VfxEditor.Standalone.Core.GearImport.Is( parts[2] ) ) New.Start( Target!, parts[2], [] ); else if( TexImport.Is( parts[2] ) || parts[2].EndsWith( ".mtrl", StringComparison.OrdinalIgnoreCase ) ) Dropped.Add( parts[2] ); else Use( parts[2] ); }
         else Choose( ModelSwap.Find( SourceKind = parts.ElementAtOrDefault( 3 ) ?? kind, parts[2] ) );
     }
 
@@ -131,6 +134,8 @@ internal sealed unsafe partial class ModelSwapWindow {
         TakeDropped();
         New.Finish();
         if( Local ) Watch();
+        TakeWanted();
+        if( Gui.Modern && Target != null ) { Header( Target ); DrawChosen(); Others(); return; }
         var group = Array.FindIndex( Groups, g => g.Kinds.Contains( Kind ) );
         var picked = LocalFiles.Pills( "groups", [.. Groups.Select( g => g.Name )], group );
         if( picked != group ) Switch( Groups[picked].Kinds[picked == 0 ? 1 : 0] );
@@ -141,19 +146,28 @@ internal sealed unsafe partial class ModelSwapWindow {
         }
         ImGui.Spacing();
 
-        Pair();
+        if( !Gui.Modern || !Local ) Pair();
+        Way();
+        DrawChosen();
+        Others();
+    }
+
+    /// <summary>Its own parts, or something else of the game's in its place.</summary>
+    private void Way() {
         if( Target != null ) {
-            var way = LocalFiles.Pills( "way", ["换成游戏里的¦Something of the game's", "换本地文件¦Files of my own"], Local ? 1 : 0 ) == 1;
+            var way = LocalFiles.Pills( "way", Gui.Modern ? ["部件和本地文件¦Parts and my files", "换成游戏里的¦Something of the game's"] : ["换本地文件¦Files of my own", "换成游戏里的¦Something of the game's"], Local ? 0 : 1 ) == 0;
             if( way != Local ) (Local, Focus, ListedFor, Status, Query) = (way, !way, "", "", "");
             ImGui.Spacing();
         }
+    }
+
+    private void DrawChosen() {
         if( Working != null || Converting != null ) { Modern.Hint( FontAwesomeIcon.HourglassHalf, "正在替换…¦Working…" ); ImGui.Spacing(); }
         if( Status.Length > 0 ) { Modern.Hint( FontAwesomeIcon.ExclamationTriangle, Status, Modern.Amber ); ImGui.Spacing(); }
 
         if( Target != null && Local ) DrawLocal();
         else if( Target != null && !PickingSource && MadeFor( Target ) is { OnlyLocal: false } made ) Result( made );
         else Picker();
-        Others();
     }
 
     /// <summary>The two sides as they stand: what changes, and what it becomes. A click picks that side again.</summary>

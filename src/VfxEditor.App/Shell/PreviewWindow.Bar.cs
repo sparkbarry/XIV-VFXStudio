@@ -53,7 +53,7 @@ internal sealed unsafe partial class PreviewWindow {
         Menu( FontAwesomeIcon.Eye, "显示¦Show", "预览里显示什么：角色、地面、网格、描边、整段技能¦What the preview shows: actors, ground, grid, outlines, a whole skill", "##show", DrawShow );
         if( ImGui.Button( $"{( Full ? FontAwesomeIcon.Compress : FontAwesomeIcon.Expand ).ToIconString()} {Gui.T( Full ? "退出全屏¦Leave full screen" : "全屏¦Full screen" )}##full" ) ) ToggleFull();
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "F11，Esc 退出¦F11; Esc leaves" );
-        if( ModelShown == null ) return;
+        if( ModelShown == null && WornGear == null ) return;
         ImGui.SameLine( 0, 4 * s );
         Material.DrawButtons();
     }
@@ -61,6 +61,7 @@ internal sealed unsafe partial class PreviewWindow {
     private void DrawShow() {
         var s = ImGuiHelpers.GlobalScale;
         Gui.Checkbox( "角色¦Actors", ref Renderer.ShowCharacters );
+        if( Gear is { Creature: false } ) Gui.Checkbox( $"只看这件：{Gear.Name}¦Only this piece: {Gear.Name}", ref OnlyPiece );
         Gui.Checkbox( "地面¦Ground", ref Renderer.ShowGround );
         Gui.Checkbox( "网格¦Grid", ref Renderer.ShowGrid );
         Gui.Checkbox( "模型显示材质贴图¦Models with their textures", ref Renderer.ShowTextures );
@@ -152,7 +153,7 @@ internal sealed unsafe partial class PreviewWindow {
 
     private void DrawUnder() {
         var top = ImGui.GetCursorPosY();
-        if( ShowTransform ) Transform.Draw();
+        if( ShowTransform && !OnOption ) Transform.Draw();
         if( Skill != null || Space.Skills ) DrawSkillRow();
         if( PickSkill ) { PickSkill = false; SearchSkills(); Gui.OpenPopup( "##skills" ); }
         SkillPicker();
