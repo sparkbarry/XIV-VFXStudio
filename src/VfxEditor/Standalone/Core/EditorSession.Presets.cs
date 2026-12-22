@@ -207,12 +207,16 @@ namespace VfxEditor.Standalone.Core {
             var doc = new Document { Id = $"avfx:preset-{Guid.NewGuid():N}", SourcePath = PresetMain, Origin = "local", Format = "avfx", File = file, OriginalBytes = [], OpenedUtc = DateTime.UtcNow, Private = true };
             Documents[doc.Id] = doc;
             try {
-                // Far enough away for all of it
+                // In the middle and filling the picture; a few that fly far off do not count
                 var seen = RunTo( doc, frame, new RenderRequest().TargetDistance ).Particles;
-                float low = seen.Select( p => p.Position.Y - p.Size.Y ).DefaultIfEmpty( 0 ).Min(), high = seen.Select( p => p.Position.Y + p.Size.Y ).DefaultIfEmpty( 2 ).Max();
-                var middle = new Vector3( 0, ( low + high ) / 2, 0 );
-                var reach = seen.Select( p => ( p.Position - middle ).Length() + p.Size.Length() ).DefaultIfEmpty( 1 ).Max();
-                return RenderFrameNow( doc.Id, new RenderRequest { Frame = frame, Width = 480, Height = 360, View = "caster", LookAt = middle.Y, Distance = Math.Clamp( reach * 2.6f, 2, 60 ), ShowActors = false, ShowGrid = false } ).Png;
+                static float Middle( IEnumerable<float> values ) {
+                    var sorted = values.Order().ToList();
+                    return sorted.Count == 0 ? 0 : ( sorted[sorted.Count / 20] + sorted[sorted.Count - 1 - sorted.Count / 20] ) / 2;
+                }
+                var middle = new Vector3( Middle( seen.Select( p => p.Position.X ) ), Middle( seen.Select( p => p.Position.Y ) ), Middle( seen.Select( p => p.Position.Z ) ) );
+                var reaches = seen.Select( p => ( p.Position - middle ).Length() + p.Size.Length() / 2 ).Order().ToList();
+                var reach = reaches.Count == 0 ? 1 : reaches[( reaches.Count - 1 ) * 9 / 10];
+                return RenderFrameNow( doc.Id, new RenderRequest { Frame = frame, Width = 480, Height = 320, View = "caster", Middle = middle, Distance = Math.Clamp( reach * 2.6f, 0.8f, 60 ), ShowActors = false, ShowGrid = false } ).Png;
             }
             catch( Exception e ) {
                 Dalamud.Log( $"No thumbnail: {e.Message}" );

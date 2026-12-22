@@ -79,7 +79,7 @@ namespace VfxEditor.Standalone.Core {
         // ===== The look =====
 
         public sealed record Look( int Race, int Clan, int Gender, int Face, int Hair, int Tail, Dictionary<string, (uint Item, int Set, int Variant)> Gear, uint MainHand ) {
-            public int HairColour, Highlight, FeatureColour, Features;
+            public int HairColour, Highlight, FeatureColour, Features, SkinColour, EyeColour;
             public bool Highlighted;
         }
 
@@ -116,6 +116,7 @@ namespace VfxEditor.Standalone.Core {
             return new Look( Customize( "Race" ), Customize( "Clan" ), Customize( "Gender" ), Customize( "Face" ), Customize( "Hairstyle" ), Customize( "TailShape" ), gear,
                 design["Equipment"]?["MainHand"]?["ItemId"]?.Value<uint>() ?? 0 ) {
                 HairColour = Customize( "HairColor" ), Highlight = Customize( "HighlightsColor" ), Highlighted = Customize( "Highlights" ) != 0, FeatureColour = Customize( "TattooColor" ),
+                SkinColour = Customize( "SkinColor" ), EyeColour = Customize( "EyeColorRight" ),
                 Features = Enumerable.Range( 0, 7 ).Sum( i => Customize( $"FacialFeature{i + 1}" ) != 0 ? 1 << i : 0 ),
             };
         }

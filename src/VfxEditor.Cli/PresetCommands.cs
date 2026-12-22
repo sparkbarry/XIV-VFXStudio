@@ -232,6 +232,7 @@ internal static class PresetCommands {
         var added = Data( session.ApplyPreset( "测试特效", new( Size: 2 ), host ) );
         var merged = Read( weapon.ToBytes() );
         Expect( merged.Verified == VerifiedStatus.VERIFIED && merged.Main.Emitters.Count == emitters + 2 && merged.Main.Schedulers[0].Items.Count == starts + 1 && merged.Main.Particles.Count == 2, "added to an open effect", added["added"]!.ToJsonString() );
+        Expect( weapon.Main.Particles.Any( p => p.Renamed == "红色喷泉" ), "names come along", string.Join( ", ", weapon.Main.Particles.Select( p => p.Renamed ) ) );
         var both = new AvfxRuntime( merged );
         for( var i = 0; i < 10; i++ ) both.Step();
         Expect( both.Particles.Count > 0, "and it plays there", $"{both.Particles.Count} particles" );

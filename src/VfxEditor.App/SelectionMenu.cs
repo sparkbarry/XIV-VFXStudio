@@ -68,6 +68,7 @@ internal sealed class SelectionMenu( EffectSelection selection ) {
         ImGui.Separator();
         if( Gui.MenuItem( "打开编辑¦Edit", "", false, any ) ) file.SelectItem( selection.Active );
         if( Gui.MenuItem( "复制¦Duplicate", "Shift+D", false, any ) ) selection.Duplicate();
+        if( selection.Keep is { } keep && Gui.MenuItem( "存为我的预设…¦Keep as a preset…" ) ) keep();
         if( Gui.MenuItem( "删除¦Delete", "X", false, any ) ) selection.Delete();
         ImGui.Separator();
         if( Gui.MenuItem( "隐藏 / 显示¦Hide or show", "H", false, any ) ) selection.ToggleShown();
