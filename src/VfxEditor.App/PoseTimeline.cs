@@ -220,10 +220,10 @@ internal sealed partial class PoseTimeline( PoseWindow studio ) {
                 else SelectRow( bone );
             }
             if( ImGui.IsItemHovered() && ImGui.IsMouseDoubleClicked( ImGuiMouseButton.Left ) ) SelectRow( bone );
-            if( ImGui.IsItemHovered() ) Gui.SetTooltip( "单击选中骨骼，双击选中这一行的全部关键帧（Ctrl 加选）¦Click to choose the bone, double click for all its keys (Ctrl adds)" );
+            if( ImGui.IsItemHovered() ) Gui.SetTooltip( bone != null && studio.Lacks( bone ) ? "现在的骨架没有这根骨骼：关键帧留着，换回有它的骨架就还在¦This skeleton has no such bone: its keys are kept for one that has it" : "单击选中骨骼，双击选中这一行的全部关键帧（Ctrl 加选）¦Click to choose the bone, double click for all its keys (Ctrl adds)" );
             var label = bone == null ? Gui.T( "◆ 全部（摘要）¦◆ All (summary)" ) : PoseIk.IsChain( bone ) ? "     " + Gui.T( PoseIk.Label( bone ) ) : $"{( PoseTools.IsLeft( bone ) ? Gui.T( "左 ¦L " ) : PoseTools.IsRight( bone ) ? Gui.T( "右 ¦R " ) : "     " )}{BoneNames.Full( bone )}";
             sheet.PushClipRect( new Vector2( top.X, y ), new Vector2( top.X + names - 6, y + rowHeight ), true );
-            sheet.AddText( new Vector2( top.X + 6, y + ( rowHeight - ImGui.GetTextLineHeight() ) / 2 ), bone == null ? 0xFFFFFFFF : chosenRow ? Chosen : 0xFFD8D8D8, label );
+            sheet.AddText( new Vector2( top.X + 6, y + ( rowHeight - ImGui.GetTextLineHeight() ) / 2 ), bone == null ? 0xFFFFFFFF : studio.Lacks( bone ) ? 0xFF7C7C7C : chosenRow ? Chosen : 0xFFD8D8D8, label );
             sheet.PopClipRect();
             ImGui.PopID();
 

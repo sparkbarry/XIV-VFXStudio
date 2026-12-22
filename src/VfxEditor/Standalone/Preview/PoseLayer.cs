@@ -453,7 +453,9 @@ namespace VfxEditor.Standalone.Preview {
             var skeleton = CharacterSetup.LoadSkeleton( race, vanilla: true );
             // A skeleton mod (IVCS) that keeps the game's bones in their order and adds its own after them: its bones can get tracks too
             BakedWithMod = false;
-            if( addTracks && CharacterSetup.LoadSkeleton( race ) is { } modded && Shared( skeleton, modded ) is var shared && old.Bones.All( b => b < shared ) ) {
+            // It moves a skeleton mod's bones already: they are counted as that mod has them
+            if( skeleton != null && old.Bones.Any( b => b >= skeleton.Count ) && CharacterSetup.TracksOf( race, old ) is var tracks && tracks.Count > skeleton.Count ) (skeleton, BakedWithMod) = (tracks, true);
+            if( addTracks && !BakedWithMod && CharacterSetup.LoadSkeleton( race ) is { } modded && Shared( skeleton, modded ) is var shared && old.Bones.All( b => b < shared ) ) {
                 BakedWithMod = AllBones.Any( b => skeleton.IndexOf( b ) < 0 && modded.IndexOf( b ) >= 0 );
                 if( BakedWithMod ) skeleton = modded;
             }

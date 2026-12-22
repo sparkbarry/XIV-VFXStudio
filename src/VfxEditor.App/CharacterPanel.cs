@@ -167,6 +167,7 @@ internal sealed class CharacterPanel( nint owner ) {
         ImGui.SameLine();
         if( Gui.SmallButton( "添加…¦Add…##base" ) && NativeDialogs.OpenFile( owner, "Penumbra 模组¦Penumbra mod", "*.pmp" ) is { } basePath && !setup.BaseMods.Contains( basePath ) ) {
             setup.BaseMods.Add( basePath );
+            setup.PlainSkeleton = false;
             Apply( setup );
         }
         for( var i = 0; i < setup.BaseMods.Count; i++ ) {
