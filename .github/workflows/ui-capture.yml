@@ -1,0 +1,82 @@
+name: Interface pictures (Windows x64)
+
+# Draws every workspace on a machine without a game or a graphics card and keeps the pictures for a look.
+# What needs the game's files (characters, gear, skills) is not in them: check that on a machine with the game.
+on:
+  push:
+    branches: [ '**' ]
+    paths:
+      - 'src/VfxEditor.App/**'
+      - 'src/VfxEditor/Standalone/**'
+      - 'src/VfxEditor/FileManager/**'
+      - 'tools/ui-capture.ps1'
+      - '.github/workflows/ui-capture.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-capture-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout (SHA-256 repository)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          # actions/checkout cannot fetch SHA-256 repositories; values come in through the environment
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:$env:GH_TOKEN@github.com/$env:REPO.git"
+          git fetch --depth 1 origin "$env:SHA"
+          if ($LASTEXITCODE -ne 0) { throw "git fetch failed" }
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw "git checkout failed" }
+
+      - name: Setup .NET 9 & 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.x
+
+      - name: Build editor
+        run: dotnet build src/VfxEditor.App/VfxEditor.App.csproj -c Release -p:Platform=x64 --nologo -v q -clp:ErrorsOnly
+
+      - name: Build command line
+        run: dotnet build src/VfxEditor.Cli/VfxEditor.Cli.csproj -c Release -p:Platform=x64 --nologo -v q -clp:ErrorsOnly
+
+      - name: Vulkan loader beside the program
+        shell: pwsh
+        run: |
+          # ImGuiImpl.dll does not load without it; the same file package-release.ps1 puts in the packages
+          $script = Get-Content tools/package-release.ps1 -Raw
+          $version = [regex]::Match( $script, 'vulkanRuntimeVersion = "([^"]+)"' ).Groups[1].Value
+          $hash = [regex]::Match( $script, 'vulkanRuntimeSha256 = "([^"]+)"' ).Groups[1].Value
+          $zip = "$env:RUNNER_TEMP\vulkan.zip"
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$version/windows/vulkan-runtime-components.zip" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $hash) { throw "Vulkan loader: wrong SHA-256" }
+          Expand-Archive $zip "$env:RUNNER_TEMP\vulkan"
+          $exe = Get-ChildItem src/VfxEditor.App/bin -Recurse -Filter XIV-VFXStudio.exe | Select-Object -First 1
+          Copy-Item "$env:RUNNER_TEMP\vulkan\VulkanRT-X64-$version-Components\x64\vulkan-1.dll" $exe.DirectoryName
+
+      - name: Take the pictures
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem src/VfxEditor.App/bin -Recurse -Filter XIV-VFXStudio.exe | Select-Object -First 1 -ExpandProperty FullName
+          $vfx = Get-ChildItem src/VfxEditor.Cli/bin -Recurse -Filter vfx.exe | Select-Object -First 1 -ExpandProperty FullName
+          ./tools/ui-capture.ps1 -Exe $exe -Vfx $vfx -Out out/ui
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-pictures
+          path: out/ui
+          retention-days: 14

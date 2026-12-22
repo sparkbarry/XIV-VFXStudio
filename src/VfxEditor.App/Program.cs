@@ -106,7 +106,8 @@ internal static unsafe class Program {
     private static void Run( string[] args ) {
         CheckNativeDependencies();
         ImGuiImplWin32.EnableDpiAwareness();
-        CreateWindow();
+        var fixedSize = WindowSize( args );
+        CreateWindow( fixedSize );
         CreateDevice();
 
         // ImGui context first, so the editor core reuses it instead of creating its own.
@@ -167,7 +168,7 @@ internal static unsafe class Program {
         Ui = new HostUi( gamePath, Hwnd, firstRun, preview, DpiScale, args.Contains( "--modern" ) ? true : args.Contains( "--classic" ) ? false : null );
         if( int.TryParse( GetArg( args, "--workspace" ), out var wsIdx ) ) Ui.UseWorkspace( wsIdx );
         var droppedAny = false;
-        foreach( var file in args.Where( ( a, i ) => !a.StartsWith( "--" ) && ( i == 0 || args[i - 1] is not ("--penumbra-root" or "--pack" or "--pack-export" or "--slotfx" or "--capture" or "--export" or "--config" or "--game" or "--workspace" or "--frames" or "--camera" or "--input" or "--open" or "--skill" or "--set" or "--replace" or "--spec" or "--lights" or "--pose" or "--pose-bone" or "--pose-card" or "--pose-frame" or "--library") ) && File.Exists( a ) ) ) {
+        foreach( var file in args.Where( ( a, i ) => !a.StartsWith( "--" ) && ( i == 0 || args[i - 1] is not ("--penumbra-root" or "--pack" or "--pack-export" or "--slotfx" or "--capture" or "--export" or "--config" or "--game" or "--workspace" or "--size" or "--frames" or "--camera" or "--input" or "--open" or "--skill" or "--set" or "--replace" or "--spec" or "--lights" or "--pose" or "--pose-bone" or "--pose-card" or "--pose-frame" or "--library") ) && File.Exists( a ) ) ) {
             OpenDropped( file );
             droppedAny = true;
         }
@@ -229,7 +230,7 @@ internal static unsafe class Program {
             || args.Contains( "--pack" ) || args.Contains( "--slotfx" ) || args.Contains( "--outliner" ) || args.Contains( "--graph" ) || args.Contains( "--curves" );
         Ui.ConfigureStartupHub( hasStartupTarget, args.Contains( "--start-page" ), args.Contains( "--first-run" ) );
 
-        Win32.ShowWindow( Hwnd, Win32.SW_SHOWMAXIMIZED );
+        Win32.ShowWindow( Hwnd, fixedSize == null ? Win32.SW_SHOWMAXIMIZED : Win32.SW_SHOW );
         Win32.UpdateWindow( Hwnd );
 
         FrameProfile.On = args.Contains( "--profile" );
@@ -309,6 +310,10 @@ internal static unsafe class Program {
         return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
     }
 
+    /// <summary>--size 1920x1080: a window of exactly that size, larger than the screen if need be (self-test).</summary>
+    private static (int Width, int Height)? WindowSize( string[] args ) =>
+        GetArg( args, "--size" )?.Split( 'x' ) is [var w, var h] && int.TryParse( w, out var width ) && int.TryParse( h, out var height ) && width >= 320 && height >= 240 ? (width, height) : null;
+
     private static void OpenDropped( string path ) {
         Ui.DismissStartPage();
         if( Ui.DropOnLibrary( path ) ) return;
@@ -324,7 +329,7 @@ internal static unsafe class Program {
         else Ui.OpenLocalFile( path );
     }
 
-    private static void CreateWindow() {
+    private static void CreateWindow( (int Width, int Height)? size ) {
         WndProcDelegate = WndProc;
         var instance = Win32.GetModuleHandle( null );
         var className = Marshal.StringToHGlobalUni( "VfxEditorStandalone" );
@@ -340,8 +345,11 @@ internal static unsafe class Program {
             lpszClassName = className,
         };
         if( Win32.RegisterClassEx( ref wc ) == 0 ) throw new InvalidOperationException( "RegisterClassEx failed" );
-        Hwnd = Win32.CreateWindowEx( 0, "VfxEditorStandalone", "XIV-VFXStudio", Win32.WS_OVERLAPPEDWINDOW,
-            Win32.CW_USEDEFAULT, Win32.CW_USEDEFAULT, 1600, 960, 0, 0, instance, 0 );
+        // A window without a frame is not held to the size of the screen
+        Hwnd = size is { } fixedSize
+            ? Win32.CreateWindowEx( 0, "VfxEditorStandalone", "XIV-VFXStudio", Win32.WS_POPUP, 0, 0, fixedSize.Width, fixedSize.Height, 0, 0, instance, 0 )
+            : Win32.CreateWindowEx( 0, "VfxEditorStandalone", "XIV-VFXStudio", Win32.WS_OVERLAPPEDWINDOW,
+                Win32.CW_USEDEFAULT, Win32.CW_USEDEFAULT, 1600, 960, 0, 0, instance, 0 );
         if( Hwnd == 0 ) throw new InvalidOperationException( "CreateWindowEx failed" );
         Win32.ApplyAppIcon( Hwnd );
         Win32.DragAcceptFiles( Hwnd, true );
