@@ -423,7 +423,7 @@ switch( command ) {
         for( var i = 0; i < px.Length; i += 4 ) { r += px[i]; g += px[i + 1]; b += px[i + 2]; a += px[i + 3]; }
         var n = Math.Max( 1, px.Length / 4 );
         Console.WriteLine( $"{rest[0]}: {tex.Header.Format} {tex.Header.Width}x{tex.Header.Height} mean RGBA = {r / n} {g / n} {b / n} {a / n}" );
-        if( Option( "--out" ) is { } png ) File.WriteAllBytes( png, VfxEditor.Standalone.Preview.FrameCapture.EncodePng( tex.Header.Width, tex.Header.Height, px ) );
+        if( Option( "--out" ) is { } png ) SlotFxMod.Write( png, VfxEditor.Standalone.Preview.FrameCapture.EncodePng( tex.Header.Width, tex.Header.Height, px ) );
         return 0;
     }
     case "texture": {
@@ -493,7 +493,7 @@ switch( command ) {
         var data = FormatRegistry.ReadBytes( rest[1], out _ );
         var result = ModelGltf.Import( rest[2], data );
         Directory.CreateDirectory( Path.GetDirectoryName( Path.GetFullPath( rest[3] ) )! );
-        File.WriteAllBytes( rest[3], result.Data );
+        SlotFxMod.Write( rest[3], result.Data );
         Console.WriteLine( $"wrote {rest[3]}: {result.Moved} vertices moved in {result.Meshes} meshes; {result.Ignored} vertices not from the model left out" + ( result.Skipped.Count > 0 ? $"; not written: {string.Join( ", ", result.Skipped )}" : "" ) );
         return 0;
     }
@@ -605,7 +605,7 @@ switch( command ) {
     case "extract": {
         var data = FormatRegistry.ReadBytes( rest[0], out _ );
         Directory.CreateDirectory( Path.GetDirectoryName( Path.GetFullPath( rest[1] ) )! );
-        File.WriteAllBytes( rest[1], data );
+        SlotFxMod.Write( rest[1], data );
         Console.WriteLine( $"wrote {data.Length} bytes to {rest[1]}" );
         return 0;
     }
@@ -639,9 +639,11 @@ switch( command ) {
                 case "show": {
                     var layout = ModFolder.Read( folder );
                     Console.WriteLine( $"{layout.Name}: {layout.Options.Count} options, {layout.Entries.Count} files, {layout.Unused.Count} unused, {layout.Missing.Count} missing" );
+                    var slot = SlotFxMod.Of( folder );
+                    if( slot != null ) Console.WriteLine( $"  {slot.About}: {slot.EditableCount} editable, {slot.Files.Count - slot.EditableCount} read-only" );
                     foreach( var option in layout.Options ) {
                         Console.WriteLine( $"  [{option.Type}] {( option.IsDefault ? "default" : $"{option.Group}/{option.Name}" )}" );
-                        foreach( var e in layout.In( option ) ) Console.WriteLine( $"      {e.GamePath} -> {e.Relative}" );
+                        foreach( var e in layout.In( option ) ) Console.WriteLine( $"      {e.GamePath} -> {e.Relative}{( slot == null ? "" : slot.Editable( e.Relative ) ? "  [可改 editable]" : "  [只读 read-only]" )}" );
                     }
                     foreach( var u in layout.Unused ) Console.WriteLine( $"  unused {u}" );
                     break;
@@ -1715,7 +1717,7 @@ switch( command ) {
                 "timelines" when words.Count > 1 => GameBridge.Timelines( string.Join( " ", words.Skip( 1 ) ) ),
                 "play" when words.Count > 2 => GameBridge.Play( words[1], string.Join( " ", words.Skip( 2 ) ), staging ),
                 "push" when words.Count > 1 => GameBridge.Push( words.Skip( 1 ).Select( pair => pair.Split( '=', 2 ) is [var game, var local] && File.Exists( local )
-                    ? new ModExport.Item( game.Trim().Replace( '\\', '/' ).ToLowerInvariant(), File.ReadAllBytes( local ) )
+                    ? SlotFx.Is( game ) ? throw new ArgumentException( $"SlotFX 的容器文件只读 / SlotFX's own files are read-only: {game}" ) : new ModExport.Item( game.Trim().Replace( '\\', '/' ).ToLowerInvariant(), File.ReadAllBytes( local ) )
                     : throw new ArgumentException( $"expected <game path>=<local file>: {pair}" ) ).ToList(), playKind == null ? null : GameBridge.PlayRequest( playKind, playTarget ?? "", staging ) ),
                 _ => throw new ArgumentException( "vfx game status | recent | character | stop | pose <file.pose>|release | clear | timelines <text> | play <effect|timeline|emote> <target> | push <game path=file>…" ),
             };
@@ -1947,6 +1949,9 @@ switch( command ) {
         return failures == 0 ? 0 : 1;
     }
 
+    case "slotfx-check":
+        return SlotFxCheck.Run( rest );
+
     case "pack-check": {
         // vfx pack-check [mod.pmp|folder]…: a mod with every kind of group is packed, read back and compared; mods named are read, packed and compared too (they are only read)
         var folder = Directory.CreateTempSubdirectory( "vfx-pack-" ).FullName;
@@ -1958,7 +1963,7 @@ switch( command ) {
             static string Text( ModPack p ) {
                 var json = p.ToJson();
                 foreach( var id in json.Descendants().OfType<Newtonsoft.Json.Linq.JProperty>().Where( x => x.Name is "Id" ).ToList() ) id.Remove();
-                foreach( var from in json.Descendants().OfType<Newtonsoft.Json.Linq.JProperty>().Where( x => x.Name is "FromMod" ).ToList() ) from.Remove();
+                foreach( var from in json.Descendants().OfType<Newtonsoft.Json.Linq.JProperty>().Where( x => x.Name is "FromMod" or "Slot" ).ToList() ) from.Remove();
                 if( json["Version"]!.ToString().Length == 0 ) json["Version"] = "1.0.0";
                 json["Name"] = json["Name"]!.ToString().Trim();
                 return json.ToString();
@@ -2144,9 +2149,11 @@ switch( command ) {
         var ext = Option( "--ext" );
         if( !Flag( "--check" ) ) {
             rest = argList.Skip( 1 ).ToList();
+            var slot = EffectMod.Current.Slot;
+            if( slot != null ) Console.WriteLine( $"{slot.About}: {slot.EditableCount} editable, {slot.Files.Count - slot.EditableCount} read-only. {slot.Advice}" );
             foreach( var group in EffectMod.Files( ext, rest.ElementAtOrDefault( 1 ) ).GroupBy( e => e.Option ) ) {
                 Console.WriteLine( $"{( group.First().Default ? "*" : " " )} {group.Key}" );
-                foreach( var e in group ) Console.WriteLine( $"      {e.GamePath}" );
+                foreach( var e in group ) Console.WriteLine( $"      {e.GamePath}{( slot == null ? "" : slot.Editable( e.FilePath ) ? "  [可改 editable]" : $"  [只读 read-only] {slot.Why( e.FilePath )}" )}" );
             }
             return 0;
         }
