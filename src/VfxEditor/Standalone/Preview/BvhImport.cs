@@ -186,6 +186,17 @@ namespace VfxEditor.Standalone.Preview {
             return result;
         }
 
+        /// <summary>The game's body bones the names above are for.</summary>
+        public static IEnumerable<string> GameBones => Map.SelectMany( m => m.Bone.EndsWith( "_l" ) ? new[] { m.Bone, m.Bone[..^1] + "r" } : [m.Bone] );
+
+        /// <summary>The game's bone a single bone's name stands for, out of those there are: the same name written otherwise (j_ude_a.L), or what other tools call it. Null when nothing says.</summary>
+        public static string GameBone( string name, IReadOnlyCollection<string> bones ) {
+            var plain = Plain( name );
+            if( bones.FirstOrDefault( b => Plain( b ) == plain ) is { } same ) return same;
+            // Without a motion around it the hips are only taken by name
+            return Match( new() { Joints = [new() { Name = "" }, new() { Name = name }] } ).Where( m => m.Value == 1 && bones.Contains( m.Key ) ).Select( m => m.Key ).FirstOrDefault();
+        }
+
         // ===== Onto the game skeleton =====
 
         /// <summary>The game bone a limb's direction is measured to, for matching rest poses.</summary>

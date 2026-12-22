@@ -161,7 +161,8 @@ namespace VfxEditor.Standalone.Core {
 
         /// <summary>The local files of an earlier swap stay when only the model under them is another.</summary>
         public static void Carry( Swap from, Swap to ) {
-            foreach( var (path, local) in from.Local ) if( !to.Files.ContainsKey( path ) ) { Put( to.Target, path, local.File, from.Files[path] ); to.Local[path] = local; }
+            var gone = GearImport.PicturesOf( from ); // the settings of the new one say which of these there are
+            foreach( var (path, local) in from.Local ) if( !gone.Contains( path ) && !to.Files.ContainsKey( path ) ) { Put( to.Target, path, local.File, from.Files[path] ); to.Local[path] = local; }
         }
 
         private static void Forget() {

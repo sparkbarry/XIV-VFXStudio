@@ -14,7 +14,8 @@ namespace VfxEditor.App;
 /// </summary>
 internal sealed partial class PoseWindow {
     private static string MocapSettings => Path.Combine( global::VfxEditor.Dalamud.PluginInterface?.ConfigDirectory?.ToString() ?? ".", "mocap.json" );
-    private string? MocapFolder, BlenderChosen;
+    private string? MocapFolder;
+    private static string? BlenderChosen { get => BlenderPath.Chosen; set => BlenderPath.Chosen = value; }
     private System.Threading.Tasks.Task<BvhImport.Motion>? MotionLoading;
     private string MotionLoadingPath = "";
     private bool MocapLoaded, MocapReduce = true, MocapHips = true, MocapLayer = true;
@@ -28,7 +29,6 @@ internal sealed partial class PoseWindow {
             if( File.Exists( MocapSettings ) ) {
                 var root = System.Text.Json.JsonDocument.Parse( File.ReadAllText( MocapSettings ) ).RootElement;
                 if( root.TryGetProperty( "folder", out var f ) ) MocapFolder = f.GetString();
-                if( root.TryGetProperty( "blender", out var b ) ) BlenderChosen = b.GetString();
             }
         }
         catch( Exception ) { }

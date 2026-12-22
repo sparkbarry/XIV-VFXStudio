@@ -64,7 +64,7 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx preset edit <preset> [--name x --category x --about x] | delete <preset> | export <x.vfxpreset> [preset…] | import <x.vfxpreset>
           vfx project <vfxproj> [--out x.pmp]   show a project, or make a mod from it
           vfx skills <name>                   find skills by name or job
-          vfx swap [kind] [what changes] [what it becomes | model.mdl|.glb|.fbx] [--from kind] [--out <pmp>]   replace the model of gear, a minion or a mount
+          vfx swap [kind] [what changes] [what it becomes | model.mdl|.glb|.fbx [pictures, .mtrl…]] [--race c0201] [--from kind] [--out <pmp>]   replace the model of gear, a minion or a mount
           vfx parts <kind> <name> [files or folder…] [--export <folder>] [--out <pmp>]   its models, materials and textures; put files of your own in their place by name
           vfx model build <in.glb|in.fbx> <out.mdl> [--for <game path>] [--like <model>] [--bone <bone>]   a new model from Blender: its own meshes, weights and materials
           vfx model box <out.glb> [--bone j_kao] [--size 0.2]   the smallest thing to try that with
@@ -228,7 +228,7 @@ if( argList[0] == "update" ) {
 }
 
 // Without the game these need no graphics device either, so they run anywhere
-if( gamePath == null && ModelCommands.Handles( argList ) ) return ModelCommands.Run( argList );
+if( gamePath == null && argList[0] != "gear-import-check" && ModelCommands.Handles( argList ) ) return ModelCommands.Run( argList );
 
 Plugin.Initialize( new StandaloneOptions {
     RootLocation = AppContext.BaseDirectory,
@@ -472,7 +472,7 @@ switch( command ) {
         Console.WriteLine( $"wrote {outPath} ({result.Png.Length} bytes)" );
         return 0;
     }
-    case "model" or "model-check" when ModelCommands.Handles( argList ):
+    case "model" or "model-check" or "gear-import-check" when ModelCommands.Handles( argList ):
         return ModelCommands.Run( argList );
     case "model" when rest.Count >= 3 && rest[0] == "export": {
         // vfx model export <mdl path or game path> <out.glb>: the model for Blender, each vertex numbered
@@ -1738,8 +1738,8 @@ switch( command ) {
             return 0;
         }
         var target = ModelSwap.Find( rest[0], rest[1] );
-        if( File.Exists( rest[2] ) && ModelCommands.Makes( rest[2] ) ) rest[2] = ModelCommands.ForSwap( target, rest[2], Option( "--blender" ) );
-        var made = File.Exists( rest[2] ) ? ModelSwap.Apply( target, rest[2] ) : ModelSwap.Apply( target, ModelSwap.Find( Option( "--from" ) ?? rest[0], rest[2] ) );
+        var made = File.Exists( rest[2] ) && GearImport.Is( rest[2] ) ? ModelCommands.Swap( target, rest[2], Option( "--blender" ), rest.Skip( 3 ).TakeWhile( f => !f.StartsWith( "--" ) ), Option( "--race" ), Option( "--bone" ) )
+            : File.Exists( rest[2] ) ? ModelSwap.Apply( target, rest[2] ) : ModelSwap.Apply( target, ModelSwap.Find( Option( "--from" ) ?? rest[0], rest[2] ) );
         Console.WriteLine( $"{made.Target.Name} -> {made.SourceName}: {made.Files.Count} files, {made.Settings.Count} settings" );
         foreach( var f in made.Files ) Console.WriteLine( $"  {f.Key}  {f.Value.Length}" );
         foreach( var s in made.Settings ) Console.WriteLine( "  " + s.ToString( Newtonsoft.Json.Formatting.None ) );
