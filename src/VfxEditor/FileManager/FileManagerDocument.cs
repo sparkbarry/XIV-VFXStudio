@@ -211,7 +211,7 @@ namespace VfxEditor.FileManager {
             var bytes = File.ToBytes();
             FileBrowser.FileBrowserManager.SaveFileDialog( "Select a Save Location", $".{Extension}", raw, Extension, ( ok, res ) => {
                 if( !ok ) return;
-                System.IO.File.WriteAllBytes( res, bytes );
+                if( !Standalone.Core.SlotFxMod.TryWrite( res, bytes ) ) return;
                 Dalamud.OkNotification( $"已导出 {Path.GetFileName( res )} / Exported {Path.GetFileName( res )}" );
             } );
         }
@@ -457,8 +457,7 @@ namespace VfxEditor.FileManager {
                 }
                 ImGui.SameLine();
                 if( ImGui.Button( UiText.Label( FontAwesomeIcon.Upload.ToIconString() ) ) ) {
-                    System.IO.File.WriteAllBytes( Source.Path, File.ToBytes() );
-                    Dalamud.OkNotification( "Exported to " + Source.Path );
+                    if( Standalone.Core.SlotFxMod.TryWrite( Source.Path, File.ToBytes() ) ) Dalamud.OkNotification( "Exported to " + Source.Path );
                 }
             }
 

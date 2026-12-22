@@ -180,6 +180,7 @@ namespace VfxEditor.Standalone.Core {
         }
         public static string ExportName( Part part ) => part.Picture ? Path.ChangeExtension( part.Name, ".png" ) : part.Name;
         public static void ExportOne( Part part, string to ) {
+            SlotFxMod.BeforeWrite( to );
             if( part.Picture && !TexImport.IsGame( to ) ) TexImport.SavePng( part.Path, part.Data, to );
             else System.IO.File.WriteAllBytes( to, part.Data );
         }

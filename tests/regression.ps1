@@ -86,6 +86,8 @@ if (Test-Part 'pack') {
     Write-Host '== mod packing'
     & $vfx pack-check
     if ($LASTEXITCODE -ne 0) { throw 'pack-check failed' }
+    & $vfx slotfx-check
+    if ($LASTEXITCODE -ne 0) { throw 'slotfx-check failed' }
 }
 if (Test-Part 'swap') {
     Write-Host '== replaced models'

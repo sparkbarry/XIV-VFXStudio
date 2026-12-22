@@ -48,7 +48,7 @@ namespace VfxEditor.Cli {
                     case "build" when args.Count >= 4: {
                         var made = Build( args[2], target, like, bone, race, blender );
                         Folder( args[3] );
-                        File.WriteAllBytes( args[3], made.Data );
+                        SlotFxMod.Write( args[3], made.Data );
                         Console.WriteLine( $"wrote {args[3]}: {made.Meshes} meshes, {made.Vertices} vertices, {made.Triangles} triangles, {made.Bones.Count} bones, materials {string.Join( ", ", made.Materials )}" );
                         foreach( var note in made.Notes ) Console.WriteLine( "  ! " + note );
                         return 0;

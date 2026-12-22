@@ -24,6 +24,10 @@ namespace VfxEditor.Standalone.Core {
             public string From = "";
             /// <summary>Taken from a finished mod, which has the table settings it needs.</summary>
             public bool FromMod;
+            /// <summary>Came with a finished SlotFX effect, whose files check each other.</summary>
+            public bool Slot;
+            /// <summary>Stays as it is, together with the rest of that effect.</summary>
+            public bool Whole => Slot && FromMod;
         }
 
         public sealed class Option {
@@ -112,7 +116,7 @@ namespace VfxEditor.Standalone.Core {
         public JObject ToJson() {
             static JObject Of( Option o ) => new() {
                 ["Id"] = o.Id, ["Name"] = o.Name, ["Description"] = o.Description, ["Image"] = o.Image, ["Priority"] = o.Priority, ["On"] = o.On, ["Swaps"] = o.Swaps.DeepClone(), ["Settings"] = o.Settings.DeepClone(), ["Rest"] = o.Rest.DeepClone(),
-                ["Files"] = new JArray( o.Files.Select( f => new JObject { ["GamePath"] = f.GamePath, ["Stored"] = f.Stored, ["FromMod"] = f.FromMod, ["From"] = f.From } ) ),
+                ["Files"] = new JArray( o.Files.Select( f => new JObject { ["GamePath"] = f.GamePath, ["Stored"] = f.Stored, ["FromMod"] = f.FromMod, ["Slot"] = f.Slot, ["From"] = f.From } ) ),
             };
             return new JObject {
                 ["Id"] = Id, ["Name"] = Name, ["Author"] = Author, ["Version"] = Version, ["Website"] = Website, ["Description"] = Description, ["Image"] = Image, ["Tags"] = new JArray( Tags ), ["Rest"] = Rest.DeepClone(), ["Always"] = Of( Always ),
@@ -129,7 +133,7 @@ namespace VfxEditor.Standalone.Core {
             static JObject Object( JToken t, string key ) => t[key] is JObject o ? ( JObject )o.DeepClone() : [];
             static Option Of( JToken o ) => new() {
                 Id = Text( o, "Id" ), Name = Text( o, "Name" ), Description = Text( o, "Description" ), Image = Text( o, "Image" ), Priority = ( int? )o["Priority"] ?? 0, On = ( bool? )o["On"] ?? false, Swaps = Object( o, "Swaps" ), Settings = o["Settings"] is JArray s ? ( JArray )s.DeepClone() : [], Rest = Object( o, "Rest" ),
-                Files = [.. ( o["Files"] as JArray ?? [] ).Select( f => new PackFile { GamePath = Text( f, "GamePath" ), Stored = Text( f, "Stored" ), From = Text( f, "From" ), FromMod = ( bool? )f["FromMod"] ?? false } )],
+                Files = [.. ( o["Files"] as JArray ?? [] ).Select( f => new PackFile { GamePath = Text( f, "GamePath" ), Stored = Text( f, "Stored" ), From = Text( f, "From" ), FromMod = ( bool? )f["FromMod"] ?? false, Slot = ( bool? )f["Slot"] ?? SlotFx.Is( Text( f, "GamePath" ) ) } )],
             };
             return new() {
                 Id = Text( json, "Id" ) is { Length: > 0 } id ? id : NewId(), Name = Text( json, "Name" ), Author = Text( json, "Author" ), Version = Text( json, "Version" ), Website = Text( json, "Website" ), Description = Text( json, "Description" ), Image = Text( json, "Image" ),
@@ -204,6 +208,7 @@ namespace VfxEditor.Standalone.Core {
 
         private static ModPack Open( Dictionary<string, Func<byte[]>> files, List<string> notes, string path ) {
             var pack = new ModPack();
+            var finished = SlotFxMod.Of( path );
             var manifests = files.Keys.Where( f => !f.Contains( '/' ) && f.EndsWith( ".json", StringComparison.OrdinalIgnoreCase ) && ( f.Equals( "meta.json", StringComparison.OrdinalIgnoreCase ) || f.Equals( "default_mod.json", StringComparison.OrdinalIgnoreCase ) || f.StartsWith( "group_", StringComparison.OrdinalIgnoreCase ) ) ).ToHashSet( StringComparer.OrdinalIgnoreCase );
             if( manifests.Count == 0 ) throw new InvalidDataException( Gui.T( "这不是 Penumbra 模组：里面没有 meta.json 或 default_mod.json¦Not a Penumbra mod: no meta.json or default_mod.json in it" ) );
             var known = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
@@ -224,7 +229,7 @@ namespace VfxEditor.Standalone.Core {
                 var option = new Option { Name = json["Name"]?.ToString() ?? "", Description = json["Description"]?.ToString() ?? "", Image = Picture( json ), Priority = ( int? )json["Priority"] ?? 0, On = on, Swaps = json["FileSwaps"] is JObject swaps ? ( JObject )swaps.DeepClone() : [], Settings = json["Manipulations"] is JArray settings ? ( JArray )settings.DeepClone() : [], Rest = Without( json, "Name", "Description", "Image", "Priority", "Files", "FileSwaps", "Manipulations" ) };
                 foreach( var (game, file) in json["Files"] as JObject ?? [] ) {
                     if( file == null ) continue;
-                    if( Take( file.ToString() ) is { } stored ) option.Files.Add( new() { GamePath = Game( game ), Stored = stored, FromMod = true } );
+                    if( Take( file.ToString() ) is { } stored ) option.Files.Add( new() { GamePath = Game( game ), Stored = stored, FromMod = true, Slot = finished?.Tied( file.ToString() ) == true } );
                     else missing++;
                 }
                 return option;
@@ -414,7 +419,8 @@ namespace VfxEditor.Standalone.Core {
             for( var i = 0; i < files.Count; i++ ) {
                 var (option, file) = files[i];
                 List<Problem> found = [];
-                if( !SlotFx.Is( file.GamePath ) && FormatRegistry.Get( file.GamePath ) != null ) {
+                if( ( file.Slot || SlotFx.Is( file.GamePath ) ) && !file.FromMod ) found = [new( true, option.Id, "SlotFX 成品的文件被换过或是单独加入的，可能已经不能用。请把整个成品 .pmp 重新加进来¦This file of a finished SlotFX effect was replaced or added by itself and may not work. Add the whole finished .pmp again", file.GamePath )];
+                else if( !SlotFx.Is( file.GamePath ) && FormatRegistry.Get( file.GamePath ) != null ) {
                     try { found = [.. ModChecks.Check( file.GamePath, Read( file.Stored ), p => known.Contains( p ) || Dalamud.GameFileExists( p ) )
                         // Packed byte for byte: one that another tool wrote and this one would write otherwise is only worth a word, if it was added by hand
                         .Where( p => !file.FromMod || !p.Message.Contains( "read-back" ) ).Select( p => p.Message.Contains( "read-back" )
@@ -446,6 +452,7 @@ namespace VfxEditor.Standalone.Core {
             try {
                 using( var zip = ZipFile.Open( temp, ZipArchiveMode.Create ) ) WriteTo( zip, progress );
                 Compare( temp );
+                SlotFxMod.BeforeReplace( output, temp );
                 File.Move( temp, output, true );
             }
             finally { File.Delete( temp ); }
