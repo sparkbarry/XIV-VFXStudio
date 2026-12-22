@@ -4,13 +4,12 @@
 .DESCRIPTION
   Runs the desktop program's self-test (--capture) once per scene and size. Works without a game install and without a
   graphics card, so it also runs on GitHub's Windows machines (.github/workflows/ui-capture.yml).
-  Scenes are in the table below: add a row for a new state of the interface. {fx} is an effect made from a template.
+  Scenes are in the table below: add a row for a new state of the interface. {fx} is an effect that comes with the program.
 .EXAMPLE
-  .\tools\ui-capture.ps1 -Exe src\VfxEditor.App\bin\x64\Release\net10.0-windows\XIV-VFXStudio.exe -Vfx src\VfxEditor.Cli\bin\Release\net10.0-windows\vfx.exe -Only effect
+  .\tools\ui-capture.ps1 -Exe src\VfxEditor.App\bin\x64\Release\net10.0-windows\XIV-VFXStudio.exe -Only effect
 #>
 param(
     [Parameter( Mandatory )] [string] $Exe,
-    [Parameter( Mandatory )] [string] $Vfx,
     [string] $Out = "out/ui",
     [string[]] $Sizes = @( "1920x1080", "1366x768" ),
     [string] $Only = "",       # a part of the scene's name
@@ -30,7 +29,6 @@ $scenes = @(
 )
 
 $Exe = ( Resolve-Path $Exe ).Path
-$Vfx = ( Resolve-Path $Vfx ).Path
 $Out = ( New-Item -ItemType Directory -Force $Out ).FullName
 $work = Join-Path ( [IO.Path]::GetTempPath() ) "vfxstudio-capture-$PID"
 New-Item -ItemType Directory -Force $work | Out-Null
@@ -38,10 +36,9 @@ $env:VFXSTUDIO_CACHE_DIR = Join-Path $work "cache"
 $env:VFXSTUDIO_NO_UPDATE_NOTICE = "1"
 if( -not $Game ) { $Game = Join-Path $work "no-game" }
 
-$effect = Join-Path $work "flames.avfx"
-$env:VFX_CONFIG_DIR = Join-Path $work "cli"
-& $Vfx --game $Game template flames --out $effect --overwrite | Out-Host
-if( -not ( Test-Path $effect ) ) { throw "The sample effect was not made" }
+# (Templates cannot be used here: making one reads the game's files)
+$effect = Join-Path $work "sample.avfx"
+Copy-Item ( Join-Path ( Split-Path $Exe ) "Files/default_weapon.avfx" ) $effect
 
 $failed = @()
 foreach( $scene in $scenes | Where-Object { $_.Name -like "*$Only*" } ) {
