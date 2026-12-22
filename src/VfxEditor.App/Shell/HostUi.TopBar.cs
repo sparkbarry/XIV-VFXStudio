@@ -44,7 +44,7 @@ internal sealed unsafe partial class HostUi {
             + "（需要游戏里的 VFX Studio 插件，/vfxstudio 查看状态）¦Puts the changed files into the running game as a temporary mod, then plays what is being edited (needs the VFX Studio plugin in the game; /vfxstudio shows it)" );
         ImGui.SameLine( 0, 1 * s );
         if( ImGui.Button( $"{down}###topTryMore" ) ) ImGui.OpenPopup( "##tryMore" );
-        Below();
+        Below( true );
         if( ImGui.BeginPopup( "##tryMore" ) ) {
             if( Gui.MenuItem( "实时同步¦Live sync", "", LiveGame ) ) { LiveGame = !LiveGame; if( LiveGame ) SyncedChanges = -1; }
             if( ImGui.IsItemHovered() ) Gui.SetTooltip( "每次改动停手 0.6 秒后自动发送到游戏并重新播放¦Sends each change to the game 0.6 s after it and plays it again" );
