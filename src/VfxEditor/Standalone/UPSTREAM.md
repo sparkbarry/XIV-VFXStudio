@@ -99,3 +99,7 @@ calls and need no change: `DragInt*` (upstream passes a float speed), `AddCircle
 - `Formats/AvfxFormat/Views/Sequencer/ImGuiSequencer.cs`: `BarsOnly` mode — the canvas takes the full width and the selected item is not drawn beside it (the App's timeline window shows it in its own column).
 - `Formats/AvfxFormat/Timeline/AvfxTimeline.cs`: `DrawSettings()` draws the binder select and the timeline's own items, for the App's settings tab.
 - `Standalone/Editor/Playback.cs` (`Elsewhere`): a button that opens the timeline or curves in the bottom panel.
+
+## Models without a device
+
+- `Formats/MdlFormat/MdlFile.cs`: `MeshInstance` is null when there is no `DirectXManager`, so that `vfx model-check` can read .mdl files on any machine.

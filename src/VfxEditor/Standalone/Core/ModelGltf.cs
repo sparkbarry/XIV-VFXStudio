@@ -107,7 +107,7 @@ namespace VfxEditor.Standalone.Core {
             finally { file.Dispose(); }
         }
 
-        private static byte[] Joints( List<Vector4> joints ) {
+        internal static byte[] Joints( List<Vector4> joints ) {
             var bytes = new byte[joints.Count * 8];
             for( var i = 0; i < joints.Count; i++ ) {
                 BitConverter.TryWriteBytes( bytes.AsSpan( i * 8 ), ( ushort )joints[i].X );

@@ -67,7 +67,7 @@ internal static unsafe class Program {
         var nativeDir = Path.Combine( AppContext.BaseDirectory, "runtimes", "win-x64", "native" );
         var implPath = Path.Combine( nativeDir, "ImGuiImpl.dll" );
         if( !File.Exists( implPath ) ) {
-            ShowNativeDependencyError( "未找到随程序发布的 ImGuiImpl.dll。请重新下载并完整解压 XIV-VFXStudio。", "https://github.com/LLDDDDd1/XIV-VFXStudio/releases/latest" );
+            ShowNativeDependencyError( "未找到随程序发布的 ImGuiImpl.dll。请重新下载并完整解压 XIV-VFXStudio。", "https://github.com/sparkbarry/XIV-VFXStudio/releases/latest" );
             Environment.Exit( 1 );
         }
 
@@ -96,7 +96,7 @@ internal static unsafe class Program {
         NativeDependencyHandles.Add( impl );
     }
 
-    private static void ShowNativeDependencyError( string detail, string downloadUrl = "https://github.com/LLDDDDd1/XIV-VFXStudio/releases/latest" ) {
+    private static void ShowNativeDependencyError( string detail, string downloadUrl = "https://github.com/sparkbarry/XIV-VFXStudio/releases/latest" ) {
         var message = detail + "\n\n是否打开官方页面？\n" + downloadUrl + "\n\n" + AppContext.BaseDirectory;
         if( MessageBox( 0, message, "XIV-VFXStudio — 原生依赖检查", 0x34 ) == 6 ) {
             try { System.Diagnostics.Process.Start( new System.Diagnostics.ProcessStartInfo( downloadUrl ) { UseShellExecute = true } ); }

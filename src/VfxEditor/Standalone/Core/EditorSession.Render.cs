@@ -27,6 +27,8 @@ namespace VfxEditor.Standalone.Core {
             public bool ShowGround;
             public bool GroundOccludes = true;
             public float GroundHeight;
+            /// <summary>The light whose colours effects get, as measured in the game (night); "off" shows them as they are in the file.</summary>
+            public string Light;
         }
 
         public sealed record RenderResult( JsonObject Info, byte[] Png );
@@ -95,6 +97,7 @@ namespace VfxEditor.Standalone.Core {
                 Validate( request, 1920 * 1080 );
                 var renderer = GetRenderer();
                 var runtime = RunTo( doc, request.Frame, request.TargetDistance );
+                renderer.Look = GameLook.Find( request.Light );
                 renderer.ShowGrid = request.ShowGrid;
                 (renderer.ShowGround, renderer.GroundOccludes, renderer.GroundHeight) = (request.ShowGround, request.GroundOccludes, request.GroundHeight);
                 renderer.ShowCharacters = request.ShowActors;
@@ -103,6 +106,7 @@ namespace VfxEditor.Standalone.Core {
                 var png = FrameCapture.CapturePng( renderer.Device, renderer.OutputTexture );
                 var info = Stats( runtime, renderer );
                 info["view"] = request.View;
+                info["light"] = renderer.Look?.Id ?? "off";
                 info["seconds"] = request.Frame / 30.0;
                 info["note"] = "Approximate preview, not the game's renderer; 30 frames per second / 近似预览，非游戏渲染；每秒 30 帧";
                 return new RenderResult( info, png );
@@ -131,6 +135,7 @@ namespace VfxEditor.Standalone.Core {
                 for( var i = 0; i < sheet.Length; i += 4 ) { sheet[i] = 28; sheet[i + 1] = 29; sheet[i + 2] = 33; sheet[i + 3] = 255; } // unused cells
 
                 var renderer = GetRenderer();
+                renderer.Look = GameLook.Find( view.Light );
                 renderer.ShowGrid = view.ShowGrid;
                 (renderer.ShowGround, renderer.GroundOccludes, renderer.GroundHeight) = (view.ShowGround, view.GroundOccludes, view.GroundHeight);
                 renderer.ShowCharacters = view.ShowActors;
@@ -185,6 +190,7 @@ namespace VfxEditor.Standalone.Core {
                 var rows = ( count + columns - 1 ) / columns;
                 if( ( long )columns * view.Width * rows * view.Height > 4096L * 4096 ) throw new ArgumentException( "image too large" );
                 var renderer = GetRenderer();
+                renderer.Look = GameLook.Find( view.Light );
                 renderer.ShowGrid = view.ShowGrid;
                 (renderer.ShowGround, renderer.GroundOccludes, renderer.GroundHeight) = (view.ShowGround, view.GroundOccludes, view.GroundHeight);
                 renderer.ShowCharacters = view.ShowActors;

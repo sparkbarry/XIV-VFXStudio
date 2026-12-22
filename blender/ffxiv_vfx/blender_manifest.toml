@@ -6,7 +6,7 @@ name = "FFXIV VFX"
 tagline = "Make FFXIV effects and edit animations with FFXIV VFX Studio"
 maintainer = "FFXIV VFX Studio"
 type = "add-on"
-website = "https://github.com/LLDDDDd1/vfxedit-Standalone-editor"
+website = "https://github.com/sparkbarry/XIV-VFXStudio"
 tags = ["Animation", "Import-Export"]
 
 blender_version_min = "4.2.0"

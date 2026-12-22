@@ -21,6 +21,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     public const string Title = "预览¦Preview###LivePreview";
 
     private readonly PreviewRenderer Renderer;
+    private readonly PreviewLookPanel Look;
     private readonly OrbitCamera Camera = new();
     private AvfxRuntime Runtime;
     /// <summary>The other open effects, played with this one when asked.</summary>
@@ -79,6 +80,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
 
     public PreviewWindow( Device device, nint hwnd ) {
         Renderer = new PreviewRenderer( device );
+        Look = new PreviewLookPanel( device, Renderer );
         Playback.Host = new Controls( this );
         Playback.Tools = DrawPlayTools;
         PoseTimeline.Sound = DrawSoundTools;
@@ -323,12 +325,13 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         var avail = ImGui.GetContentRegionAvail();
         var statusHeight = Gui.Modern ? Math.Max( Under, ImGui.GetFrameHeightWithSpacing() ) : ImGui.GetFrameHeightWithSpacing() + ( ShowTransform ? TransformPanel.Height : 0 );
         var size = new Vector2( MathF.Max( 16, avail.X ), MathF.Max( 16, avail.Y - statusHeight ) );
-        Renderer.Resize( ( int )size.X, ( int )size.Y );
         var rendering = FrameProfile.Now;
         var outlined = OutlineSelection();
-        if( Skill != null ) Renderer.Render( Skill.Effects, Skill.Scene, Camera );
-        else if( Others.Count > 0 && Runtime != null ) Renderer.Render( [Runtime, .. Others], Runtime.Scene, Camera );
-        else Renderer.Render( Runtime, Camera );
+        Look.Render( size, () => {
+            if( Skill != null ) Renderer.Render( Skill.Effects, Skill.Scene, Camera );
+            else if( Others.Count > 0 && Runtime != null ) Renderer.Render( [Runtime, .. Others], Runtime.Scene, Camera );
+            else Renderer.Render( Runtime, Camera );
+        } );
         FrameProfile.Add( "    3D render (CPU)", rendering );
 
         var imagePos = ImGui.GetCursorScreenPos();
@@ -624,6 +627,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             ImGui.SameLine();
             Gui.TextColored( new Vector4( 1, 0.75f, 0.4f, 1 ), "未绘制：¦not drawn: " + string.Join( ", ", Renderer.Skipped.Select( x => $"{x.Key}×{x.Value}" ) ) );
         }
+        Look.DrawStatus();
         ImGui.SameLine();
         Gui.TextDisabled( " · 近似预览，非游戏实际效果¦approximate preview" );
     }
@@ -1302,13 +1306,15 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         if( SkillTimeline.IsSkill( SkillQuery ) ) SkillChoices.Insert( 0, (SkillQuery.Trim(), SkillQuery) );
     }
 
-    public void Dispose() { Sound.Dispose(); Renderer.Dispose(); }
+    public void Dispose() { Sound.Dispose(); Look.Dispose(); Renderer.Dispose(); }
 
     /// <summary>The ground and what is behind: how it looks, how high it is, and whether it hides effects as the game's terrain does.</summary>
     private void DrawEnvironment() {
         var s = ImGuiHelpers.GlobalScale;
         Modern.Title( "环境¦Surroundings", 1.15f );
         ImGui.Spacing();
+        Look.Draw();
+        ImGui.Separator();
         Gui.Checkbox( "地面遮挡特效（和游戏一致）¦The ground hides effects (as in the game)", ref Renderer.GroundOccludes );
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "游戏里地形会挡住地面以下的特效，软粒子在和地面相交处会淡出。打开后预览也这样，地面看不见时同样生效。¦In the game the terrain hides what is under it, and soft particles fade where they meet it. On, the preview does the same, with the ground shown or not." );
         Gui.Checkbox( "显示地面¦Show the ground", ref Renderer.ShowGround );
