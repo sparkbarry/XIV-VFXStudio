@@ -3,7 +3,7 @@
 bl_info = {
     "name": "FFXIV VFX",
     "author": "vfxedit",
-    "version": (1, 3, 0),
+    "version": (1, 4, 0),
     "blender": (4, 2, 0),
     "location": "3D View > Sidebar > FFXIV",
     "description": "Export meshes as FFXIV effects, and bring character animations in and out",
@@ -23,6 +23,7 @@ from mathutils import Matrix, Quaternion
 
 from . import bridge
 
+VERSION = ".".join(map(str, bl_info["version"]))
 FPS = 30  # effects run at 30 frames per second
 # Blender is Z up with -Y in front; the game is Y up with +Z in front.
 TO_GAME = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
@@ -58,8 +59,9 @@ class FFXIVScene(bpy.types.PropertyGroup):
     replaces: StringProperty(name="替换特效 Replaces", description="Game path of the effect to replace, such as vfx/common/eff/….avfx")
     folder: StringProperty(name="输出目录 Folder", subtype="DIR_PATH", default="//ffxiv")
     effect: StringProperty(name="官方特效 Effect", description="Game path of an .avfx to take apart", default="vfx/common/eff/cmkt_castx0t.avfx")
-    program: StringProperty(name="vfx.exe", subtype="FILE_PATH", description="Command line of the standalone editor, to build the mod right away")
+    program: StringProperty(name="vfx.exe", subtype="FILE_PATH", description="Command line of the standalone editor, to build the mod right away. Empty: the one of the editor that is running")
     animation: StringProperty(name="动作 Animation", description="Game path of a .pap", default="chara/human/c0101/animation/a0001/bt_common/resident/idle.pap")
+    model: StringProperty(name="模型名称 Name", description="File name of the new model. A name of the game's, such as c0201e6016_top, tells the editor which gear it is for; empty takes the object's name")
     # The effect the editor sent last; animations and skeletons keep theirs on the armature.
     link: StringProperty(options={"HIDDEN"})
     link_name: StringProperty(options={"HIDDEN"})
@@ -181,7 +183,7 @@ def export_effect(context):
 
 
 def run(context, *arguments):
-    program = bpy.path.abspath(context.scene.ffxiv.program)
+    program = bpy.path.abspath(context.scene.ffxiv.program) or bridge.command_line()
     if not os.path.isfile(program):
         raise ValueError("请先指定 vfx.exe / choose vfx.exe first")
     done = subprocess.run([program, *arguments], capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -554,8 +556,87 @@ class FFXIV_OT_send_back(Reporting, bpy.types.Operator):
         return bridge.send_to_editor("effect", export_effect(context), "")
 
 
+def model_objects(context):
+    """What goes into a new model: the selected meshes, or those on the selected armature, and the armatures they follow."""
+    meshes = [o for o in context.selected_objects if o.type == "MESH"]
+    if not meshes:
+        chosen = [o for o in context.selected_objects if o.type == "ARMATURE"]
+        meshes = [o for o in context.scene.objects if o.type == "MESH" and o.find_armature() in chosen]
+    armatures = []
+    for mesh in meshes:
+        armature = mesh.find_armature() or (mesh.parent if mesh.parent and mesh.parent.type == "ARMATURE" else None)
+        if armature and armature not in armatures:
+            armatures.append(armature)
+    return meshes, armatures
+
+
+def model_path(context, meshes):
+    """Beside the .blend file (or in the folder chosen), always the same for the same model, so that sending again updates it."""
+    settings = context.scene.ffxiv
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", settings.model.strip() or meshes[0].name).strip(" .") or "model"
+    saved = bpy.data.filepath or not settings.folder.startswith("//")
+    folder = bpy.path.abspath(settings.folder) if settings.folder and saved else os.path.join(bridge.folder(), "models")
+    return os.path.join(folder, name + ".glb")
+
+
+def export_new_model(context, path, meshes, armatures):
+    """New meshes with their weights and materials as glTF, modifiers applied and the skeleton at rest."""
+    active, selected = context.view_layer.objects.active, list(context.selected_objects)
+    mode = active.mode if active else "OBJECT"
+    if mode != "OBJECT":
+        bpy.ops.object.mode_set(mode="OBJECT")
+    hidden = [(o, o.hide_get(), o.hide_viewport, o.hide_select) for o in meshes + armatures]
+    folder, name = os.path.split(path)
+    os.makedirs(folder, exist_ok=True)
+    draft = os.path.join(folder, "~" + name)
+    options = {"export_format": "GLB", "use_selection": True, "export_apply": True, "export_animations": False, "export_morph": False,
+               "export_tangents": True, "export_yup": True, "export_skins": True, "export_def_bones": False, "export_all_influences": True,
+               "export_rest_position_armature": True, "export_extras": True, "export_image_format": "AUTO"}
+    known = bpy.ops.export_scene.gltf.get_rna_type().properties.keys()  # their names change over the versions
+    try:
+        for obj in selected:
+            obj.select_set(False)
+        for obj in meshes + armatures:
+            obj.hide_viewport = obj.hide_select = False
+            obj.hide_set(False)
+            obj.select_set(True)
+            if not obj.select_get():
+                raise ValueError(f"{obj.name} 所在的集合被排除或隐藏了，请先显示它 / its collection is hidden: show it first")
+        context.view_layer.objects.active = meshes[0]
+        bpy.ops.export_scene.gltf(filepath=draft, **{k: v for k, v in options.items() if k in known})
+        os.replace(draft, path)  # the editor watches the file and must see it whole
+    finally:
+        if os.path.exists(draft):
+            os.remove(draft)
+        for obj in context.selected_objects:
+            obj.select_set(False)
+        for obj in selected:
+            obj.select_set(True)
+        for obj, away, viewport, select in hidden:
+            obj.hide_set(away)
+            obj.hide_viewport, obj.hide_select = viewport, select
+        context.view_layer.objects.active = active
+        if mode != "OBJECT":
+            bpy.ops.object.mode_set(mode=mode)
+
+
+class FFXIV_OT_send_model(Reporting, bpy.types.Operator):
+    bl_idname = "ffxiv.send_model"
+    bl_label = "发送新模型 Send new model"
+    bl_description = "Send the selected meshes, with their skeleton, weights and materials, to the editor as a new model for a piece of gear. Sending again updates it there"
+
+    def work(self, context):
+        meshes, armatures = model_objects(context)
+        if not meshes:
+            raise ValueError("请先选中要发送的网格 / select the meshes to send")
+        path = model_path(context, meshes)
+        export_new_model(context, path, meshes, armatures)
+        said = bridge.send_to_editor("new-model", path, "")
+        return f"{said}: {os.path.basename(path)}" + ("" if armatures else "（没有骨架 / no armature）")
+
+
 class FFXIV_PT_panel(bpy.types.Panel):
-    bl_label = "FFXIV 特效"
+    bl_label = "FFXIV"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "FFXIV"
@@ -573,6 +654,10 @@ class FFXIV_PT_panel(bpy.types.Panel):
         elif settings.link:
             box.label(text=f"特效: {settings.link_name}", icon="SHADERFX")
         box.operator("ffxiv.send_back", icon="EXPORT")
+        box = layout.box()
+        box.label(text="新做的装备模型 / new gear model", icon="MESH_CUBE")
+        box.prop(settings, "model")
+        box.operator("ffxiv.send_model", icon="EXPORT")
         if obj and obj.type == "MESH":
             box, props = layout.box(), obj.ffxiv
             box.prop(props, "enabled", text=f"{obj.name}: 作为特效导出")
@@ -596,7 +681,7 @@ class FFXIV_PT_panel(bpy.types.Panel):
         row.operator("ffxiv.animation_out")
 
 
-CLASSES = (FFXIVObject, FFXIVScene, FFXIV_OT_export, FFXIV_OT_send_back, FFXIV_OT_mod, FFXIV_OT_effect_in, FFXIV_OT_animation_in, FFXIV_OT_animation_out, FFXIV_PT_panel)
+CLASSES = (FFXIVObject, FFXIVScene, FFXIV_OT_export, FFXIV_OT_send_back, FFXIV_OT_send_model, FFXIV_OT_mod, FFXIV_OT_effect_in, FFXIV_OT_animation_in, FFXIV_OT_animation_out, FFXIV_PT_panel)
 
 
 def register():
@@ -605,7 +690,7 @@ def register():
     bpy.types.Object.ffxiv = PointerProperty(type=FFXIVObject)
     bpy.types.Scene.ffxiv = PointerProperty(type=FFXIVScene)
     try:
-        bridge.start(from_editor)
+        bridge.start(from_editor, VERSION)
     except OSError as error:
         print("FFXIV VFX: the link with the editor did not start:", error)
 

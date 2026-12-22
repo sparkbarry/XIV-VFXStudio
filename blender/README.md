@@ -1,7 +1,10 @@
 # Blender 插件 / Blender add-on
 
-需要 Blender 4.2 或更高版本。`dist/ffxiv_vfx.zip` 是 Blender 扩展格式（带 `blender_manifest.toml`）：把它拖进 Blender 窗口，或在 编辑 > 偏好设置 > 获取扩展 > 右上角 ⌄ > 从磁盘安装，装好会自动启用。然后在 3D 视图按 N 打开侧栏，选 FFXIV 页。自己打包时把 `ffxiv_vfx` 文件夹里的文件放在 zip 根目录。
-Needs Blender 4.2 or later. Zip the `ffxiv_vfx` folder, install it from disk, and find it in the 3D view's sidebar under FFXIV.
+需要 Blender 4.2 或更高版本。最简单的装法：在编辑器里点右上角 导出 ▾ > **Blender 插件**（或 文件 > Blender 插件），会列出这台电脑上的每个 Blender 和插件会装进的文件夹，点“安装”即可；以后也在那里更新和移除。命令行是 `vfx blender`（只查看）、`vfx blender install`、`vfx blender remove`。安装时 Blender 要关着。
+The easy way: in the editor, Export ▾ > **Blender add-on** at the top right (or File > Blender add-on). It lists every Blender on this computer and the folder the add-on would go into; click Install. Updating and removing are there too. On the command line: `vfx blender` (only looks), `vfx blender install`, `vfx blender remove`. Blender has to be closed meanwhile.
+
+手动安装：`dist/ffxiv_vfx.zip` 是 Blender 扩展格式（带 `blender_manifest.toml`）：把它拖进 Blender 窗口，或在 编辑 > 偏好设置 > 获取扩展 > 右上角 ⌄ > 从磁盘安装，装好会自动启用。然后在 3D 视图按 N 打开侧栏，选 FFXIV 页。自己打包时把 `ffxiv_vfx` 文件夹里的文件放在 zip 根目录。
+By hand: needs Blender 4.2 or later. Zip the files in the `ffxiv_vfx` folder, install it from disk, and find it in the 3D view's sidebar under FFXIV.
 
 - **特效 Effects**: mark meshes with 作为特效导出, animate them (location, rotation, scale, colour, alpha, brightness), then export.
   The desktop editor follows the exported JSON once it has it open (File > 打开特效描述), so the preview updates with every export.
@@ -29,6 +32,11 @@ Once enabled, the add-on links up with the editor on this computer by itself; th
   IK、约束和驱动导出时会烘焙成每帧的关键帧，所以骨骼驱动、IK 控制器做的动作都能带回游戏。
   **Send to editor** puts an animation or skeleton back into the file it came from, and opens an effect in a tab that later sends update.
   IK, constraints and drivers are baked into a key on every frame, so motion made with rigs comes back as it plays.
+- Blender 侧栏的 **发送新模型**：把选中的网格（连同骨架、权重、材质和贴图，修改器会应用）作为新做的装备发到编辑器，编辑器打开“替换模型”，选好要换的装备即可。再发一次就更新同一个模型。
+  文件存在 .blend 旁边的 `ffxiv` 文件夹里；模型名称写成 `c0201e6016_top` 这样，编辑器会自己认出是哪件装备。骨骼要用游戏里的名字。
+  **Send new model** sends the selected meshes (with their skeleton, weights, materials and pictures, modifiers applied) as gear you made; Replace model opens in the
+  editor, where you pick the gear it is for. Sending again updates the same model. The file goes into the `ffxiv` folder beside the .blend; a name such as `c0201e6016_top`
+  tells the editor which gear it is. Bones need the game's names.
 - 编辑器的 **发送到游戏** 把改过的文件作为临时模组放进正在运行的游戏（需要游戏里的 VFX Studio 插件）。
   **Send to game** shows the changed files in the running game as a temporary mod (needs the VFX Studio plugin in the game).
 

@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "ffxiv_vfx"
-version = "1.3.0"
+version = "1.4.0"
 name = "FFXIV VFX"
 tagline = "Make FFXIV effects and edit animations with FFXIV VFX Studio"
 maintainer = "FFXIV VFX Studio"
@@ -15,4 +15,4 @@ license = ["SPDX:MIT"]
 
 [permissions]
 network = "Talks to FFXIV VFX Studio on this computer (127.0.0.1)"
-files = "Reads and writes effects, animations and skeletons"
+files = "Reads and writes effects, animations, skeletons and models"

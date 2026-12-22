@@ -1,0 +1,79 @@
+name: Blender add-on (Windows x64)
+
+# Installs, updates and removes the add-on in real Blenders, the oldest supported and newer ones, and sends a new model from each.
+on:
+  push:
+    branches: [ '**' ]
+    paths:
+      - 'blender/**'
+      - 'dist/ffxiv_vfx.zip'
+      - 'src/VfxEditor/Standalone/Core/BlenderAddon.cs'
+      - 'src/VfxEditor/Standalone/Core/ModelBuild.cs'
+      - 'src/VfxEditor.Cli/BlenderCommands.cs'
+      - 'tests/blender-addon.ps1'
+      - '.github/workflows/blender.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blender-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  addon:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        blender: [ '4.2', '4.5', '5.3' ]
+    steps:
+      - name: Checkout (SHA-256 repository)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          # actions/checkout cannot fetch SHA-256 repositories; values come in through the environment
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:$env:GH_TOKEN@github.com/$env:REPO.git"
+          git fetch --depth 1 origin "$env:SHA"
+          if ($LASTEXITCODE -ne 0) { throw "git fetch failed" }
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw "git checkout failed" }
+
+      - name: Setup .NET 9 & 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.x
+
+      - name: Build command line
+        run: dotnet build src/VfxEditor.Cli/VfxEditor.Cli.csproj -c Release -p:Platform=x64 --nologo -v q -clp:ErrorsOnly
+
+      - name: Get Blender
+        shell: pwsh
+        env:
+          SERIES: ${{ matrix.blender }}
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $page = "https://download.blender.org/release/Blender$env:SERIES/"
+          $name = [regex]::Matches((Invoke-WebRequest $page).Content, "blender-$([regex]::Escape($env:SERIES))\.(\d+)-windows-x64\.zip") |
+            Sort-Object { [int]$_.Groups[1].Value } | Select-Object -Last 1 -ExpandProperty Value
+          if (-not $name) { throw "no Blender $env:SERIES in $page" }
+          $zip = "$env:RUNNER_TEMP\$name"
+          Invoke-WebRequest "$page$name" -OutFile $zip
+          $sums = "$page$($name -replace '-windows-x64\.zip$', '.sha256')"
+          $wanted = (Invoke-WebRequest $sums).ToString() -split "`n" | Where-Object { $_ -match [regex]::Escape($name) } | ForEach-Object { ($_ -split '\s+')[0] }
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $wanted) { throw "$name is not what its checksum says" }
+          & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $env:RUNNER_TEMP
+          "BLENDER=$env:RUNNER_TEMP\$($name -replace '\.zip$', '')\blender.exe" >> $env:GITHUB_ENV
+
+      - name: Install, update, remove, send a model
+        shell: powershell
+        run: |
+          $vfx = Get-ChildItem -Path src/VfxEditor.Cli/bin -Recurse -Filter vfx.exe | Select-Object -First 1 -ExpandProperty FullName
+          .\tests\blender-addon.ps1 -Blender $env:BLENDER -Vfx $vfx

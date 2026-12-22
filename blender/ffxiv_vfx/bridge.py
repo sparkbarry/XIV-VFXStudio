@@ -2,7 +2,8 @@
 random password in a small file the other side reads. A web page can't read that file, so it can't call either side.
 
 The editor calls POST /import {"kind", "path", "id", "name"} to have an effect description (.json), an animation or a
-skeleton (.glb) brought in; Blender calls the editor's POST /back {"kind", "path", "id"} with what it exported for that id.
+skeleton (.glb) brought in; Blender calls the editor's POST /back {"kind", "path", "id"} with what it exported for that id
+(kind "new-model": a .glb made from nothing, which has no id).
 Both answer GET /status."""
 
 import json
@@ -22,7 +23,7 @@ MOST_BODY = 1 << 20
 WAIT_SECONDS = 55  # how long a request waits for Blender's main thread
 
 _direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # loopback only, never through a proxy
-_state = {"server": None, "token": "", "on_import": None, "editor": False, "asking": False, "asked": 0.0}
+_state = {"server": None, "token": "", "on_import": None, "version": "", "editor": False, "asking": False, "asked": 0.0}
 _queue = Queue(maxsize=8)
 
 
@@ -61,7 +62,7 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._allowed():
             return
         if self.path == "/status":
-            self._reply(200, {"ok": True, "app": "blender", "protocol": PROTOCOL, "version": bpy.app.version_string})
+            self._reply(200, {"ok": True, "app": "blender", "protocol": PROTOCOL, "version": bpy.app.version_string, "addon": _state["version"]})
         else:
             self._reply(404, {"ok": False, "error": self.path})
 
@@ -142,6 +143,15 @@ def call(method, path, body=None, timeout=10):
         return None
 
 
+def command_line():
+    """vfx.exe of the editor that is running, which its file names; empty when there is none."""
+    try:
+        with open(_theirs(), encoding="utf-8") as file:
+            return json.load(file).get("vfx") or ""
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
 def editor_connected():
     return _state["editor"]
 
@@ -156,9 +166,12 @@ def send_to_editor(kind, path, link):
     return "已发送到编辑器 / sent to the editor" if reply.get("ok") else f"编辑器: {reply.get('error')}"
 
 
-def start(on_import):
-    if _state["server"]:
+def start(on_import, version=""):
+    # A Blender without a window (rendering, or installing this add-on) must not take the place of the one in use;
+    # tests, which have no window either, choose a folder of their own.
+    if _state["server"] or bpy.app.background and not os.environ.get("FFXIV_VFX_BRIDGE"):
         return
+    _state["version"] = version
     _state["on_import"], _state["token"] = on_import, secrets.token_hex(24)
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
     server.daemon_threads = True
