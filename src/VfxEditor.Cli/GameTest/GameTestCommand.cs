@@ -12,17 +12,20 @@ namespace VfxEditor.Cli.GameTest;
 /// vfx game-test: everything a round of testing in the game needs, in one folder: a mod, what to push, launchers and a page to
 /// tick off. tools/game-test/make.ps1 runs it with settings and caches inside that folder.
 /// </summary>
-public sealed class GameTestCommand {
+public sealed partial class GameTestCommand {
     public const string Usage = """
         vfx game-test make <new folder> --round 1|2 --app <XIV-VFXStudio.exe> [--race c0101] [--body|--legs|--feet|--head|--hands|--weapon|--minion|--mount <name>]
                            [--cube x.pmp] [--slotfx x.pmp]      (use tools/game-test/make.ps1)
         vfx game-test play <folder>       puts the ruler at the character's feet
+        vfx game-test effects <folder>    asks which of the second round's effects to play
         vfx game-test record <folder>     saves what the game says about itself
+        vfx game-test import <new.pmp>    puts a made-up motion on the game's bow, without the game running (tools/game-test/check.ps1)
         vfx game-test collect <folder>    packs the copied answers, the screenshots and the records into one zip
         """;
 
-    private static readonly Version NeededPlugin = new( 1, 2, 1, 0 ); // the first that shows an effect at the character's feet
-    private const string GetPlugin = "国服用测试包里的 plugins\\VfxStudio.zip；国际服到 https://github.com/sparkbarry/XIV-VFXStudio/actions/runs/51131513839 页面最下面下载 VfxStudio-global（要先登录 GitHub）。装法见 make.ps1 旁边的 README.md。";
+    // The first shows an effect at the character's feet; the second knows places and loops
+    private Version NeededPlugin => Round == 1 ? new( 1, 2, 1, 0 ) : new( 1, 3, 0, 0 );
+    private const string GetPlugin = "国服用测试包里的 plugins\\VfxStudio.zip；国际服下载 VfxStudio-global，地址和装法见 make.ps1 旁边的 README.md。";
     private static readonly string[] Named = ["body", "legs", "feet", "head", "hands", "weapon", "minion", "mount"];
     private static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -32,7 +35,9 @@ public sealed class GameTestCommand {
             switch( words.ElementAtOrDefault( 1 ), words.ElementAtOrDefault( 2 ) ) {
                 case ("make", { } to): return new GameTestCommand( option, to ).Make();
                 case ("play", { } at): return Play( GameTestFolder.Open( at ) );
+                case ("effects", { } at): return new GameTestEffects( GameTestFolder.Open( at ) ).Ask( Console.In );
                 case ("record", { } at): return Record( GameTestFolder.Open( at ), "手动" );
+                case ("import", { } to): return Import( to );
                 case ("collect", { } at): return Collect( GameTestFolder.Open( at ) );
                 default: Console.WriteLine( Usage ); return 1;
             }
@@ -74,6 +79,24 @@ public sealed class GameTestCommand {
         return 0;
     }
 
+    // ===== Without the game running =====
+
+    /// <summary>The import on the game's real skeletons and animations: every race's bow, and what the notes and the mod's checks say.</summary>
+    private static int Import( string mod ) {
+        if( VfxEditor.Dalamud.DataManager == null ) throw new ArgumentException( "没有找到游戏" );
+        var file = Path.ChangeExtension( mod, ".bvh" );
+        File.WriteAllText( file, GameTestMaker.Bvh() );
+        var made = MotionMod.Make( MotionRetarget.Read( file ), MotionTargets.OfFile( "chara/human/c0101/animation/a0001/bt_common/emote/bow.pap" ) );
+        foreach( var race in made.Races ) Console.WriteLine( $"{race.Race}  滑步 {race.Slides} → {race.Left}，陷进地里 {race.Under}，降低 {race.Drop * 100:0.0} 厘米" );
+        foreach( var note in made.Notes ) Console.WriteLine( $"提示：{note}" );
+        var written = MotionMod.Export( made, mod, new ModExport.Info( "game test import", "" ), true );
+        foreach( var issue in written.Issues ) Console.WriteLine( $"{( issue.Error ? "错误" : "提醒" )} {issue.Path}：{issue.Message}" );
+        // The body's own bones are twenty; a real skeleton that is not matched shows as fewer
+        var fine = written.Ok && made.Races.Count > 0 && made.Bones >= 20;
+        Console.WriteLine( $"{made.Races.Count} 个种族，{made.Bones} 根骨骼，{made.Frames} 帧：{( fine ? "通过" : "有问题" )}" );
+        return fine ? 0 : 2;
+    }
+
     // ===== Making a round =====
 
     private readonly GameTestFolder Folder;
@@ -81,6 +104,7 @@ public sealed class GameTestCommand {
     private readonly string App, Cube, SlotFxMod;
     private readonly WornCharacter Worn;
     private readonly GameTestMaker Maker;
+    private readonly GameTestEffects Effects;
     private readonly ModPack Pack;
     private readonly List<TestStep> Steps = [];
     private readonly List<(string, string)> Facts = [];
@@ -108,21 +132,24 @@ public sealed class GameTestCommand {
         foreach( var (kind, name) in named ) Worn.Use( kind, name, Worn.Race );
         CharacterSetup.Set( new CharacterSetup { Race = Worn.Race } );
         Maker = new( Folder, Worn.Race );
+        Effects = new( Folder );
         Pack = new() { Name = $"VFX实测-第{( Round == 1 ? "一" : "二" )}轮", Author = "XIV-VFXStudio", Description = "实测用，测完请删除。" };
     }
+
+    private string Playing => Round == 1 ? "脚下播放标尺" : "播放特效";
 
     private WornCharacter AskGame() {
         try {
             var plugin = GameBridge.Status()["plugin"]?.ToString() ?? "?";
             Facts.Add( ("游戏端插件", plugin) );
             Console.WriteLine( $"已连上游戏，插件 {plugin}" );
-            if( Version.TryParse( plugin, out var version ) && version < NeededPlugin ) Note( $"游戏端插件是 {plugin}，要 {NeededPlugin} 才能测“在脚下播放”。先换成新插件再测：{GetPlugin}" );
+            if( Version.TryParse( plugin, out var version ) && version < NeededPlugin ) Note( $"游戏端插件是 {plugin}，要 {NeededPlugin} 才能测“{Playing}”。先换成新插件再测：{GetPlugin}" );
             return WornCharacter.Read( GameBridge.Character() );
         }
         catch( Exception e ) when( e is ArgumentException or IOException or OperationCanceledException ) {
             Facts.Add( ("游戏端插件", "生成时没有连上") );
             Console.WriteLine( $"没有读到角色：{e.Message}\n只用命令里给的名称。" );
-            Note( $"生成时没有连上游戏端插件。“在游戏里试”和“脚下播放”要用插件 {NeededPlugin}，没装的话{GetPlugin}" );
+            Note( $"生成时没有连上游戏端插件。“{Playing}”要用插件 {NeededPlugin}，没装的话{GetPlugin}" );
             return new();
         }
         void Note( string text ) => Console.WriteLine( PluginNote = text );
@@ -142,7 +169,7 @@ public sealed class GameTestCommand {
         string[] always = ["每项选“通过”“有问题”或“没测”。答案会自动保存，可以随时停下，下次接着填。", "测试模组装进 Penumbra 后，把它的优先级调到最高（例如 99），免得被你平时的模组盖住。", "截图前按 Scroll Lock 隐藏游戏界面，就不会拍到角色名和聊天。"];
         string[] before = Round == 1
             ? ["关掉 HDR 和 ReShade / GShade 一类的滤镜，否则截图的颜色不能用。", "登录一次就能测完。先在室内做第 1～8 项，最后去室外截图。", .. always]
-            : ["先在 Penumbra 里停用或删除“VFX实测-第一轮”。", "测不完也没关系，没测的留空就行。", .. always];
+            : ["先在 Penumbra 里停用或删除“VFX实测-第一轮”。", "双击“打开编辑器-打包”，点“装进 Penumbra”，再在 Penumbra 里启用“VFX实测-第二轮”。", "项目按重要程度排，测不完就停在哪里，没测的留空。", .. always];
         string[] after = ["在游戏里输入 /vfxstudio，点“撤回改动”。", $"在 Penumbra 里删掉“{name}”。你自己的模组没有被改过。", "不想留着插件的话，在 /xlplugins 里停用 VFX Studio，再到 /xlsettings 的“开发版插件位置”里删掉那一行。", "退出编辑器，删掉这个测试文件夹和解压出来的 XIV-VFXStudio 文件夹。"];
         if( PluginNote.Length > 0 ) before = [PluginNote, .. before];
         File.WriteAllText( Folder.At( "勾选表.html" ), GameTestSheet.Html( Path.GetFileName( Folder.Root ), $"游戏实测 第{( Round == 1 ? "一" : "二" )}轮", before, after, Facts, Steps ) );
@@ -162,7 +189,11 @@ public sealed class GameTestCommand {
             Folder.Launcher( "脚下播放标尺", $"{cli} game-test play \"%~dp0.\"", "pause" );
             Folder.Launcher( "可选-统计材质", $"{cli} material collect --out \"%~dp0记录\\vfx-materials.json.gz\"", "pause" );
         }
-        else Folder.Launcher( "打开编辑器-摆姿势", $"{open} --skill chara/action/emote/bow.tmb --pose" );
+        else {
+            if( Effects.Any ) Folder.Launcher( "播放特效", $"{cli} game-test effects \"%~dp0.\"", "if errorlevel 1 pause" );
+            Folder.Launcher( "打开编辑器-摆姿势", $"{open} --skill chara/action/emote/bow.tmb --pose" );
+            Folder.Launcher( "打开编辑器-装备", $"{open} --workspace 2" );
+        }
         Folder.Launcher( "打包结果", $"{cli} game-test collect \"%~dp0.\"", "if not errorlevel 1 start \"\" \"%~dp0.\"", "pause" );
     }
 
@@ -212,7 +243,7 @@ public sealed class GameTestCommand {
     }
 
     /// <summary>
-    /// A mod made by "vfx model test-mod", run as a program of its own because versions before 0.6 do not have it.
+    /// A mod made by "vfx model test-mod", run as a program of its own so that nothing of it stays behind here.
     /// Returns the gear to put on, which the mod's description names.
     /// </summary>
     private string AddModelTest( string name, params string[] more ) {
@@ -224,7 +255,7 @@ public sealed class GameTestCommand {
         var output = made.StandardOutput.ReadToEnd() + errors.Result;
         made.WaitForExit();
         File.WriteAllText( Path.Combine( Folder.Records, name + ".txt" ), GameTestResults.WithoutPaths( output ) );
-        if( made.ExitCode != 0 || !File.Exists( file ) ) throw new InvalidOperationException( $"没有做出来。要用包含 PR 4（0.6 的新装备模型）的 XIV-VFXStudio 生成第二轮；如果已经是了，把“记录”里的“{name}.txt”发回来" );
+        if( made.ExitCode != 0 || !File.Exists( file ) ) throw new InvalidOperationException( $"没有做出来。请把“记录”里的“{name}.txt”发回来" );
         return Gear( Add( file ) );
     }
 
@@ -320,70 +351,4 @@ public sealed class GameTestCommand {
     }
 
     private ModPack.Group Checks() => Pack.Groups.Find( g => g.Name == "测试项" ) ?? Pack.AddGroup( "测试项", true );
-
-    // ===== The second round =====
-
-    private void Second() {
-        Test( "1", "第一轮的问题复测", () => Step( ["对照第一轮里标了“有问题”的项目，重新看一遍。"], "之前的问题都没有了。", "写下第几项、现在是什么样。" ) );
-
-        Test( "2", "0.6 的小方块", () => {
-            var gear = Cube == null ? AddModelTest( "小方块" ) : Gear( Add( Cube ) );
-            return Step( [$"头上戴{gear}，不要隐藏头部装备。", "做 /yes 和 /no。"],
-                "头顶上方浮着一个 20 厘米的方块，正面有一个小凸起，角色左手一侧有一个更小的凸起；方块像粘在头上一样跟着动。表面的花纹来自原装备，不用管。",
-                "正面截一张，低头或摇头时再截一张，并写下是哪一种：没有方块、在脚下、不跟着头动、凸起在背后或右手一侧、能看穿正面，还是全黑。" );
-        } );
-
-        Test( "3", "坐骑替换和骑乘姿势", () => {
-            if( Worn.Of( "mount" ) == null ) Worn.Use( "mount", "1", Worn.Race ); // everyone has the first one
-            var piece = Need( "坐骑", "mount" );
-            Put( Pack, Checks(), "替换坐骑", GameTestMaker.Swapped( piece, out var from ) );
-            return Step( [$"骑上“{piece.Thing.Name}”，站着看、跑一圈，能飞的话飞起来。"], $"坐骑变成了“{from}”，人坐在合适的位置，手脚不穿进坐骑里。", "从侧面截图，并写下是人的位置不对、姿势不对，还是坐骑的动作不对。" );
-        } );
-
-        Test( "4", "飞行拖尾", () => {
-            Put( Pack, Checks(), "飞行拖尾", Maker.Trail( out var skills ) );
-            return Step( ["选中一个木人，站到 10 米以外。", $"放你当前职业的这个技能：{string.Join( "、", skills.Select( s => $"{s.Job}“{s.Skill}”" ) )}。"], "一团绿色光弹拖着尾巴从自己手上飞向木人，到达时爆开。", "录一小段，并写下职业和技能，以及光弹是没出现、留在原地，还是飞错了方向。" );
-        } );
-
-        Test( "5", "写回 pap 按钮", () => Step(
-            ["双击“打开编辑器-摆姿势”，在动作窗口里选中头，转大约 30°。", "展开“写入游戏动作 (pap)”，点“写入动作”。", "点预览工具栏上的“发送到游戏”，在游戏里鞠躬（/bow）。"],
-            "游戏里鞠躬时头是歪的，身体其他部分和平时一样。", "写下是哪一步没反应，以及编辑器的提示。" ) );
-
-        List<GameTestMaker.Emote> emotes = null;
-        void Movement( string id, string title, GameTestMaker.Physics what, string expect ) => Test( id, title, () => {
-            emotes ??= Maker.Emotes();
-            // The next emote is tried when one has no bones that this can move
-            Exception last = new InvalidOperationException( "没有能用的情感动作" );
-            foreach( var emote in emotes.Take( 6 ).ToList() ) {
-                try {
-                    Put( Pack, Checks(), title, Maker.Baked( emote, what ) );
-                    emotes.Remove( emote );
-                    return Step( [$"换一件有裙摆的衣服，做“{emote.Name}”（{emote.Command}）。"], expect, "录一小段，并写下：没有区别、抖动、穿模，还是整个人变形。" );
-                }
-                catch( Exception e ) { last = e; }
-            }
-            throw last;
-        } );
-        Movement( "6", "烘焙物理摆动", GameTestMaker.Physics.Sway, "头发和裙摆自然地摆动，不抖。" );
-        Movement( "7", "烘焙风力", GameTestMaker.Physics.Wind, "头发和裙摆一直被风吹向角色的左边。" );
-        Movement( "8", "烘焙刚体", GameTestMaker.Physics.LimpArm, "左臂像没力气一样垂着晃，身体其他部分动作正常。" );
-
-        Test( "9", "Brio 实时姿势同步", () => Step(
-            ["装好 Brio，输入 /gpose 进集体动作，选中自己的角色。", "在“打开编辑器-摆姿势”打开的动作窗口里点“同步”，转动手臂。", "再点一次“同步”关掉。"],
-            "游戏里的手臂马上跟着动，关掉后恢复原样。", "写下动作窗口的提示，以及是不动、动得不对，还是关掉后没恢复。" ) );
-
-        Test( "10", "SlotFX 成品放进选项组", () => {
-            if( SlotFxMod == null ) throw new InvalidOperationException( "要用 SlotFX Studio 导出的成品。有的话加上 -SlotFx <文件.pmp> 重新生成" );
-            var group = Pack.AddGroup( "SlotFX 成品", false );
-            ModPack.AddOption( group, "关" );
-            var option = Pack.AddAsOption( ModPack.Open( SlotFxMod, [] ), group, "开", out _ );
-            var triggers = option.Files.Select( f => SlotFx.Trigger( f.GamePath ) ).OfType<string>().Distinct().ToList();
-            return Step( [$"戴上触发它的装备{( triggers.Count > 0 ? $"（{string.Join( "、", triggers )}）" : "" )}。", "在 Penumbra 里把“SlotFX 成品”选成“开”，再选回“关”，每次输入 /penumbra redraw。"], "选“开”时特效正常显示，选“关”时消失。", NotShown );
-        } );
-
-        Test( "11", "0.6 重新生成的衣服", () => {
-            var gear = AddModelTest( "重新生成的衣服", "--garment" );
-            return Step( [$"身上穿{gear}，看它变成了另一件衣服。", "做 /dance 和 /sit。"], "和游戏里真正的衣服一样，肩、肘、腰弯得自然。", "截图，并写下是哪一种：没变、消失、有尖刺或部件拉到远处、明暗反了，还是全黑或花掉。" );
-        } );
-    }
 }

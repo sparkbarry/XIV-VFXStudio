@@ -204,7 +204,8 @@ namespace VfxEditor.Formats.TextureFormat {
             var surface = GetPngData( out var pin );
             if( surface == null ) return;
 
-            surface.SaveToFile( ImageFormat.PNG, path );
+            using var file = File.Create( path ); // not by its path, which the library reads in the system's code page
+            surface.SaveToStream( ImageFormat.PNG, file );
             surface.Dispose();
             MemoryHelper.UnpinObject( pin );
         }
