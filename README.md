@@ -98,6 +98,7 @@ A **standalone desktop** authoring suite built on [VFXEditor](https://github.com
 **Workflow Improvements**
 - **New Files & Standalone Export**: Create new files (blank for `.avfx`/`.pap`/`.tmb`/`.phyb`/`.eid`, copied from a game file for the other formats) and export raw formats directly.
 - **Effect Templates**: Fifteen ready-made effects (slash, magic circle, hit, pillar, lightning, ice, shield, whirlwind, beam, flames, petals, wings and more); choose colours, size and length, then refine (start page, or File > New effect from a template).
+- **My Presets** (`vfx preset`, MCP): Keep an effect or some of its parts with the textures, models and sounds that are not the game's own; use it again in other colours, sizes and lengths, as a new effect or inside an open one; sort, rename and share as `.vfxpreset`. The window for it is still to come.
 - **Visual VFX Authoring**: Multi-track layer timeline, node graph (`Tab`), batch outliner (recolor/scale/speed/delay), cached high-FPS playback, and shared-data preservation on type switch.
 - **Offline Animation & Physics**: Auto-opening Pose Timeline (`10–30000` frame cap), joint IK & pinning, rigid-body physics + 3D wind baking, and animation layers.
 - **Mod-Aware & Connected**: Non-destructive `.pmp` browsing (auto-resolving modded `.mtrl`/textures on `.mdl`), `.vfxproj` 1-min autosave, plus Blender, Dalamud live push, CLI, and AI MCP.
