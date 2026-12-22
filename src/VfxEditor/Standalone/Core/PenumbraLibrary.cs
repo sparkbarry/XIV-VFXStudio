@@ -203,6 +203,7 @@ namespace VfxEditor.Standalone.Core {
 
         /// <summary>Puts files into the default option of a mod folder, replacing what it had for those game paths.</summary>
         public static int AddFiles( string folder, IEnumerable<(string GamePath, byte[] Data)> files ) {
+            if( SlotFxMod.Of( folder ) is { } slot ) throw slot.Fixed();
             var path = Path.Combine( folder, "default_mod.json" );
             var metaPath = Path.Combine( folder, "meta.json" );
             JObject owner, defaults;

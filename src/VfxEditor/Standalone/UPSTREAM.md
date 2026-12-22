@@ -105,3 +105,7 @@ calls and need no change: `DragInt*` (upstream passes a float speed), `AddCircle
 ## Models without a device
 
 - `Formats/MdlFormat/MdlFile.cs`: `MeshInstance` is null when there is no `DirectXManager`, so that `vfx model-check` can read .mdl files on any machine.
+
+## Saving to a place the user chose
+
+- Save dialogs and "write back" (`FileManager/FileManagerDocument.cs`, `Utils/UiUtils.cs`, `Ui/Export`, and the export buttons under `Formats/`) go through `Standalone/Core/SlotFxMod.cs`, which refuses to overwrite SlotFX's own files.

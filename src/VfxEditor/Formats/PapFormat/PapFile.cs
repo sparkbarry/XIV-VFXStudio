@@ -159,7 +159,7 @@ namespace VfxEditor.PapFormat {
 
             if( ImGui.Button( UiText.Label( $"Export Havok" ) ) ) {
                 FileBrowserManager.SaveFileDialog( "Select a Save Location", ".hkx", "", "hkx", ( ok, res ) => {
-                    if( ok ) File.WriteAllBytes( res, Havok ); // standalone
+                    if( ok ) VfxEditor.Standalone.Core.SlotFxMod.TryWrite( res, Havok ); // standalone
                 } );
             }
 

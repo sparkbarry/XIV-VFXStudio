@@ -71,7 +71,7 @@ internal sealed class MotionWizard( nint owner, PreviewWindow preview ) {
 
     private void Read( string path ) {
         Problem = Written = null;
-        var blender = MocapSettings.Blender;
+        var blender = BlenderPath.Chosen;
         File = new Source { Path = path, Droop = VmdImport.ArmDroop, Reading = Task.Run( () => System.IO.Path.GetExtension( path ).Equals( ".fbx", StringComparison.OrdinalIgnoreCase )
             ? FbxImport.Read( path, FbxImport.FindBlender( blender ) ?? throw new InvalidOperationException( "导入 FBX 要用到 Blender，请先选择 blender.exe¦An FBX is read by Blender: find blender.exe first" ) )
             : MotionRetarget.Read( path ) ) };
@@ -149,9 +149,9 @@ internal sealed class MotionWizard( nint owner, PreviewWindow preview ) {
         }
         if( File.Error != null ) Modern.Hint( FontAwesomeIcon.ExclamationTriangle, File.Error, Modern.Red );
         if( File.Kind == "FBX" ) {
-            var blender = FbxImport.FindBlender( MocapSettings.Blender );
+            var blender = FbxImport.FindBlender( BlenderPath.Chosen );
             if( Modern.Secondary( FontAwesomeIcon.FolderOpen, "选择 blender.exe…¦Find blender.exe…" ) && NativeDialogs.OpenFile( owner, "Blender", "blender.exe" ) is { Length: > 0 } chosen ) {
-                MocapSettings.Blender = chosen;
+                BlenderPath.Chosen = chosen;
                 if( File.Error != null ) Read( File.Path );
             }
             ImGui.SameLine();

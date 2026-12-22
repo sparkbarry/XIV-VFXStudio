@@ -13,19 +13,38 @@ namespace VfxEditor.App;
 /// the user installs; this only starts it and reads what it exports.
 /// </summary>
 internal sealed partial class PoseWindow {
-    private static string? MocapFolder { get => MocapSettings.Folder; set => MocapSettings.Folder = value; }
-    private static string? BlenderChosen { get => MocapSettings.Blender; set => MocapSettings.Blender = value; }
+    private static string MocapSettings => Path.Combine( global::VfxEditor.Dalamud.PluginInterface?.ConfigDirectory?.ToString() ?? ".", "mocap.json" );
+    private string? MocapFolder;
+    private static string? BlenderChosen { get => BlenderPath.Chosen; set => BlenderPath.Chosen = value; }
     private System.Threading.Tasks.Task<BvhImport.Motion>? MotionLoading;
     private string MotionLoadingPath = "";
-    private bool MocapReduce = true, MocapHips = true, MocapLayer = true;
+    private bool MocapLoaded, MocapReduce = true, MocapHips = true, MocapLayer = true;
 
     private string? RgbMocapExe => MocapFolder is { } folder ? new[] { "RGBMoCap.exe", "RGBMoCap.cmd" }.Select( f => Path.Combine( folder, f ) ).FirstOrDefault( File.Exists ) : null;
+
+    private void LoadMocapSettings() {
+        if( MocapLoaded ) return;
+        MocapLoaded = true;
+        try {
+            if( File.Exists( MocapSettings ) ) {
+                var root = System.Text.Json.JsonDocument.Parse( File.ReadAllText( MocapSettings ) ).RootElement;
+                if( root.TryGetProperty( "folder", out var f ) ) MocapFolder = f.GetString();
+            }
+        }
+        catch( Exception ) { }
+    }
+
+    private void SaveMocapSettings() {
+        try { File.WriteAllText( MocapSettings, System.Text.Json.JsonSerializer.Serialize( new { folder = MocapFolder, blender = BlenderChosen } ) ); }
+        catch( Exception ) { }
+    }
 
     private void MocapCard( Standalone.Core.HavokSkeleton skeleton ) {
         FinishLoading( skeleton );
         if( ShowCard == "mocap" ) ImGui.SetNextItemOpen( true );
         if( !ImGui.CollapsingHeader( $"{FontAwesomeIcon.Video.ToIconString()}  {Gui.T( "导入动作 / 视频动捕 (BVH · VMD · FBX)¦Import motion / capture (BVH · VMD · FBX)" )}###mocap" ) ) return;
         if( ShowCard == "mocap" ) { ImGui.SetScrollHereY( 0 ); ShowCard = null; }
+        LoadMocapSettings();
         Modern.Hint( "导入别的软件做的动作，从当前帧开始打关键帧：动捕和 Mixamo、Rokoko 的 BVH，MMD 的 VMD（含足IK 和镜头），以及 FBX（用你电脑上的 Blender 在后台转换）。视频可以先用 RGBMoCap 转成 BVH。¦Bring in motions made elsewhere, keyed from this frame: BVH from mocap, Mixamo or Rokoko, MMD's VMD (with leg IK and camera), and FBX (turned over by your own Blender in the background). Turn a video into a BVH with RGBMoCap first." );
         var loading = MotionLoading != null;
         if( Modern.Primary( loading ? FontAwesomeIcon.Spinner : FontAwesomeIcon.FileImport, loading ? "正在用 Blender 转换…¦Blender is turning it over…" : "导入动作文件…¦Import motion…", Modern.Blue, !loading )
@@ -56,6 +75,7 @@ internal sealed partial class PoseWindow {
         Modern.Hint( blender ?? Gui.T( "没有找到¦not found" ) );
         if( Modern.Secondary( FontAwesomeIcon.FolderOpen, "选择 blender.exe…¦Find blender.exe…" ) && NativeDialogs.OpenFile( owner, "Blender", "blender.exe" ) is { Length: > 0 } chosenBlender ) {
             BlenderChosen = chosenBlender;
+            SaveMocapSettings();
         }
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "Blender 只在后台用出厂设置运行，不会改动你的 Blender 设置和插件¦Blender runs in the background with factory settings: your own settings and add-ons are left alone" );
         // Where RGBMoCap is
@@ -65,6 +85,7 @@ internal sealed partial class PoseWindow {
         Modern.Hint( MocapFolder ?? Gui.T( "未设置¦not set" ) );
         if( Modern.Secondary( FontAwesomeIcon.FolderOpen, "选择 RGBMoCap.exe…¦Find RGBMoCap.exe…" ) && NativeDialogs.OpenFile( owner, "RGBMoCap", "RGBMoCap.exe;RGBMoCap.cmd" ) is { Length: > 0 } picked ) {
             MocapFolder = Path.GetDirectoryName( picked );
+            SaveMocapSettings();
             if( RgbMocapExe == null ) Say( "这个文件夹里没有 RGBMoCap.exe¦No RGBMoCap.exe in that folder", true );
         }
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "RGBMoCap 要自己下载安装：github.com/toyxyz/toyxyz_RGBMocap¦Install RGBMoCap yourself: github.com/toyxyz/toyxyz_RGBMocap" );

@@ -16,6 +16,7 @@ namespace VfxEditor.AvfxFormat {
         public static void Export( AvfxNode node, string path, bool exportDependencies ) => Export( [node], path, exportDependencies );
 
         public static void Export( List<AvfxNode> nodes, string path, bool exportDependencies ) {
+            VfxEditor.Standalone.Core.SlotFxMod.BeforeWrite( path ); // standalone
             using var writer = new BinaryWriter( File.Open( path, FileMode.Create ) );
 
             writer.Write( 2 ); // Magic :)

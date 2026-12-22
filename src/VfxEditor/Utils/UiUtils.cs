@@ -206,7 +206,7 @@ namespace VfxEditor.Utils {
 
         public static void WriteBytesDialog( string filter, byte[] data, string ext, string fileName ) {
             FileBrowserManager.SaveFileDialog( "Select a Save Location", filter, fileName, ext, ( ok, res ) => {
-                if( ok ) File.WriteAllBytes( res, data );
+                if( ok ) VfxEditor.Standalone.Core.SlotFxMod.TryWrite( res, data );
             } );
         }
 

@@ -37,6 +37,7 @@ namespace VfxEditor.Standalone.Core {
                 hash.Add( swap.Target );
                 hash.Add( swap.SourceName );
                 foreach( var (path, (file, time)) in swap.Local ) hash.Add( (path, file, time) );
+                hash.Add( swap.Import?.ToString() );
             }
             lock( Lock ) {
                 Follow();
@@ -105,6 +106,7 @@ namespace VfxEditor.Standalone.Core {
                     ["models"] = new JsonArray( ModelSwap.Swaps.Select( s => ( JsonNode )new JsonObject {
                         // The parts with table settings are Newtonsoft's, as in a mod
                         ["target"] = JsonNode.Parse( ModelSwap.ToJson( s.Target ).ToString() ), ["source"] = s.Source == null ? null : JsonNode.Parse( ModelSwap.ToJson( s.Source ).ToString() ), ["from"] = s.File, ["files"] = Files( s.Files ),
+                        ["race"] = s.FileRace, ["import"] = s.Import == null ? null : JsonNode.Parse( s.Import.ToString() ),
                         ["local"] = new JsonObject( s.Local.Select( l => new KeyValuePair<string, JsonNode>( l.Key, l.Value.File ) ) ), ["under"] = Files( s.Under.Where( u => u.Value != null ).ToDictionary() ),
                         ["settings"] = JsonNode.Parse( new Newtonsoft.Json.Linq.JArray( s.Settings ).ToString() ), ["notes"] = new JsonArray( s.Notes.Select( n => ( JsonNode )n ).ToArray() ),
                     } ).ToArray() ),
@@ -177,7 +179,7 @@ namespace VfxEditor.Standalone.Core {
                 SkillReplace.Restore( Skill( json["target"] ), Skill( json["source"] ), Enum.Parse<SkillReplace.Part>( json["part"]!.ToString() ), files, ( json["notes"] as JsonArray ?? [] ).Select( n => n.ToString() ) );
             foreach( var (json, files, under) in models ) {
                 static Newtonsoft.Json.Linq.JToken Token( JsonNode node ) => node == null ? null : Newtonsoft.Json.Linq.JToken.Parse( node.ToJsonString() );
-                var swap = new ModelSwap.Swap { Target = ModelSwap.FromJson( Token( json["target"] ) ), Source = ModelSwap.FromJson( Token( json["source"] ) ), File = json["from"]?.ToString() ?? "" };
+                var swap = new ModelSwap.Swap { Target = ModelSwap.FromJson( Token( json["target"] ) ), Source = ModelSwap.FromJson( Token( json["source"] ) ), File = json["from"]?.ToString() ?? "", FileRace = json["race"]?.ToString(), Import = Token( json["import"] ) as Newtonsoft.Json.Linq.JObject };
                 foreach( var (path, data) in files ) swap.Files[path] = data;
                 swap.FileTime = ModelSwap.TimeOf( swap.File );
                 foreach( var (path, file) in json["local"] as JsonObject ?? [] ) (swap.Local[path], swap.Under[path]) = ((file.ToString(), ModelSwap.TimeOf( file.ToString() )), under.GetValueOrDefault( path ));

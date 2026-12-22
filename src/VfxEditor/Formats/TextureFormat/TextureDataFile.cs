@@ -239,7 +239,7 @@ namespace VfxEditor.Formats.TextureFormat {
         public void SaveTexDialog( string ext ) {
             FileBrowserManager.SaveFileDialog( "Select a Save Location", $".{ext}", "ExportedTexture", ext, ( ok, res ) => {
                 if( !ok ) return;
-                File.WriteAllBytes( res, GetAllData() );
+                VfxEditor.Standalone.Core.SlotFxMod.TryWrite( res, GetAllData() );
             } );
         }
     }
