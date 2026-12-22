@@ -32,6 +32,7 @@ namespace VfxEditor.Formats.MdlFormat.Mesh {
         private readonly uint[] _VertexBufferOffsets;
 
         private readonly ParsedString Material = new( "Material" );
+        internal string MaterialName => Material.Value; // standalone
         private readonly ParsedInt BoneTableIndex = new( "Bone Table Index" );
 
         private readonly ushort VertexCount; // Maxes out at ushort.MaxValue

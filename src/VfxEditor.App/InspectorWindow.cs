@@ -26,6 +26,10 @@ internal sealed unsafe class InspectorWindow( EffectSelection selection ) {
     private Show Filter = Show.Common;
     private string Query = "";
     private AvfxNode Back; // where a jump came from
+    /// <summary>Colour, time and size of all that is selected at once, over the settings.</summary>
+    public Action<AvfxFile> Adjust;
+    /// <summary>Opens the library of made textures, to put one in the effect.</summary>
+    public Action MakeTexture;
 
     private List<AvfxBase> Parts = []; // all of one kind, the one chosen last first
     private List<AvfxParticle> Particles = []; // the same, when they are particles
@@ -192,6 +196,7 @@ internal sealed unsafe class InspectorWindow( EffectSelection selection ) {
         ImGui.Separator();
 
         if( ImGui.BeginChild( "fields" ) ) {
+            if( Adjust != null && Query.Length == 0 && selection.Nodes.Count > 0 ) DrawAdjust( file );
             LabelWidth = Math.Clamp( ImGui.GetContentRegionAvail().X * 0.34f, 96 * S, 190 * S );
             var words = Query.Trim().ToLowerInvariant().Split( ' ', StringSplitOptions.RemoveEmptyEntries );
             var none = !DrawEntries( words );
@@ -211,6 +216,22 @@ internal sealed unsafe class InspectorWindow( EffectSelection selection ) {
         ImGui.EndChild();
         ImGui.PopID();
     }
+
+    /// <summary>Open for several at once, where it is the quick way; for one, its own settings come first.</summary>
+    private void DrawAdjust( AvfxFile file ) {
+        var many = selection.Nodes.Count > 1;
+        ImGui.PushStyleColor( ImGuiCol.Header, Gui.AeCardBg );
+        ImGui.PushStyleColor( ImGuiCol.HeaderHovered, Gui.AeInputBg );
+        ImGui.PushStyleColor( ImGuiCol.HeaderActive, Gui.AeInputBg );
+        if( many != AdjustedMany ) ImGui.SetNextItemOpen( many );
+        AdjustedMany = many;
+        var open = ImGui.CollapsingHeader( $"{FontAwesomeIcon.Magic.ToIconString()}  {Gui.T( many ? $"一起调整 {selection.Nodes.Count} 个¦Adjust {selection.Nodes.Count} together" : "快速调整：整体颜色、时间、大小¦Quick changes: colour, time, size" )}###adjustGroup" );
+        ImGui.PopStyleColor( 3 );
+        if( !open ) return;
+        Adjust( file );
+        ImGui.Dummy( new Vector2( 0, 6 * S ) );
+    }
+    private bool AdjustedMany;
 
     /// <summary>Whether it is part of something switched off, where a change would not be written.</summary>
     private bool Off( Field field ) => field.Path.LastIndexOf( '/' ) is > 0 and var at && Fields.Find( f => f.Path == field.Path[..at] && f.Kind is Kind.Block or Kind.Texture ) is { } above && !above.Items[0].IsAssigned();
@@ -968,7 +989,7 @@ internal sealed unsafe class InspectorWindow( EffectSelection selection ) {
 
     /// <summary>The effect's textures to choose from, as pictures.</summary>
     private void Pictures( AvfxTexture now, Action<AvfxTexture> choose ) {
-        ImGui.SetNextWindowSizeConstraints( new Vector2( 380, 0 ) * S, new Vector2( 380, 460 ) * S );
+        ImGui.SetNextWindowSizeConstraints( new Vector2( 380, 0 ) * S, new Vector2( 380, 620 ) * S );
         if( !ImGui.BeginPopup( "pictures" ) ) return;
         Gui.TextDisabled( "这个特效里的贴图¦Textures in this effect" );
         var side = 64 * S;
@@ -990,6 +1011,14 @@ internal sealed unsafe class InspectorWindow( EffectSelection selection ) {
             if( texture == now || hovered ) ImGui.GetWindowDrawList().AddRect( at, at + new Vector2( side ), ImGui.GetColorU32( texture == now ? Modern.Blue : new Vector4( 1, 1, 1, 0.6f ) ), 4 * S, 0, 2 * S );
             if( hovered && texture != null ) ImGui.SetTooltip( $"{EffectSelection.NameOf( texture )}\n{texture.PathTrimmed}" );
             ImGui.PopID();
+        }
+        // The picture itself, without leaving for the texture's own page
+        if( MakeTexture != null && Modern.Secondary( FontAwesomeIcon.Magic, "从素材库做一张¦Make one from the library" ) ) { MakeTexture(); ImGui.CloseCurrentPopup(); }
+        if( now != null ) {
+            ImGui.Spacing();
+            Gui.SeparatorText( "换掉或调整现在这张¦Replace or edit this picture" );
+            Gui.TextDisabled( "“替换”从电脑里选图片，改动只进你的模组¦Replace picks a picture from the computer; only your mod changes" );
+            Upstream( () => now.GetTexture()?.Draw() );
         }
         ImGui.EndPopup();
     }

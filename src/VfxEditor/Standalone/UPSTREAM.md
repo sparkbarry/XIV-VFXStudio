@@ -51,7 +51,10 @@ Each patch is one line, marked with a `standalone:` comment.
 | Formats/AvfxFormat/Emitter/AvfxEmitterItem.cs | `value: 0` | a new item's delay was written as one byte |
 | Localization/UiText.cs | caches the translation alone, shown through `Standalone.Gui.Upstream` | labels in one language |
 | Utils/UiUtils.cs (`EnumComboBox`), Parsing/Enums/ParsedEnum.cs | `Standalone.Gui.Choice` | proper Chinese names for choices |
+| FileManager/FileManager.Ui.cs, FileManagerDocument.cs, Interfaces/IFileManager.cs, Formats/AvfxFormat/AvfxDocument.cs | the docked interface has one line for the file, what it replaces, undo and the rest (`Standalone/Editor/DocumentLine.cs`); old pages and the classic interface keep the upstream rows | six rows of buttons over every editor |
 | Ui/Export/PenumbraDialog.cs | `new(…)` → `new System.Numerics.Vector2(…)` | target-typed `new` is ambiguous between Hexa overloads |
+| Formats/MtrlFormat/MtrlFile.cs | `partial`; another shader name reads its package again, also from the open mod; `Pages.MaterialPage` draws the page | every constant with its default, presets (`Standalone/Core/MaterialSettings.cs`, `MaterialPreset.cs`) |
+| Formats/MdlFormat/Mesh/MdlMesh.cs | `MaterialName` | whether a model has the vertex data a shader reads (`Standalone/Core/MaterialModel.cs`) |
 
 ## Merging a new upstream release
 

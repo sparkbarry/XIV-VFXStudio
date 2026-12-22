@@ -18,9 +18,6 @@ namespace VfxEditor.App;
 /// or applied to what is selected; every one is a single undo step and writes ordinary keys, which the timeline then shows.
 /// </summary>
 internal sealed class PresetsWindow( EffectSelection selection ) {
-    public const string Title = "预设¦Presets###EffectPresets";
-    public bool IsOpen;
-
     /// <summary>The preset being dragged (the outliner takes it when it is dropped on a node).</summary>
     public static Preset? Dragging;
 
@@ -41,22 +38,16 @@ internal sealed class PresetsWindow( EffectSelection selection ) {
         new( "精灵图动画 4×4¦Sprite sheet 4×4", "把第一张贴图当作 4×4 的序列帧循环播放，每格 2 帧（其他尺寸在“贴图库”里）¦Plays the first texture as a 4×4 sheet, 2 frames a cell, looping (other sizes in the texture library)", "贴图¦Texture", ( w, f, n ) => n.OfType<AvfxParticle>().ToList() is { Count: > 0 } p ? new EffectBatch( f, [.. p] ).Flipbook( 4, 4, 0, 2, true ) ? null : "没能设置¦Could not set it" : "选粒子¦Pick particles" ),
     ];
 
-    public void Draw() {
-        if( !IsOpen ) return;
-        ImGui.SetNextWindowSize( new Vector2( 420, 420 ) * ImGuiHelpers.GlobalScale, ImGuiCond.FirstUseEver );
-        if( Gui.Begin( Title, ref IsOpen ) ) Body();
-        ImGui.End();
+    /// <summary>The list, drawn in the shelf under the outline.</summary>
+    public unsafe void Body() {
         if( !ImGui.IsMouseDown( ImGuiMouseButton.Left ) && !ImGui.IsMouseReleased( ImGuiMouseButton.Left ) ) Dragging = null;
-    }
-
-    private unsafe void Body() {
         ImGui.SetNextItemWidth( -1 );
         Gui.InputTextWithHint( "##filter", "搜索预设¦Search presets", ref Filter, 64 );
         var file = selection.File;
         var chosen = selection.Nodes.Where( n => n is AvfxParticle or AvfxEmitter or AvfxEffector ).ToList();
         Gui.TextDisabled( file == null ? "先打开一个特效¦Open an effect first"
-            : chosen.Count > 0 ? $"拖到大纲的节点上，或双击应用到选中的 {chosen.Count} 个¦Drag onto a node in the outliner, or double click to apply to the {chosen.Count} selected"
-            : "拖到大纲里的粒子或发射器上¦Drag onto a particle or emitter in the outliner" );
+            : chosen.Count > 0 ? $"拖到大纲或预览里，或双击应用到选中的 {chosen.Count} 个¦Drag onto the outliner or the preview, or double click to apply to the {chosen.Count} selected"
+            : "拖到大纲或预览里的粒子、发射器上¦Drag onto a particle or emitter in the outliner or the preview" );
         ImGui.Separator();
         foreach( var group in All.Where( p => Filter.Length == 0 || Gui.T( p.Name ).Contains( Filter, StringComparison.OrdinalIgnoreCase ) || p.Name.Contains( Filter, StringComparison.OrdinalIgnoreCase ) ).GroupBy( p => p.Group ) ) {
             if( !ImGui.CollapsingHeader( Gui.T( group.Key ), ImGuiTreeNodeFlags.DefaultOpen ) ) continue;
@@ -70,7 +61,7 @@ internal sealed class PresetsWindow( EffectSelection selection ) {
                     Dragging = preset;
                     ImGui.SetDragDropPayload( "EffectPreset", null, 0 );
                     Gui.TextUnformatted( Gui.T( preset.Name ) );
-                    Gui.TextDisabled( "放到大纲里的节点上¦Drop on a node in the outliner" );
+                    Gui.TextDisabled( "放到大纲或预览里的节点上¦Drop on a node in the outliner or the preview" );
                     ImGui.EndDragDropSource();
                 }
             }
