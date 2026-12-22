@@ -221,6 +221,7 @@ internal sealed partial class PhysicsView {
             }
             if( words.Length > 0 && seen.Count == 0 ) Modern.Hint( $"没有找到“{words}”¦Nothing like \"{words}\"" );
             state.Listed = seen;
+            ImGui.Dummy( Vector2.Zero ); // the last row ends where the list does
             // Room below to click on nothing
             if( ImGui.IsWindowHovered() && ImGui.IsMouseClicked( ImGuiMouseButton.Left ) && !ImGui.IsAnyItemHovered() ) Pick( file, null );
             if( ImGui.IsWindowFocused() && !ImGui.GetIO().WantTextInput ) ListKeys( file, state );

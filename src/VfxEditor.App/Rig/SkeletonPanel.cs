@@ -79,6 +79,7 @@ internal sealed class SkeletonPanel {
                     if( line.Clicked ) Choose( file, state, bone );
                     Menu( file, bone );
                 }
+                ImGui.Dummy( Vector2.Zero );
                 if( found.Count == 0 ) Modern.Hint( $"没有找到“{words}”¦Nothing like \"{words}\"" );
             }
             else {
