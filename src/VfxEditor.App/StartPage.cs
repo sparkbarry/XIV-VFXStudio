@@ -433,9 +433,10 @@ Third-Party Attribution:
         }
 
         ImGui.Dummy( new Vector2( 0, 14 * scale ) );
+        var lessons = Gui.Modern ? ui.Lessons.DrawStrip( width ) : 0;
 
         // ===== Bottom Large Card: Recent Projects & Files =====
-        var recentH = MathF.Max( 160 * scale, height - cardH - 18 * scale );
+        var recentH = MathF.Max( 160 * scale, height - cardH - lessons - 18 * scale );
         ImGui.PushStyleColor( ImGuiCol.ChildBg, new Vector4( 0.125f, 0.125f, 0.130f, 1f ) );
         ImGui.PushStyleColor( ImGuiCol.Border, new Vector4( 0.20f, 0.20f, 0.21f, 1f ) );
         ImGui.PushStyleVar( ImGuiStyleVar.ChildRounding, 8 * scale );

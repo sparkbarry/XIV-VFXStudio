@@ -330,6 +330,7 @@ internal sealed unsafe class Workbench {
             ImGui.PushStyleColor( ImGuiCol.ButtonActive, Gui.AeBlueActive );
             ImGui.PushStyleColor( ImGuiCol.Text, on ? new Vector4( 1, 1, 1, 1 ) : new Vector4( 0.70f, 0.70f, 0.70f, 1 ) );
             if( ImGui.Button( $"{Text( i, words )}###space{i}" ) ) UseWorkspace( i );
+            Spots.Mark( $"workspace.{i}" );
             ImGui.PopStyleColor( 4 );
             if( ImGui.IsItemHovered() ) Gui.SetTooltip( Gui.T( Workspace.All[i].Name ) + "\n" + Gui.T( Workspace.All[i].Tip ) );
             if( i + 1 < Workspace.All.Length ) ImGui.SameLine( 0, 3 * Scale );

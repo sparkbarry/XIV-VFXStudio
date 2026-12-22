@@ -56,12 +56,14 @@ internal sealed unsafe partial class HostUi {
         }
         ImGui.SameLine( 0, 4 * s );
         if( ImGui.Button( $"{optionText}###topOption" ) ) SavingOption = true;
+        Spots.Mark( "option" );
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "把现在的改动存成模组里的一个选项，然后接着改下一种 (Ctrl+D)¦Save the current changes as an option of a mod, then go on to the next (Ctrl+D)" );
         OptionCorner = new Vector2( ImGui.GetItemRectMax().X, ImGui.GetItemRectMax().Y + 4 * s );
         ImGui.SameLine( 0, 4 * s );
         ImGui.PushStyleColor( ImGuiCol.Button, Gui.Accent );
         ImGui.PushStyleColor( ImGuiCol.ButtonHovered, Gui.AeBlueActive );
         if( ImGui.Button( $"{exportText}###topExport" ) ) ImGui.OpenPopup( "##export" );
+        Spots.Mark( "export" );
         ImGui.PopStyleColor( 2 );
         Below( true );
         ImGui.PopStyleVar( 2 );
@@ -82,6 +84,7 @@ internal sealed unsafe partial class HostUi {
         if( ImGui.IsItemHovered() && Bench.Current != 4 ) Gui.SetTooltip( "去“打包”选好放哪些改动、分成哪些选项，再导出¦Goes to Pack, where you say which changes go in and as which options, and then export" );
         if( Bench.Current == 4 && Pack != null ) {
             if( Gui.MenuItem( Pack.InstallWords, "", false, Pack.Free && !Pack.Pack.Empty ) ) Pack.InstallNow();
+            Spots.Mark( "export.install" );
             if( ImGui.IsItemHovered( ImGuiHoveredFlags.AllowWhenDisabled ) ) Gui.SetTooltip( Pack.InstallHelp );
         }
         var editor = CurrentEditor();
@@ -90,6 +93,7 @@ internal sealed unsafe partial class HostUi {
         var sendable = Preview?.Selection.File != null || Gui.ShownEditor?.Group is { } g && ( g == ( object? )Plugin.MdlManager || g == ( object? )Plugin.PapManager || g == ( object? )Plugin.SklbManager );
         if( Gui.MenuItem( Blender?.Connected == true ? "Blender（已连接）¦Blender (connected)" : "Blender（未连接）¦Blender (not connected)", "Ctrl+B", false, Blender != null && sendable ) ) SendToBlender();
         if( Gui.MenuItem( Blender?.AddonOutdated == true ? "Blender 插件…（可更新）¦Blender add-on… (update available)" : "Blender 插件…¦Blender add-on…" ) ) OpenBlender();
+        Spots.Mark( "export.blender" );
         if( ImGui.IsItemHovered( ImGuiHoveredFlags.AllowWhenDisabled ) ) Gui.SetTooltip( "在动作编辑器里发送当前动作（带角色），在骨架编辑器里发送骨骼，其他时候发送特效（选中了发射器或粒子时只发选中的）。\n要先打开装了 FFXIV VFX 插件的 Blender，在它的侧栏 FFXIV 页点“发送回编辑器”就会回到这里¦Sends the animation (with the character) from the animation editor, the skeleton from the skeleton editor, otherwise the effect (only the selected emitters or particles, if any).\nOpen Blender with the FFXIV VFX add-on first; Send to editor in its FFXIV sidebar brings it back" );
         ImGui.Separator();
         if( Gui.MenuItem( "旧版导出…¦Old export…" ) ) Plugin.PenumbraExportDialog?.Show();
@@ -101,6 +105,7 @@ internal sealed unsafe partial class HostUi {
         ImGui.PushStyleColor( ImGuiCol.Button, Gui.Accent );
         ImGui.PushStyleColor( ImGuiCol.ButtonHovered, Gui.AeBlueActive );
         if( ImGui.Button( $"{FontAwesomeIcon.FolderOpen.ToIconString()} {Gui.T( "打开¦Open" )} {FontAwesomeIcon.CaretDown.ToIconString()}###topOpen" ) ) ImGui.OpenPopup( "##open" );
+        Spots.Mark( "open" );
         ImGui.PopStyleColor( 2 );
         LastOpen = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
         Below();
@@ -115,6 +120,7 @@ internal sealed unsafe partial class HostUi {
             ImGui.Separator();
             if( Gui.BeginMenu( "新建¦New" ) ) { NewItems(); ImGui.EndMenu(); }
             if( Gui.MenuItem( "从模板新建特效…¦New effect from a template…" ) ) OpenTemplates();
+            Spots.Mark( "open.template" );
             ImGui.Separator();
             Gui.TextDisabled( "最近¦Recent" );
             var recent = Recent.All.Take( 10 ).ToList();

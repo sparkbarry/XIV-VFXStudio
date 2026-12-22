@@ -152,11 +152,17 @@ internal sealed unsafe class TemplatesWindow( HostUi ui ) {
         var again = Aside ? Last : null;
         var wide = ImGui.GetContentRegionAvail().X;
         if( again != null ) {
-            if( Modern.Primary( FontAwesomeIcon.Sync, "按现在的设置重做¦Make it again like this", Modern.Blue, ready, wide ) ) Make( again );
+            var pressed = Modern.Primary( FontAwesomeIcon.Sync, "按现在的设置重做¦Make it again like this", Modern.Blue, ready, wide );
             if( ImGui.IsItemHovered() ) Gui.SetTooltip( "用新的颜色、大小、时长替换刚生成的特效；在那个特效里手动改过的内容会丢失¦Replaces the effect just made with one in these settings; changes made to it by hand are lost" );
+            Spots.Mark( "template.make" );
+            if( pressed ) Make( again );
             if( Modern.Secondary( FontAwesomeIcon.Plus, "另外再生成一个¦Make another one", ready ) ) Make( null );
         }
-        else if( Modern.Primary( FontAwesomeIcon.Magic, "用这个模板生成¦Make this effect", Modern.Blue, ready, wide ) ) Make( null );
+        else {
+            var pressed = Modern.Primary( FontAwesomeIcon.Magic, "用这个模板生成¦Make this effect", Modern.Blue, ready, wide );
+            Spots.Mark( "template.make" );
+            if( pressed ) Make( null );
+        }
         if( !ui.HasGameInstall ) Modern.Hint( "生成特效要读取游戏文件，请先在“界面 > 设置游戏目录”里选择游戏¦Making an effect reads game files: choose the game folder in View > Game Folder first" );
         if( Problem.Length > 0 ) {
             ImGui.PushStyleColor( ImGuiCol.Text, Modern.Red );

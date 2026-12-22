@@ -337,6 +337,7 @@ internal sealed unsafe partial class HostUi {
         DrawDropTextureDialog();
         DrawOpenGameDialog();
         Start.DrawOverlay( ImGui.GetFrameHeight() );
+        if( Gui.Modern ) Safely.Draw( "Lessons", Lessons.Draw );
         AskLayout();
         Updates.DrawModal();
         DrawStatusBar();
@@ -647,6 +648,7 @@ internal sealed unsafe partial class HostUi {
         UseWorkspace( 0 );
         var result = Session.MakeTemplate( id, options );
         if( result["ok"]!.GetValue<bool>() && before != null && Session.OpenDocuments.Any( d => d.Id == before ) ) Session.Close( before );
+        if( result["ok"]!.GetValue<bool>() ) TemplatesMade++;
         return result;
     }
 
@@ -855,6 +857,7 @@ internal sealed unsafe partial class HostUi {
         var kind = back["kind"]?.ToString() ?? "effect";
         try {
             if( kind == "effect" ) {
+                EffectsReturned++;
                 if( Specs.TryGetValue( path, out var known ) && known.Time == File.GetLastWriteTimeUtc( path ) && known.Document.Length > 0 ) return; // already caught by the watch
                 OpenSpec( path );
                 Notify( $"已从 Blender 更新：{Path.GetFileName( path )}" );
@@ -864,6 +867,7 @@ internal sealed unsafe partial class HostUi {
                 if( GamePath == null ) throw new ArgumentException( "收到了 Blender 发来的新模型，但没有找到游戏，没法选要换的装备¦A new model came from Blender, but without the game there is no gear to put it on" );
                 OpenSwap( front: true );
                 Swapping!.FromBlender( path );
+                ModelsReceived++;
                 Start.Dismiss();
                 Notify( $"收到 Blender 发来的模型：{Path.GetFileName( path )}¦A model from Blender: {Path.GetFileName( path )}" );
                 return;
@@ -1105,6 +1109,7 @@ internal sealed unsafe partial class HostUi {
         }
 
         if( Gui.BeginMenu( "帮助¦Help" ) ) {
+            if( Gui.Modern && Gui.MenuItem( "新手教程…¦Lessons…" ) ) OpenLessons();
             if( Gui.MenuItem( "快捷键¦Shortcuts", "F1" ) ) ShortcutWindow.IsOpen = true;
             if( Gui.MenuItem( "检查更新…¦Check for Updates…" ) ) Updates.OpenAndCheck( force: true );
             var autoUpd = UpdateService.AutoCheckEnabled;
