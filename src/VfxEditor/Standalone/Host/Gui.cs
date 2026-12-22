@@ -171,7 +171,7 @@ namespace VfxEditor.Standalone {
                 Waited = ImGui.GetFrameCount();
                 foreach( var waiting in Front.Keys.ToList() ) Front[waiting]++;
             }
-            if( Front.TryGetValue( IdOf( title ), out var from ) && ImGui.GetFrameCount() is var now && now >= from ) {
+            if( !Clicking && Front.TryGetValue( IdOf( title ), out var from ) && ImGui.GetFrameCount() is var now && now >= from ) {
                 if( now < from + 4 ) ImGui.SetNextWindowFocus();
                 else Front.Remove( IdOf( title ) );
             }
