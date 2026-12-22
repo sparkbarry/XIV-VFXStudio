@@ -11,5 +11,8 @@ namespace VfxEditor.FileManager.Interfaces {
         public void Draw();
 
         public void Reset( bool pluginClosing );
+
+        public object ShownDocument(); // standalone: to go back to it
+        public bool ShowDocument( object document );
     }
 }

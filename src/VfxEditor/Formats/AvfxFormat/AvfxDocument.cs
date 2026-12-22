@@ -100,6 +100,12 @@ namespace VfxEditor.AvfxFormat {
             return $"Timeline [{invalidTimeline.GetText()}] is Missing a Value";
         }
 
+        protected override string MissingText() => File.TextureView.Group.Items.Any( x => !x.FileExists() ) ? Standalone.Gui.T( "有贴图找不到文件¦Some textures have no file" ) : ""; // standalone
+        internal override void ProblemItems() {
+            var paths = File.TextureView.Group.Items.Where( x => !x.FileExists() ).Select( x => x.PathTrimmed ).Where( x => x.Length > 0 ).ToList();
+            if( paths.Count > 0 && ImGui.MenuItem( Standalone.Gui.T( "补上缺的贴图…¦Import missing textures…" ) ) ) Plugin.AddModal( new ImportMissingTexturesModal( paths ) );
+        }
+
         protected override void DisplayFileControls() {
             base.DisplayFileControls();
 

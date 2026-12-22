@@ -475,6 +475,9 @@ internal sealed partial class PoseTimeline( PoseWindow studio ) {
         PlayRow();
     }
 
+    /// <summary>The preview's sound switch and the sounds heard, beside the play button (ends with SameLine).</summary>
+    public static Action? Sound;
+
     /// <summary>The second row: playing and going from key to key, the loop, markers, speed and the breakdown.</summary>
     private void PlayRow() {
         var s = ImGuiHelpers.GlobalScale;
@@ -483,6 +486,7 @@ internal sealed partial class PoseTimeline( PoseWindow studio ) {
         ImGui.SameLine();
         if( Playback.Host is { } host && Playback.PlayButton( host.Playing ) ) host.Playing = !host.Playing;
         ImGui.SameLine();
+        Sound?.Invoke();
         if( Modern.Icon( FontAwesomeIcon.StepForward, "下一个关键帧 (↓)¦Next key (Down)", "nextkey" ) ) GoKey( true, bones );
         ImGui.SameLine();
         // Auto key, as the record button beside Blender's play controls (the same switch as in the studio)

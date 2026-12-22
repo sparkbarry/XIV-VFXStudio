@@ -16,7 +16,7 @@ namespace VfxEditor.App;
 /// Host chrome around the upstream editor windows: main menu, "open game file" search, local file dialog,
 /// drag-and-drop routing, status bar. The editor windows themselves are upstream's, drawn by Plugin.Draw().
 /// </summary>
-internal sealed unsafe class HostUi {
+internal sealed unsafe partial class HostUi {
     private readonly string GamePath;
     private readonly string GameVersion;
     private readonly nint Hwnd;
@@ -36,9 +36,9 @@ internal sealed unsafe class HostUi {
 
     public HostUi( string gamePath, nint hwnd, bool firstRun, PreviewWindow preview, float scale, bool? modern = null ) {
         FirstRun = firstRun;
-        Bench = new( scale, modern ) { Switched = OnSwitch, Restored = OpenPanels, Front = title => Gui.ToFront( title ), OnModeChanged = mode => { Start?.Dismiss(); ApplyModePanels( mode ); } };
+        Bench = new( scale, modern ) { Switched = OnSwitch, Restored = OpenPanels, Front = title => Gui.ToFront( title ), OnModeChanged = mode => { Start?.Dismiss(); ApplyModePanels( mode ); }, Leaving = LeaveWorkspace };
         Preview = preview;
-        global::VfxEditor.Standalone.Editor.Pages.EffectPage = new InspectorWindow( preview.Selection ).Draw;
+        global::VfxEditor.Standalone.Editor.Pages.EffectPage = new InspectorWindow( preview.Selection ) { Adjust = file => MakeOutliner().DrawAdjust( file ), MakeTexture = OpenMaterials }.Draw;
         global::VfxEditor.Standalone.Editor.PapMotionPanel.Preview = preview.PlayClip;
         global::VfxEditor.Standalone.Editor.PapMotionPanel.PlaySkill = preview.PlaySkill;
         global::VfxEditor.Standalone.Editor.PapMotionPanel.SendToBlender = SendToBlender;
@@ -77,6 +77,7 @@ internal sealed unsafe class HostUi {
         ScdQuick.PickAudio = () => NativeDialogs.OpenFile( Hwnd, "音频¦Audio", "*.wav;*.ogg;*.mp3;*.flac;*.m4a" );
         Playback.Say = Notify;
         ScdQuick.Say = ( text, problem ) => { if( Gui.Modern ) Toasts.Show( text, problem ); else Notify( text ); };
+        if( preview != null ) (preview.ToggleLights, preview.LightsOpen) = (() => OpenLights( toggle: true ), () => Lights?.IsOpen == true);
         if( preview != null ) (preview.ToggleOutliner, preview.OpenGraph) = (ToggleOutliner, OpenGraph);
         GamePath = gamePath;
         Hwnd = hwnd;
@@ -196,10 +197,8 @@ internal sealed unsafe class HostUi {
         (Playback.ShowTimeline, Playback.ShowCurves) = (ShowTimeline, ShowCurves);
         var chosen = Preview.Selection;
         Playback.Stopwatches = node => Stopwatches.Draw( node, chosen );
-        ApplyModePanels( Bench.Workspace );
+        ApplyModePanels( Bench.Current );
     }
-
-    public void UseWorkspace( int index ) => Bench.UseWorkspace( index );
 
     /// <summary>Hides all workspace-managed windows (documents remain open in memory).</summary>
     private void HideAllWorkspacePanels() {
@@ -220,65 +219,6 @@ internal sealed unsafe class HostUi {
         if( Swapping != null ) Swapping.IsOpen = false;
     }
 
-    /// <summary>Activates each workspace's distinct set of UI panels & editors while hiding unrelated ones.</summary>
-    private void ApplyModePanels( int mode ) {
-        if( Preview == null ) return;
-        Preview.IsOpen = true;
-        HideAllWorkspacePanels();
-        EffectInFront = mode == 0;
-        PapInFront = mode == 1;
-        switch( mode ) {
-            case 0: // 特效 VFX: Left=Outliner, Center=Preview, Right=AVFX+TEX, Bottom(full)=Timeline+Presets
-                ( Outliner ??= new( Preview.Selection ) { Instead = Preview.PhysicsPanel, OpenGame = () => OpenGameDialog = true, NewEffect = NewEffect } ).IsOpen = true;
-                ShowPresets( true );
-                ShowTimeline( true );
-                Parked = (false, true, false, true, false);
-                Plugin.TextureManager?.Show();
-                Plugin.AvfxManager?.Show();
-                if( Gui.Modern ) {
-                    Gui.ToFront( OutlinerWindow.Title );
-                    Gui.ToFront( TimelineWindow.Title );
-                }
-                if( FirstManager( Plugin.AvfxManager ) is { } avfx ) Gui.ToFront( avfx.WindowName );
-                break;
-            case 1: // 动作与骨骼: Left=PoseWindow, CenterTop=Preview, CenterBottom=PoseTimeline, Right=PAP+SKLB+PHYB
-                Preview.EnsureIdleCharacter();
-                OpenPose();
-                Pose?.EnsureTimelineOpen();
-                if( Gui.Modern ) {
-                    Gui.ToFront( PoseWindow.Title );
-                    Gui.ToFront( PoseTimeline.Title );
-                }
-                Plugin.SklbManager?.Show();
-                Plugin.PhybManager?.Show();
-                Plugin.PapManager?.Show();
-                if( FirstManager( Plugin.PapManager ) is { } pap ) Gui.ToFront( pap.WindowName );
-                break;
-            case 2: // 材质与着色器: Widescreen Center=3D LookDev/Equipment Preview, Right=MTRL+SHPK+MDL+TEX (no left/bottom dock)
-                Plugin.TextureManager?.Show();
-                Plugin.MdlManager?.Show();
-                Plugin.ShpkManager?.Show();
-                Plugin.MtrlManager?.Show();
-                if( FirstManager( Plugin.MtrlManager ) is { } mtrl ) Gui.ToFront( mtrl.WindowName );
-                break;
-            case 3: // 技能与模组: Center(wide)=Preview, Bottom(full)=Arrange, Right=TMB+SCD+ULD+Replace+Export (no left dock)
-                OpenArrange();
-                if( GamePath != null ) { OpenReplace(); OpenSwap(); }
-                OpenExport();
-                Plugin.UldManager?.Show();
-                Plugin.ScdManager?.Show();
-                Plugin.TmbManager?.Show();
-                if( Gui.Modern ) Gui.ToFront( ArrangeWindow.Title );
-                if( FirstManager( Plugin.TmbManager ) is { } tmb ) Gui.ToFront( tmb.WindowName );
-                break;
-            case 4: // 打包与 SlotFX: Center=the mod pack (the preview is the tab behind it), Right=SlotFX
-                OpenPack();
-                Gui.ToFront( PackWindow.Title );
-                Gui.ToFront( SlotFxWindow.Title );
-                break;
-        }
-    }
-
     private bool EffectInFront = true;
     private (bool Graph, bool Timeline, bool Curves, bool Presets, bool Arrange) Parked;
 
@@ -290,7 +230,7 @@ internal sealed unsafe class HostUi {
 
     private void FollowEditor() {
         if( !Gui.Modern || Preview == null || Gui.ShownEditor is not { } shown ) return;
-        if( Bench.Workspace == 4 ) return; // packing: a file opened from there is only a tab beside it
+        if( Workspace.At( Bench.Current ) is PackWorkspace ) return; // packing: a file opened from there is only a tab beside it
         // An animation in front: the pose studio opens as a tab beside the outliner
         var pap = shown.Group == ( object? )Plugin.PapManager;
         if( pap && !PapInFront ) {
@@ -381,9 +321,11 @@ internal sealed unsafe class HostUi {
         FollowSelection();
         FollowEditor();
         HandleGlobalUndo();
+        HandleTrail();
         DrawDropTextureDialog();
         DrawOpenGameDialog();
         Start.DrawOverlay( ImGui.GetFrameHeight() );
+        AskLayout();
         Updates.DrawModal();
         DrawStatusBar();
         if( Gui.Modern ) Toasts.Draw( ImGui.GetFrameHeight() );
@@ -532,14 +474,14 @@ internal sealed unsafe class HostUi {
     private TimelineWindow Timeline;
     private CurvesWindow Curves;
     private UsageMeter? Usage;
-    private PresetsWindow? Presets;
+    private EffectShelf? Presets;
 
-    private void ShowPresets( bool open ) {
-        ( Presets ??= new( Preview.Selection ) ).IsOpen = open;
-        if( open ) Gui.ToFront( PresetsWindow.Title );
+    internal void ShowPresets( bool open ) {
+        ( Presets ??= new( this, new( Preview.Selection ) ) ).IsOpen = open;
+        if( open ) Gui.ToFront( EffectShelf.Title );
     }
 
-    private void ShowTimeline( bool open ) {
+    internal void ShowTimeline( bool open ) {
         ( Timeline ??= new( Preview.Selection ) { Transform = Preview.Tools.Begin, OpenGame = () => OpenGameDialog = true, NewEffect = NewEffect } ).IsOpen = open;
         if( open ) Gui.ToFront( TimelineWindow.Title );
     }
@@ -607,7 +549,7 @@ internal sealed unsafe class HostUi {
             var extra = new List<(string, string)> {
                 ("显卡 / Graphics", Program.GpuName),
                 ("游戏 / Game", GamePath == null ? "未找到 / not found" : $"{GamePath} (FFXIV {GameVersion})"),
-                ("界面 / Interface", $"{( Gui.Modern ? "停靠 / docked" : "经典 / classic" )}, {Gui.T( Workbench.Workspaces[Math.Clamp( Bench.Workspace, 0, Workbench.Workspaces.Length - 1 )].Name )}, {Bench.Language}"),
+                ("界面 / Interface", $"{( Gui.Modern ? "停靠 / docked" : "经典 / classic" )}, {Gui.T( Workspace.At( Bench.Current ).Name )}, {Bench.Language}"),
                 ("Blender", BlenderConnected ? "已连接 / connected" : "未连接 / not connected"),
                 ("模组 / Mod", global::VfxEditor.Standalone.Core.EffectMod.Current?.Source ?? "-"),
                 ("角色文件 / Character file", GameOverlay.Source is { Length: > 0 } mcdf ? mcdf : "-"),
@@ -642,8 +584,7 @@ internal sealed unsafe class HostUi {
     }
 
     public void ToggleOutliner() {
-        Outliner ??= new( Preview.Selection ) { Instead = Preview.PhysicsPanel };
-        Outliner.IsOpen = !Outliner.IsOpen;
+        MakeOutliner().IsOpen = Outliner?.IsOpen != true;
     }
     public readonly SharedSession Shared;
     private EditorSession Session => Shared.Session;
@@ -1018,7 +959,8 @@ internal sealed unsafe class HostUi {
             if( ImGui.IsItemHovered() ) Gui.SetTooltip( "XIV-VFXStudio · 点击打开启动页¦XIV-VFXStudio · Click to open Start Page" );
         }
 
-        if( Gui.BeginMenu( "文件¦File" ) ) {
+        if( Gui.Modern && Gui.BeginMenu( "文件¦File" ) ) { FileItems(); ImGui.EndMenu(); }
+        if( !Gui.Modern && Gui.BeginMenu( "文件¦File" ) ) {
             if( Gui.MenuItem( "启动页 / 工程中心…¦Start Page / Hub…" ) ) Start.Open();
             ImGui.Separator();
             if( Preview != null && Gui.MenuItem( "新建特效¦New effect" ) ) { NewEffect(); Start.Dismiss(); }
@@ -1052,7 +994,6 @@ internal sealed unsafe class HostUi {
             var editor = CurrentEditor();
             if( Gui.MenuItem( $"导出当前文件{( editor != null ? $" (.{editor.Extension})" : "" )}…¦Export current file…", "", false, editor?.ActiveCommands != null ) ) editor?.ExportActiveStandalone();
             if( Gui.MenuItem( "导出模组…¦Export mod", "Ctrl+E" ) ) OpenExport();
-            if( Gui.Modern && Gui.MenuItem( "打包带选项的模组…¦Pack a mod with options…" ) ) UseWorkspace( 4 );
             if( Gui.MenuItem( "导出（旧版）¦Export (old)" ) ) Plugin.PenumbraExportDialog?.Show();
             ImGui.Separator();
             if( Gui.MenuItem( "退出¦Exit" ) ) QuitRequested = true;
@@ -1067,6 +1008,7 @@ internal sealed unsafe class HostUi {
             if( Gui.MenuItem( "重做¦Redo", "Ctrl+Y", false, cmds?.CanRedo == true ) ) {
                 if( cmds!.TryRedo() ) Notify( "已重做¦Redid" );
             }
+            if( Gui.Modern ) { ImGui.Separator(); TrailItems(); }
             ImGui.EndMenu();
         }
 
@@ -1076,7 +1018,7 @@ internal sealed unsafe class HostUi {
             if( Preview != null && Gui.MenuItem( "节点图¦Node graph", "Tab" ) ) OpenGraph();
             if( Preview != null && Gui.MenuItem( "时间轴¦Timeline", "", Timeline?.IsOpen == true ) ) ShowTimeline( Timeline?.IsOpen != true );
             if( Preview != null && Gui.MenuItem( "曲线（时间轴的图表）¦Curves (the timeline's graph)" ) ) ShowCurves( true );
-            if( Preview != null && Gui.MenuItem( "预设¦Presets", "", Presets?.IsOpen == true ) ) ShowPresets( Presets?.IsOpen != true );
+            if( Preview != null && Gui.MenuItem( "预设和模板¦Presets & templates", "", Presets?.IsOpen == true ) ) ShowPresets( Presets?.IsOpen != true );
             if( Preview != null && Gui.MenuItem( "节点大纲¦Outliner", "N", Outliner?.IsOpen == true ) ) ToggleOutliner();
             if( Preview != null && Gui.MenuItem( "灯光¦Lights", "", Lights?.IsOpen == true ) ) OpenLights( toggle: true );
             if( Preview != null && Gui.MenuItem( "姿势（骨骼）¦Pose (bones)", "", Pose?.IsOpen == true ) ) OpenPose( toggle: true );
@@ -1134,6 +1076,26 @@ internal sealed unsafe class HostUi {
             ImGui.EndMenu();
         }
 
+        if( Gui.Modern ) DrawTopBar();
+        else DrawClassicBar();
+
+        ImGui.EndMainMenuBar();
+        if( SavingOption ) { SavingOption = false; ImGui.OpenPopup( "###saveOption" ); }
+        if( OptionCorner.X > 0 ) ImGui.SetNextWindowPos( OptionCorner, ImGuiCond.Appearing, new Vector2( 1, 0 ) );
+        if( Gui.Modern && ImGui.IsPopupOpen( "###saveOption" ) ) PackParts().SavePopup( "###saveOption", () => UseWorkspace( 4 ) );
+
+        var io = ImGui.GetIO();
+        if( ImGui.IsKeyPressed( ImGuiKey.F1, false ) ) ShortcutWindow.IsOpen = !ShortcutWindow.IsOpen;
+        if( Gui.Modern && io.KeyCtrl && !io.KeyShift && ImGui.IsKeyPressed( ImGuiKey.D, false ) && !io.WantTextInput ) SavingOption = true;
+        if( io.KeyCtrl && ImGui.IsKeyPressed( ImGuiKey.S, false ) ) Projects.Save( io.KeyShift );
+        if( io.KeyCtrl && ImGui.IsKeyPressed( ImGuiKey.E ) ) OpenExport();
+        if( io.KeyCtrl && ImGui.IsKeyPressed( ImGuiKey.O ) ) OpenLocalFileDialog();
+        if( io.KeyCtrl && !io.KeyShift && ImGui.IsKeyPressed( ImGuiKey.B, false ) && !io.WantTextInput ) SendToBlender();
+        if( io.KeyCtrl && ImGui.IsKeyPressed( ImGuiKey.G ) && GamePath != null ) OpenGameDialog = true;
+    }
+
+    /// <summary>The buttons on the classic interface's menu bar.</summary>
+    private void DrawClassicBar() {
         // Prominent always-accessible "读取游戏文件" & "本地打开" buttons in the top bar (AE Design)
         var s = ImGuiHelpers.GlobalScale;
         ImGui.SameLine( 0, 10 * s );
@@ -1152,19 +1114,13 @@ internal sealed unsafe class HostUi {
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "打开本地文件或工程 (Ctrl+O)¦Open a local file or project (Ctrl+O)" );
         ImGui.PopStyleVar( 2 );
 
-        // 4 AE-style Task Modes centered in the top bar
         var barW = ImGui.GetWindowWidth();
-        var centerStart = MathF.Max( ImGui.GetCursorPosX() + 12 * s, barW * 0.37f );
-        ImGui.SameLine( centerStart );
-        Bench.DrawSwitcher();
-
-        // Right Delivery Zone: optional Update badge, Blender status, Export CTA, Classic toggle
-        var classicTxt = Gui.T( Gui.Modern ? "经典¦Classic" : "新版¦New UI" );
+        // Right: update badge, Blender status, export, the docked interface
+        var classicTxt = Gui.T( "新版¦New UI" );
         var exportTxt = Gui.T( "导出¦Export" );
-        var optionTxt = Gui.T( "存为选项¦Save option" );
         var blenderTxt = "Blender";
         var updW = Updates.BadgeWidth( s );
-        var rightTotal = ( updW > 0 ? updW + 6 * s : 0 ) + ImGui.CalcTextSize( classicTxt ).X + ImGui.CalcTextSize( exportTxt ).X + ( Gui.Modern ? ImGui.CalcTextSize( optionTxt ).X + 20 * s : 0 ) + ImGui.CalcTextSize( blenderTxt ).X + 76 * s;
+        var rightTotal = ( updW > 0 ? updW + 6 * s : 0 ) + ImGui.CalcTextSize( classicTxt ).X + ImGui.CalcTextSize( exportTxt ).X + ImGui.CalcTextSize( blenderTxt ).X + 76 * s;
         if( barW - rightTotal > ImGui.GetCursorPosX() + 8 * s ) {
             ImGui.SameLine( barW - rightTotal );
             ImGui.PushStyleVar( ImGuiStyleVar.FrameRounding, 4 * s );
@@ -1180,35 +1136,15 @@ internal sealed unsafe class HostUi {
                 if( ImGui.IsItemHovered() ) Gui.SetTooltip( Blender.Connected ? "Blender 已连接，点击同步 (Ctrl+B)¦Blender connected, click to sync (Ctrl+B)" : "发送到 Blender (Ctrl+B)¦Send to Blender (Ctrl+B)" );
                 ImGui.SameLine( 0, 4 * s );
             }
-            if( Gui.Modern ) {
-                if( ImGui.Button( $"{optionTxt}###topOption" ) ) SavingOption = true;
-                if( ImGui.IsItemHovered() ) Gui.SetTooltip( "把现在的改动存成模组里的一个选项，然后接着改下一种 (Ctrl+D)¦Save the current changes as an option of a mod, then go on to the next (Ctrl+D)" );
-                OptionCorner = new Vector2( ImGui.GetItemRectMax().X, ImGui.GetItemRectMax().Y + 4 * s );
-                ImGui.SameLine( 0, 4 * s );
-            }
             ImGui.PushStyleColor( ImGuiCol.Button, Gui.Accent );
             ImGui.PushStyleColor( ImGuiCol.ButtonHovered, Gui.AeBlueActive );
             if( ImGui.Button( $"{exportTxt}###topExport" ) ) OpenExport();
             ImGui.PopStyleColor( 2 );
             if( ImGui.IsItemHovered() ) Gui.SetTooltip( "导出模组或单文件 (Ctrl+E)¦Export mod or files (Ctrl+E)" );
             ImGui.SameLine( 0, 4 * s );
-            if( ImGui.Button( $"{classicTxt}###other" ) ) Bench.Switch( !Gui.Modern );
+            if( ImGui.Button( $"{classicTxt}###other" ) ) Bench.Switch( true );
             ImGui.PopStyleVar( 2 );
         }
-
-        ImGui.EndMainMenuBar();
-        if( SavingOption ) { SavingOption = false; ImGui.OpenPopup( "###saveOption" ); }
-        if( OptionCorner.X > 0 ) ImGui.SetNextWindowPos( OptionCorner, ImGuiCond.Appearing, new Vector2( 1, 0 ) );
-        if( Gui.Modern && ImGui.IsPopupOpen( "###saveOption" ) ) PackParts().SavePopup( "###saveOption", () => UseWorkspace( 4 ) );
-
-        var io = ImGui.GetIO();
-        if( ImGui.IsKeyPressed( ImGuiKey.F1, false ) ) ShortcutWindow.IsOpen = !ShortcutWindow.IsOpen;
-        if( Gui.Modern && io.KeyCtrl && !io.KeyShift && ImGui.IsKeyPressed( ImGuiKey.D, false ) && !io.WantTextInput ) SavingOption = true;
-        if( io.KeyCtrl && ImGui.IsKeyPressed( ImGuiKey.S, false ) ) Projects.Save( io.KeyShift );
-        if( io.KeyCtrl && ImGui.IsKeyPressed( ImGuiKey.E ) ) OpenExport();
-        if( io.KeyCtrl && ImGui.IsKeyPressed( ImGuiKey.O ) ) OpenLocalFileDialog();
-        if( io.KeyCtrl && !io.KeyShift && ImGui.IsKeyPressed( ImGuiKey.B, false ) && !io.WantTextInput ) SendToBlender();
-        if( io.KeyCtrl && ImGui.IsKeyPressed( ImGuiKey.G ) && GamePath != null ) OpenGameDialog = true;
     }
 
     private void DrawStatusBar() {
