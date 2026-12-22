@@ -28,6 +28,8 @@ internal sealed class EffectSelection {
     public readonly List<AvfxNode> Nodes = [];
     /// <summary>The last one chosen: what single-node actions work on.</summary>
     public AvfxNode? Active => Nodes.Count > 0 ? Nodes[^1] : null;
+    /// <summary>Keeps what is selected as a preset; asks for a name.</summary>
+    public Action? Keep;
     public string Message { get; private set; } = "";
     private double MessageUntil;
 
