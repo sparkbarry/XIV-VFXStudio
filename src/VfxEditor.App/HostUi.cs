@@ -314,11 +314,15 @@ internal sealed unsafe partial class HostUi {
                 FrameProfile.Time( "  preview: draw", Preview.Draw );
             } );
         }
-        foreach( var (name, draw) in new (string, Action?)[] { ("Mods", Mods == null ? null : Mods.Draw), ("ModelSwap", Swapping == null ? null : Swapping.Draw), ("Export", Exports == null ? null : Exports.Draw), ("Pack", Pack == null ? null : Pack.Draw), ("SlotFx", Slot == null ? null : Slot.Draw), ("Replace", Replacing == null ? null : Replacing.Draw), ("Templates", Templates == null ? null : Templates.Draw), ("Motions", Motions == null ? null : Motions.Draw), ("Texture", Textures == null ? null : Textures.Draw),
+        foreach( var (name, draw) in new (string, Action?)[] { ("Mods", Mods == null ? null : Mods.Draw), ("ModelSwap", Swapping == null ? null : Swapping.Draw), ("Blender", BlenderAddons == null ? null : BlenderAddons.Draw), ("Export", Exports == null ? null : Exports.Draw), ("Pack", Pack == null ? null : Pack.Draw), ("SlotFx", Slot == null ? null : Slot.Draw), ("Replace", Replacing == null ? null : Replacing.Draw), ("Templates", Templates == null ? null : Templates.Draw), ("Motions", Motions == null ? null : Motions.Draw), ("Texture", Textures == null ? null : Textures.Draw),
             ("Lights", Lights == null ? null : Lights.Draw), ("Pose", Pose == null ? null : Pose.Draw), ("Arrange", Arrange == null ? null : Arrange.Draw), ("Library", Library == null ? null : Library.Draw), ("Character", Character == null ? null : Character.Draw), ("Materials", Materials == null ? null : Materials.Draw), ("Outliner", Outliner == null ? null : Outliner.Draw), ("Graph", Graph == null ? null : Graph.Draw),
             ("Timeline", Timeline == null ? null : Timeline.Draw), ("Curves", Curves == null ? null : Curves.Draw), ("Presets", Presets == null ? null : Presets.Draw) } ) if( draw != null ) Safely.Draw( name, draw );
         WatchSpec();
         Blender?.Work();
+        if( !ToldOutdated && Blender?.AddonOutdated == true ) {
+            ToldOutdated = true;
+            Notify( "Blender 里的插件有新版本，在 文件 > Blender 插件 里更新¦The add-on in Blender has a newer version: update it under File > Blender add-on" );
+        }
         SyncGame();
         Projects.Draw();
         ShortcutWindow.Draw();
@@ -634,6 +638,12 @@ internal sealed unsafe partial class HostUi {
     /// <summary>The link with the Blender add-on; null when it could not start.</summary>
     public BlenderLink? Blender { get; private set; }
 
+    private BlenderWindow? BlenderAddons;
+    private bool ToldOutdated;
+
+    /// <summary>Installing and updating the Blender add-on.</summary>
+    public void OpenBlender() => ( BlenderAddons ??= new( Hwnd, Blender ) ).Show();
+
     /// <summary>What was sent to Blender, by the id Blender sends back with its export.</summary>
     private readonly Dictionary<string, (object Document, string Kind, string Source, string? Clip)> Sent = [];
     private int SentCount;
@@ -835,6 +845,14 @@ internal sealed unsafe partial class HostUi {
                 Notify( $"已从 Blender 更新：{Path.GetFileName( path )}" );
                 return;
             }
+            if( kind == "new-model" ) {
+                if( GamePath == null ) throw new ArgumentException( "收到了 Blender 发来的新模型，但没有找到游戏，没法选要换的装备¦A new model came from Blender, but without the game there is no gear to put it on" );
+                OpenSwap( front: true );
+                Swapping!.FromBlender( path );
+                Start.Dismiss();
+                Notify( $"收到 Blender 发来的模型：{Path.GetFileName( path )}¦A model from Blender: {Path.GetFileName( path )}" );
+                return;
+            }
             if( back["id"]?.ToString() is not { } link || !Sent.TryGetValue( link, out var sent ) || sent.Kind != kind )
                 throw new ArgumentException( "编辑器里找不到它是从哪个文件发出的，请从编辑器重新发送 / not sent from this editor: send it again" );
             if( kind == "model" ) {
@@ -1014,6 +1032,7 @@ internal sealed unsafe partial class HostUi {
                 catch( Exception e ) { Notify( e.Message ); }
             }
             if( Gui.MenuItem( Blender?.Connected == true ? "发送到 Blender（已连接）¦Send to Blender (connected)" : "发送到 Blender（未连接）¦Send to Blender (not connected)", "Ctrl+B", false, Blender != null && ( Preview?.Selection.File != null || Gui.ShownEditor?.Group is { } g && ( g == ( object? )Plugin.MdlManager || g == ( object? )Plugin.PapManager || g == ( object? )Plugin.SklbManager ) ) ) ) SendToBlender();
+            if( Gui.MenuItem( Blender?.AddonOutdated == true ? "Blender 插件…（可更新）¦Blender add-on… (update available)" : "Blender 插件…¦Blender add-on…" ) ) OpenBlender();
             if( Gui.MenuItem( "打开特效描述（Blender）…¦Open effect description", "", false, GamePath != null ) && NativeDialogs.OpenFile( Hwnd, "特效描述¦Effect description", "*.json" ) is { } specPath ) OpenSpec( specPath );
             ImGui.Separator();
             Projects.DrawMenu();
@@ -1159,9 +1178,9 @@ internal sealed unsafe partial class HostUi {
             }
             if( Blender != null ) {
                 ImGui.PushStyleColor( ImGuiCol.Text, Blender.Connected ? Gui.AeGreen : new Vector4( 0.72f, 0.72f, 0.72f, 1 ) );
-                if( ImGui.Button( $"● {blenderTxt}###topBlender" ) ) SendToBlender();
+                if( ImGui.Button( $"● {blenderTxt}###topBlender" ) ) { if( Blender.Connected ) SendToBlender(); else OpenBlender(); }
                 ImGui.PopStyleColor();
-                if( ImGui.IsItemHovered() ) Gui.SetTooltip( Blender.Connected ? "Blender 已连接，点击同步 (Ctrl+B)¦Blender connected, click to sync (Ctrl+B)" : "发送到 Blender (Ctrl+B)¦Send to Blender (Ctrl+B)" );
+                if( ImGui.IsItemHovered() ) Gui.SetTooltip( Blender.Connected ? "Blender 已连接，点击同步 (Ctrl+B)¦Blender connected, click to sync (Ctrl+B)" : "Blender 没有连上，点击安装或检查插件¦Blender is not connected; click to install or check its add-on" );
                 ImGui.SameLine( 0, 4 * s );
             }
             ImGui.PushStyleColor( ImGuiCol.Button, Gui.Accent );
