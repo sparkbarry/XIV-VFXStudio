@@ -7,9 +7,8 @@ internal sealed class LessonFacts( HostUi ui ) {
     public int Workspace, Made, Edits, Saves, Options, Delivered, Swapped, Sent, Returned, Models, Dressed;
     public bool TemplatesOpen, EffectOpen, EffectPicked, BlenderLinked;
     public string Skill = "";
-    private readonly Lazy<bool> ready = new( ui.HasPackable );
-    /// <summary>Something changed in the editors has a place in the game, so it can go into a mod. Looked up only when asked: every open file is compared.</summary>
-    public bool Packable => ready.Value;
+    /// <summary>Something changed in the editors has a place in the game, so it can go into a mod.</summary>
+    public bool Packable => ui.HasPackable();
 }
 
 /// <summary>One thing to do. All texts are "中文¦English"; words in “ ” are labels on the screen and are checked by tools/check-lessons.ps1.</summary>

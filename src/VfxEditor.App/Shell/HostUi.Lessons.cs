@@ -1,6 +1,7 @@
 using System.Numerics;
 using VfxEditor.Standalone.Core;
 using VfxEditor.Standalone.Preview;
+using Hexa.NET.ImGui;
 
 namespace VfxEditor.App;
 
@@ -51,8 +52,23 @@ internal sealed unsafe partial class HostUi {
         };
     }
 
+    // The lessons' own list of changed files, so that the export window keeps what it shows
+    private ExportWindow? lessonFiles;
+    private ExportWindow LessonFiles => lessonFiles ??= new( Hwnd );
+    private (double At, int Stamp, bool Is)? Packable;
+
+    /// <summary>Asked every frame, but every open file is compared only after something changed.</summary>
     internal bool HasPackable() {
-        try { return ( Exports ??= new( Hwnd ) ).Edited().Any( e => e.Target.Length > 0 && !IsTexture( e.Target ) && !e.Target.StartsWith( "vfx/custom/" ) ); }
+        var time = ImGui.GetTime();
+        if( Packable is { } known && time - known.At < 0.5 ) return known.Is;
+        var stamp = ExportWindow.Stamp();
+        var found = Packable is { } before && before.Stamp == stamp ? before.Is : AnyPackable();
+        Packable = (time, stamp, found);
+        return found;
+    }
+
+    private bool AnyPackable() {
+        try { return LessonFiles.Edited().Any( e => e.Target.Length > 0 && !IsTexture( e.Target ) && !e.Target.StartsWith( "vfx/custom/" ) ); }
         catch( Exception e ) { Dalamud.Error( e, "Lessons" ); return false; }
     }
 
@@ -88,7 +104,7 @@ internal sealed unsafe partial class HostUi {
             var made = MakeTemplate( "hit", new( main, accent, Replaces: StoneHit ), null );
             if( Failure( made ) is { } problem ) return problem;
             var textures = $"vfx/custom/{made["data"]!["name"]}/";
-            options.Add( (Gui.T( name ), [.. ( Exports ??= new( Hwnd ) ).Edited().Where( e => e.Target == StoneHit || e.Target.StartsWith( textures ) ).Select( e => (e.Target, e.Data) )]) );
+            options.Add( (Gui.T( name ), [.. LessonFiles.Edited().Where( e => e.Target == StoneHit || e.Target.StartsWith( textures ) ).Select( e => (e.Target, e.Data) )]) );
             Session.Close( made["data"]!["document"]!["id"]!.ToString() ); // the pack has it now
         }
         pack.Example( Gui.T( "示例：飞石命中特效¦Example: Stone's hit" ), Gui.T( "颜色¦Colour" ), options );
