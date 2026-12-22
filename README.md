@@ -34,7 +34,7 @@
 - **特效模板**：内置 15 个常用效果（刀光、法阵、命中、光柱、落雷、冰刺、护盾、龙卷风、激光、火焰、花瓣、羽翼等），选好颜色、大小、时长即可生成，再继续细改（启动页“从特效模板开始”，或“文件 > 从模板新建特效”）。
 - **可视化特效编辑**：新增全宽多轨图层时间轴（裁剪/缓动/独奏）、节点图 (`Tab`)、大纲批量改色/变速/缩放、高性能缓存渲染；切节点类型自动保留共有数据。
 - **属性页**：特效的每种节点都有一页式属性面板，默认只列常用项，可搜索、可看全部或已修改的项；旧版页签保留。
-- **模型替换与换本地文件**：装备、武器、宠物、坐骑等互换外观，或换成自己的 `.mdl`、贴图（PNG / DDS 自动转换）和材质；也能直接放入 Blender 导出的 glTF / FBX 新模型（还没在游戏里验证）。
+- **模型替换与换本地文件**：装备、武器、宠物、坐骑等互换外观，或换成自己的 `.mdl`、贴图（PNG / DDS 自动转换）和材质；也能直接放入 Blender 导出的 glTF / FBX 新模型（还没在游戏里验证）。Blender 插件在工具里一键安装和更新，装好后能从 Blender 直接发过来。
 - **选项组打包**：把多个 `.pmp` 合成一个带选项的模组，也能编辑 SlotFX 工程。
 - **离线动作与物理**：进动作模式自动展开时间轴（帧上限 `10–30000` 可调），支持关节点 IK、刚体物理 + 3D 风力烘焙与偏移/幅度/姿势层。
 - **非破坏式模组与工程**：直接预览 `.pmp`（自动关联同模组 `.mtrl`/贴图、双击看 `.tex`）；支持 `.vfxproj` 每分钟自动备份，以及 Blender / Dalamud 热推送 / AI MCP 联动。
@@ -108,7 +108,7 @@ A **standalone desktop** authoring suite built on [VFXEditor](https://github.com
 - **My Presets** (left side of the VFX workspace, `vfx preset`, MCP): Keep an effect or some of its parts with the textures, models and sounds that are not the game's own; use it again in other colours, sizes and lengths, as a new effect or inside an open one; sort, rename and share as `.vfxpreset`. Drag one into the outline or the preview, or click it to choose colours and size first; the outline's and the preview's right-click menus keep what is selected.
 - **Visual VFX Authoring**: Multi-track layer timeline, node graph (`Tab`), batch outliner (recolor/scale/speed/delay), cached high-FPS playback, and shared-data preservation on type switch.
 - **Property Pages**: One-page properties for every kind of effect node, showing common fields first, with search and all / changed filters; the old tabs are still there.
-- **Model Swap & Local Files**: Swap the look of gear, weapons, minions, mounts and more, or use your own `.mdl`, textures (PNG / DDS converted for you) and materials.
+- **Model Swap & Local Files**: Swap the look of gear, weapons, minions, mounts and more, or use your own `.mdl`, textures (PNG / DDS converted for you) and materials, or new glTF / FBX models from Blender (not yet verified in the game). The Blender add-on installs and updates from within the editor and sends models straight to it.
 - **Option Packs**: Combine several `.pmp` files into one mod with options, and edit SlotFX projects.
 - **Offline Animation & Physics**: Auto-opening Pose Timeline (`10–30000` frame cap), joint IK & pinning, rigid-body physics + 3D wind baking, and animation layers.
 - **Mod-Aware & Connected**: Non-destructive `.pmp` browsing (auto-resolving modded `.mtrl`/textures on `.mdl`), `.vfxproj` 1-min autosave, plus Blender, Dalamud live push, CLI, and AI MCP.

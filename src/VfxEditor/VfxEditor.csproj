@@ -50,6 +50,7 @@
     <None Include="lib\DirectXTexC.dll" CopyToOutputDirectory="PreserveNewest" Link="DirectXTexC.dll" />
     <None Include="lib\sndfile.dll" CopyToOutputDirectory="PreserveNewest" Link="sndfile.dll" />
     <Content Include="Files\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\dist\ffxiv_vfx.zip" Link="Files\Blender\ffxiv_vfx.zip" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Shaders\**" CopyToOutputDirectory="PreserveNewest" />
     <FlatSharpSchema Include="Flatbuffer\Schemas\*.fbs" />
   </ItemGroup>

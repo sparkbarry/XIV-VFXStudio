@@ -72,6 +72,7 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx skills <name>                   find skills by name or job
           vfx swap [kind] [what changes] [what it becomes | model.mdl|.glb|.fbx [pictures, .mtrl…]] [--race c0201] [--from kind] [--out <pmp>]   replace the model of gear, a minion or a mount
           vfx parts <kind> <name> [files or folder…] [--export <folder>] [--out <pmp>]   its models, materials and textures; put files of your own in their place by name
+          vfx blender [install | remove] [--blender <blender.exe>]   the Blender add-on: where it goes, putting it in, updating it
           vfx model build <in.glb|in.fbx> <out.mdl> [--for <game path>] [--like <model>] [--bone <bone>]   a new model from Blender: its own meshes, weights and materials
           vfx model box <out.glb> [--bone j_kao] [--size 0.2]   the smallest thing to try that with
           vfx model test-mod <out.pmp> [--item <gear>] [--garment]   a mod with that box, or with a garment made anew, to look at in the game
@@ -236,6 +237,7 @@ if( argList[0] == "update" ) {
 
 // Without the game these need no graphics device either, so they run anywhere
 if( gamePath == null && argList[0] != "gear-import-check" && ModelCommands.Handles( argList ) ) return ModelCommands.Run( argList );
+if( BlenderCommands.Handles( argList ) ) return BlenderCommands.Run( argList );
 
 Plugin.Initialize( new StandaloneOptions {
     RootLocation = AppContext.BaseDirectory,

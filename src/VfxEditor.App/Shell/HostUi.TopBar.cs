@@ -84,6 +84,7 @@ internal sealed unsafe partial class HostUi {
         ImGui.Separator();
         var sendable = Preview?.Selection.File != null || Gui.ShownEditor?.Group is { } g && ( g == ( object? )Plugin.MdlManager || g == ( object? )Plugin.PapManager || g == ( object? )Plugin.SklbManager );
         if( Gui.MenuItem( Blender?.Connected == true ? "Blender（已连接）¦Blender (connected)" : "Blender（未连接）¦Blender (not connected)", "Ctrl+B", false, Blender != null && sendable ) ) SendToBlender();
+        if( Gui.MenuItem( Blender?.AddonOutdated == true ? "Blender 插件…（可更新）¦Blender add-on… (update available)" : "Blender 插件…¦Blender add-on…" ) ) OpenBlender();
         if( ImGui.IsItemHovered( ImGuiHoveredFlags.AllowWhenDisabled ) ) Gui.SetTooltip( "在动作编辑器里发送当前动作（带角色），在骨架编辑器里发送骨骼，其他时候发送特效（选中了发射器或粒子时只发选中的）。\n要先打开装了 FFXIV VFX 插件的 Blender，在它的侧栏 FFXIV 页点“发送回编辑器”就会回到这里¦Sends the animation (with the character) from the animation editor, the skeleton from the skeleton editor, otherwise the effect (only the selected emitters or particles, if any).\nOpen Blender with the FFXIV VFX add-on first; Send to editor in its FFXIV sidebar brings it back" );
         ImGui.Separator();
         if( Gui.MenuItem( "旧版导出…¦Old export…" ) ) Plugin.PenumbraExportDialog?.Show();
