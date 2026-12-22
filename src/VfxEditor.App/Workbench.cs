@@ -147,7 +147,7 @@ internal sealed unsafe class Workbench {
 
     /// <summary>The workspace's own wish first, then where the panel usually is; null for windows that stay free.</summary>
     private Place? PlaceOf( string title ) => Workspace.At( Now.Workspace ).PlaceOf( title ) ?? title switch {
-        OutlinerWindow.Title or PoseWindow.Title => Place.Left,
+        OutlinerWindow.Title or PoseWindow.Title or SkillList.Title => Place.Left,
         EffectShelf.Title => Place.LeftLow,
         PreviewWindow.Title or TexViewer.Title or PackWindow.Title => Place.Center,
         PackWindow.TreeTitle => Place.Left,
@@ -160,7 +160,7 @@ internal sealed unsafe class Workbench {
     };
 
     /// <summary>Tools that open as a tab beside the editors.</summary>
-    private static readonly string[] Beside = ["Lights", "ExportMod", "EffectMod", "Motions", "MotionWizard", "ReplaceSkill", "ModelSwap"];
+    private static readonly string[] Beside = ["Lights", "ExportMod", "EffectMod", "Motions", "MotionWizard", "ReplaceSkill", "ModelSwap", "PoseProps", "SkillEvent"];
 
     /// <summary>The dock at a place; a workspace without that place has the nearest one instead.</summary>
     private uint NodeAt( Place place ) => place switch {
@@ -237,7 +237,7 @@ internal sealed unsafe class Workbench {
     }
 
     /// <summary>Every panel that has a place, as it is named.</summary>
-    private static IEnumerable<string> Panels() => new[] { OutlinerWindow.Title, PoseWindow.Title, EffectShelf.Title, PreviewWindow.Title, TexViewer.Title, PackWindow.Title, PackWindow.TreeTitle, PackWindow.FilesTitle, PackWindow.PageTitle, SlotFxWindow.Title, NodeGraphWindow.Title, TimelineWindow.Title, CurvesWindow.Title, ArrangeWindow.Title, PoseTimeline.Title }
+    private static IEnumerable<string> Panels() => new[] { OutlinerWindow.Title, PoseWindow.Title, EffectShelf.Title, PreviewWindow.Title, TexViewer.Title, PackWindow.Title, PackWindow.TreeTitle, PackWindow.FilesTitle, PackWindow.PageTitle, SlotFxWindow.Title, NodeGraphWindow.Title, TimelineWindow.Title, CurvesWindow.Title, ArrangeWindow.Title, PoseTimeline.Title, SkillList.Title }
         .Concat( Beside.Select( id => "###" + id ) );
     private static IEnumerable<string> Editors() => HostUi.Managers().Select( m => m.WindowName ).Concat( Plugin.TextureManager is { } textures ? [textures.WindowName] : [] );
 

@@ -43,6 +43,9 @@ namespace VfxEditor.FileManager {
 
         public void ShowReplace() => ReplaceSelect?.Show();
 
+        /// <summary>standalone: the line with the file, what it replaces, undo and redo, for another window that changes the same file.</summary>
+        public virtual void DrawLineIn( bool canUndo, System.Action undo, bool canRedo, System.Action redo ) { }
+
         public abstract void SetSource( SelectResult result );
 
         public abstract void SetReplace( SelectResult result );

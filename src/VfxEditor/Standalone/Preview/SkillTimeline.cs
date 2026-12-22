@@ -41,6 +41,21 @@ namespace VfxEditor.Standalone.Preview {
         public (int Actor, int Track, int Entry)? PlaceOf( object item ) =>
             item is ValueTuple<float, string, int> sound ? Sounds.IndexOf( sound ) is var i && SoundPlaces.TryGetValue( i, out var heard ) ? heard : null
             : Places.TryGetValue( item, out var place ) ? place : null;
+
+        /// <summary>The event at a place in the skill's own timeline, so a choice survives the skill being read again.</summary>
+        public object ItemAt( (int Actor, int Track, int Entry) place ) {
+            foreach( var (item, at) in Places ) if( at == place ) return item;
+            foreach( var (i, at) in SoundPlaces ) if( at == place ) return Sounds[i];
+            return null;
+        }
+
+        /// <summary>A field of a timeline entry by name, to be changed with an undoable command; null when it has none of that kind.</summary>
+        public static Parsing.ParsedSimpleBase<T> Field<T>( object entry, string field ) {
+            for( var type = entry.GetType(); type != null; type = type.BaseType )
+                if( type.GetField( field, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public )?.GetValue( entry ) is Parsing.ParsedSimpleBase<T> parsed ) return parsed;
+            return null;
+        }
+
         public float Length { get; private set; }
         /// <summary>Animation folder of the weapon it is performed with (bt_2kt_emp, …), or null.</summary>
         public string Weapon => WeaponMounts.FolderOf( Key );
@@ -66,6 +81,9 @@ namespace VfxEditor.Standalone.Preview {
                 skill.Motions.Select( m => m.Start + m.Length ).Concat( skill.Effects.Select( e => e.Start + e.Length ) ).DefaultIfEmpty( 0 ).Max() );
             return skill;
         }
+
+        /// <summary>Nothing happening for a while: the character stands, to be posed.</summary>
+        public static SkillTimeline Still( string source, float frames ) => new() { Source = source, Key = "", Length = frames };
 
         /// <summary>One animation out of a .pap, with the timeline embedded for it.</summary>
         public static SkillTimeline OfClip( byte[] pap, int index, string race, string source ) {

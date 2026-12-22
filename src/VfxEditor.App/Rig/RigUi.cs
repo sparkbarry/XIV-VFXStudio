@@ -175,7 +175,9 @@ internal sealed class RigUi {
 
     /// <summary>The bone's name, and what it is.</summary>
     public static string Meaning( string bone, bool both = false ) {
-        var name = BoneNames.Of( bone ) ?? "";
-        return both ? name.Replace( "（左）", "（左右）" ).Replace( "（右）", "（左右）" ) : name;
+        if( Gui.Chinese ) { var name = BoneNames.Of( bone ) ?? ""; return both ? name.Replace( "（左）", "（左右）" ).Replace( "（右）", "（左右）" ) : name; }
+        var part = Gui.T( BoneNames.Part( bone ) ?? "" );
+        var side = bone.EndsWith( "_l", StringComparison.Ordinal ) ? both ? " L/R" : " L" : bone.EndsWith( "_r", StringComparison.Ordinal ) ? both ? " L/R" : " R" : "";
+        return part.Length > 0 ? part + side : "";
     }
 }

@@ -45,7 +45,11 @@ internal sealed unsafe partial class HostUi {
         foreach( var group in Enumerable.Reverse( editors ) ) FirstManager( group )?.Show();
         var last = Managers().FirstOrDefault( m => editors.Contains( m.Group ) && m.WindowName == Left.GetValueOrDefault( mode ).Editor );
         if( last != null ) last.Show();
-        if( ( last ?? editors.Select( FirstManager ).FirstOrDefault() ) is { } front ) Gui.ToFront( front.WindowName );
+        var first = last ?? editors.Select( FirstManager ).FirstOrDefault();
+        // A panel that stands for the first editor's file, where there is one
+        if( space.RightFront.Length > 0 && ( last == null || last.Group == editors.FirstOrDefault() ) ) Gui.ToFront( space.RightFront );
+        else if( first != null ) Gui.ToFront( first.WindowName );
+        Preview.ShowTarget( space is not PoseWorkspace );
     }
 
     internal void ShowOutliner() {
@@ -55,8 +59,20 @@ internal sealed unsafe partial class HostUi {
 
     private OutlinerWindow MakeOutliner() => Outliner ??= new( Preview.Selection ) { Instead = Preview.PhysicsPanel, OpenGame = () => OpenGameDialog = true, NewEffect = NewEffect };
 
+    /// <summary>What the pose window needs from the rest of the program.</summary>
+    private PoseWindow MakePose() => Pose ??= new( Preview, Hwnd ) {
+        ShowEditor = group => {
+            if( group == null || FirstManager( group ) is not { } editor ) return;
+            editor.Show();
+            Gui.ToFront( editor.WindowName );
+        },
+        CharacterMenu = () => Preview.PickCharacter = true,
+        OpenImport = () => OpenImport(),
+    };
+
     internal void ShowPoseStudio() {
         Preview.EnsureIdleCharacter();
+        if( Left.GetValueOrDefault( Bench.Current ).View == null ) Preview.FramePerson();
         OpenPose();
         Pose?.EnsureTimelineOpen();
         Gui.ToFront( PoseWindow.Title );

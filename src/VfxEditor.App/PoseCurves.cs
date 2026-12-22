@@ -58,7 +58,7 @@ internal sealed partial class PoseTimeline {
         ImGui.BeginChild( "##curvelist", new Vector2( names - 4 * s, height ) );
         if( bones.Count == 0 ) Gui.TextWrapped( "选择有关键帧的骨骼（在骨架图、列表或摄影表里），这里显示它的曲线¦Choose a bone with keys (on the body map, the list or the dope sheet) to see its curves" );
         else {
-            Gui.TextDisabled( bones.Count == 1 ? bones[0] + ( BoneNames.Of( bones[0] ) is { } cn ? "  " + cn : "" ) : $"{bones.Count} 根骨骼¦{bones.Count} bones" );
+            Gui.TextDisabled( bones.Count == 1 ? BoneNames.Full( bones[0] ) : $"{bones.Count} 根骨骼¦{bones.Count} bones" );
             for( var group = 0; group < 3; group++ ) {
                 var keyed = bones.Any( b => PoseLayer.Bones[b].Any( k => k.Has( PoseLayer.ChannelOf( group * 3 ) ) ) );
                 var label = Gui.T( group switch { 0 => "旋转¦Turn", 1 => "移动¦Move", _ => "缩放¦Size" } );

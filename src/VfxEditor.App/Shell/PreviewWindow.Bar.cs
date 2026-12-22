@@ -14,11 +14,18 @@ namespace VfxEditor.App;
 internal sealed unsafe partial class PreviewWindow {
     /// <summary>The workspace the preview is in, which says what belongs under it.</summary>
     public Workspace Space = Workspace.All[0];
+    /// <summary>The posing tools and the chosen bone's values, while posing.</summary>
+    public Action? UnderPose;
+    /// <summary>More for the Show menu, from what is being worked on.</summary>
+    public Action? ShowMore;
     /// <summary>Opens or closes the lights.</summary>
     public Action? ToggleLights;
     public Func<bool> LightsOpen = () => false;
     /// <summary>The contents of the split view menu. The button is there once this is set.</summary>
     public Action? SplitMenu;
+
+    /// <summary>Opens the character's settings, from a button elsewhere.</summary>
+    public bool PickCharacter;
 
     private bool Full;
     private int FullFrames;
@@ -40,6 +47,7 @@ internal sealed unsafe partial class PreviewWindow {
         } );
         if( SplitMenu != null ) Menu( FontAwesomeIcon.ThLarge, "分屏¦Split", "同时从几个方向看¦Look from several sides at once", "##split", SplitMenu );
         if( ImGui.Button( $"{FontAwesomeIcon.User.ToIconString()} {Gui.T( "角色¦Character" )} {FontAwesomeIcon.CaretDown.ToIconString()}##characterbutton" ) ) Gui.OpenPopup( "##character" );
+        if( PickCharacter ) { PickCharacter = false; Gui.OpenPopup( "##character" ); }
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "预览里的角色：种族、装备、外观¦The character in the preview: race, gear, looks" );
         Characters.DrawPopup();
         ImGui.SameLine( 0, 4 * s );
@@ -62,6 +70,7 @@ internal sealed unsafe partial class PreviewWindow {
         var s = ImGuiHelpers.GlobalScale;
         Gui.Checkbox( "角色¦Actors", ref Renderer.ShowCharacters );
         if( Gear is { Creature: false } ) Gui.Checkbox( $"只看这件：{Gear.Name}¦Only this piece: {Gear.Name}", ref OnlyPiece );
+        if( Renderer.ShowCharacters ) Gui.Checkbox( "目标假人¦Target dummy", ref Renderer.ShowTarget );
         Gui.Checkbox( "地面¦Ground", ref Renderer.ShowGround );
         Gui.Checkbox( "网格¦Grid", ref Renderer.ShowGrid );
         Gui.Checkbox( "模型显示材质贴图¦Models with their textures", ref Renderer.ShowTextures );
@@ -88,6 +97,7 @@ internal sealed unsafe partial class PreviewWindow {
             var distance = scene.TargetDistance;
             if( Gui.SliderFloat( "##target", ref distance, 1, 30, "目标距离 %.1f 米¦target at %.1f m" ) ) scene.TargetDistance = distance;
         }
+        if( UnderPose != null && ShowMore is { } more && Gui.BeginMenu( "骨骼、洋葱皮和轨迹¦Bones, onion skin and paths" ) ) { more(); ImGui.EndMenu(); }
         ImGui.Separator();
         if( Gui.BeginMenu( "校准¦Calibrate" ) ) { DrawCalibration(); ImGui.EndMenu(); }
     }
@@ -126,10 +136,12 @@ internal sealed unsafe partial class PreviewWindow {
             if( Physics.Controls( Skill ) ) PlayPhysics( Physics.Path );
             return;
         }
-        if( Gui.Button( Skill == null ? "技能…¦Skill…" : "切换技能…¦Change skill…" ) ) PickSkill = true;
-        if( ImGui.IsItemHovered() ) Gui.SetTooltip( "播放整段技能：角色动作加全部特效¦Play a whole skill: the animation and every effect" );
-        if( Skill == null ) return;
-        Modern.Flow();
+        if( Space is not SkillWorkspace || Skill == null ) { // there, another is picked in the list on the left
+            if( Gui.Button( Skill == null ? "技能…¦Skill…" : "切换技能…¦Change skill…" ) ) PickSkill = true;
+            if( ImGui.IsItemHovered() ) Gui.SetTooltip( "播放整段技能：角色动作加全部特效¦Play a whole skill: the animation and every effect" );
+            if( Skill == null ) return;
+            Modern.Flow();
+        }
         if( Gui.Button( "退出技能¦Close skill" ) ) { CloseSkill(); return; }
         if( Skill.Skill.Motions.FirstOrDefault() is { } motion && Skill.Skill.PapOf( motion ) is { } pap ) {
             Modern.Flow();
@@ -147,13 +159,29 @@ internal sealed unsafe partial class PreviewWindow {
         if( Gui.SliderFloat( "##wind", ref wind, 0, 20, "风 %.0f¦wind %.0f" ) ) PhysicsSway.Steady = new Vector3( 0, 0, -wind );
     }
 
+    // ===== On the picture =====
+
+    /// <summary>Drawn over the picture's top left corner; null when there is nothing to say there.</summary>
+    public Action? Corner;
+
+    private void DrawCorner( Vector2 corner ) {
+        var after = ImGui.GetCursorScreenPos();
+        ImGui.SetCursorScreenPos( corner + new Vector2( 8, 8 ) * ImGuiHelpers.GlobalScale + new Vector2( 0, LabelHeight ) );
+        // A window of its own over the picture, so that a click on it is not a click on what is behind
+        if( ImGui.BeginChild( "##corner", Vector2.Zero, ImGuiChildFlags.AutoResizeX | ImGuiChildFlags.AutoResizeY, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoBackground ) ) Corner?.Invoke();
+        ImGui.EndChild();
+        ImGui.SetCursorScreenPos( after );
+        ImGui.Dummy( Vector2.Zero );
+    }
+
     // ===== Under the picture =====
 
     private float Under; // how tall it was last time, for the picture's height
 
     private void DrawUnder() {
         var top = ImGui.GetCursorPosY();
-        if( ShowTransform && !OnOption ) Transform.Draw();
+        if( UnderPose is { } pose && ( Space is PoseWorkspace || !ShowTransform ) ) pose();
+        else if( ShowTransform && !OnOption ) Transform.Draw();
         if( Skill != null || Space.Skills ) DrawSkillRow();
         if( PickSkill ) { PickSkill = false; SearchSkills(); Gui.OpenPopup( "##skills" ); }
         SkillPicker();

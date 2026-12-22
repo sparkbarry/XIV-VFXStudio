@@ -196,6 +196,22 @@ internal static class Rigging {
         Baking( report );
     }
 
+    /// <summary>Files to try the panels on by hand: a skeleton with the game's bone names, and physics for its hair, skirt and tail.</summary>
+    public static void Samples( string folder ) {
+        var body = StandInBody.Make( "c0801" );
+        Directory.CreateDirectory( folder );
+        File.WriteAllBytes( Path.Combine( folder, "skl_c0801b0001.sklb" ), Skeleton( body, [[0, 1, 2, 3], [body.IndexOf( "j_kao" ), body.IndexOf( "j_kami_a" ), body.IndexOf( "j_kami_b" )]] ) );
+        var file = Read( [1, 0, 0, 0, 1, 0, 0, 0, 16, 0, 0, 0, 16, 0, 0, 0] );
+        var edit = new PhybEdit( file, body, null, [], "" );
+        foreach( var bone in new[] { "j_kami_a", "j_ex_h0101_ke_l", "j_ex_h0101_ke_r" } ) edit.AddChain( body.IndexOf( bone ), PhysicsFeel.All[0] );
+        foreach( var part in "fsb" ) foreach( var side in "lr" ) edit.AddChain( body.IndexOf( $"j_sk_{part}_a_{side}" ), PhysicsFeel.All[3] );
+        edit.AddChain( body.IndexOf( "n_sippo_a" ), PhysicsFeel.All[2] );
+        foreach( var bone in new[] { "j_kao", "j_kubi", "j_sebo_c", "j_sebo_b", "j_sako_l", "j_sako_r", "j_ude_a_l", "j_ude_a_r", "j_asi_a_l", "j_asi_a_r" } ) edit.AddShape( bone == "j_kao" ? PhybParts.Shape.Sphere : PhybParts.Shape.Capsule, bone );
+        edit.AddShape( PhybParts.Shape.NormalPlane, "j_sebo_c" );
+        foreach( var chain in PhybParts.ChainsOf( file ).ToList() ) edit.Avoid( chain, chain.Nodes[0].BoneName.Value.Contains( "_sk_" ) ? $"j_asi_a_{chain.Nodes[0].BoneName.Value[^1]}" : "j_kao", true );
+        File.WriteAllBytes( Path.Combine( folder, "phy_c0801b0001.phyb" ), file.ToBytes() );
+    }
+
     private static void Parts( Action<bool, string> report ) {
         var before = Physics( true );
         var file = Read( before );
@@ -254,6 +270,21 @@ internal static class Rigging {
         var (left, right) = (World( "j_sako_l", by ), World( "j_sako_r", edit.Across( "j_sako_l", "j_sako_r", by ) ));
         report( Vector3.Distance( left with { X = -left.X }, right ) < 1e-5f, "a move on one side is the mirrored move on the other" );
 
+        // Shapes made into another kind; chains go on keeping off them
+        var capsule = file.Collision.Capsules[1];
+        var spheres = edit.Reshape( [capsule, file.Collision.Capsules[2]], PhybParts.Shape.Sphere );
+        var reread = Read( file.ToBytes() );
+        report( spheres.All( x => x is PhybSphere ) && reread.Collision.Capsules.Count == 1 && reread.Collision.Spheres.Exists( x => x.Name.Value == "sako_l" && x.Bone.Value == "j_sako_l" && x.Thickness.Value == capsule.Radius.Value )
+            && reread.Simulation.Simulators[0].CollisionObjects[1].CollisionName.Value == "sako_l" && Back(), "two capsules made into spheres: same names, bones and size, still mentioned; one undo" );
+        edit.RenameBoth( file.Collision.Capsules[1], "collar_l", file.Collision.Capsules[2], "collar_r" );
+        report( file.Collision.Capsules[1].Name.Value == "collar_l" && file.Collision.Capsules[2].Name.Value == "collar_r" && simulator.Chains[1].Collisions[0].CollisionName.Value == "collar_l" && Back(), "a pair renamed together, in one undo" );
+        edit.ApplyAll( simulator.Chains, PhysicsFeel.All[1] );
+        report( simulator.Chains.All( c => c.Dampening.Value == simulator.Chains[0].Dampening.Value ) && Back(), "one feel for several chains, one undo" );
+        PhybEdit.Without( file ).Avoid( [simulator.Chains[1], simulator.Chains[2]], ["head", "egg"], true );
+        report( edit.Avoids( simulator.Chains[1], "head" ) && edit.Avoids( simulator.Chains[2], "egg" ) && !edit.Avoids( simulator.Chains[0], "head" ) && Back(), "two chains told to keep off two shapes, one undo" );
+        edit.Load( simulator.ToBytes() );
+        report( Read( file.ToBytes() ).Simulation.Simulators is { Count: 2 } two && two[1].Chains.Count == 3 && two[1].Chains[2].Nodes[1].BoneName.Value == "j_kami_g_l" && two[1].Attracts[0].BoneName.Value == "j_kao" && Back(), "a simulator saved as .phybsim and put in a file, one undo" );
+
         // Without a character the panels still edit
         var alone = PhybEdit.Without( file );
         alone.Rename( kubi, "neck" );
@@ -292,6 +323,14 @@ internal static class Rigging {
         var loops = 0;
         foreach( var bad in new[] { arm, file.Bones.Named( "j_te_l" ) } ) try { edit.SetParent( arm, bad ); } catch( InvalidOperationException ) { loops++; }
         report( loops == 2 && !file.Command.CanUndo, "a bone cannot hang on itself or below itself" );
+
+        var up = bones.IndexOf( end.Parent );
+        edit.Move( end, up + 1 );
+        report( bones[up + 1] == end && Layer( 0 ).SequenceEqual( ["n_root", "n_hara", "j_kao"] ) && Layer( 1 ).SequenceEqual( ["j_te_l", end.Name.Value] )
+            && ReadSkeleton( file.ToBytes() ).Bones.Bones[up + 1].Name.Value == end.Name.Value && Back(), "a bone put elsewhere in the order: layers go on naming the same bones, one undo" );
+        var early = false;
+        try { edit.Move( end, 0 ); } catch( InvalidOperationException ) { early = true; }
+        report( early && !file.Command.CanUndo, "a bone cannot come before its parent" );
 
         var made = edit.Add( arm );
         report( ReadSkeleton( file.ToBytes() ).Bones.Bones[^1] is { } add && add.Name.Value == made.Name.Value && add.Parent.Name.Value == "j_ude_a_l" && Back(), "a bone added and undone" );

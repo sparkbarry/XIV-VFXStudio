@@ -4,6 +4,7 @@ using Dalamud.Interface.Utility.Raii;
 using System;
 using System.Linq;
 using System.Numerics;
+using VfxEditor.Data.Command;
 using VfxEditor.Data.Copy;
 using VfxEditor.Standalone;
 using VfxEditor.Standalone.Editor;
@@ -18,7 +19,20 @@ namespace VfxEditor.FileManager {
     public abstract partial class FileManager<D, F, S> {
         private bool OneLine => Gui.Modern && !Pages.IsOld( FormatName );
 
-        private void DrawLine() {
+        private int BodyDrawn = -1;
+
+        /// <summary>The same line over another window that changes this file, with that window's own undo and redo.</summary>
+        public override void DrawLineIn( bool canUndo, Action undo, bool canRedo, Action redo ) {
+            using var copy = new CopyRaii( Copy );
+            using var command = new CommandRaii( ActiveFile?.Command );
+            using var id = ImRaii.PushId( $"{FormatName}-{WindowId}" );
+            // The pickers this line opens are drawn by the editor, unless its tab is behind
+            if( BodyDrawn != ImGui.GetFrameCount() ) WindowSystem.Draw();
+            DrawLine( (canUndo, undo, canRedo, redo) );
+        }
+
+        private void DrawLine( (bool CanUndo, Action Undo, bool CanRedo, Action Redo)? steps = null ) {
+            if( steps == null ) BodyDrawn = ImGui.GetFrameCount();
             if( !ImGui.BeginMenuBar() ) return;
             var s = ImGuiHelpers.GlobalScale;
             using var id = ImRaii.PushId( "Line" );
@@ -43,9 +57,11 @@ namespace VfxEditor.FileManager {
             }
 
             ImGui.SameLine( ImGui.GetWindowSize().X - icons - 6 * s );
-            var commands = ActiveFile?.Command;
-            Step( FontAwesomeIcon.Undo, "撤销（Ctrl+Z）¦Undo (Ctrl+Z)", commands?.CanUndo == true, () => { if( commands!.TryUndo() ) Playback.Say( "已撤销¦Undid" ); } );
-            Step( FontAwesomeIcon.Redo, "重做（Ctrl+Y）¦Redo (Ctrl+Y)", commands?.CanRedo == true, () => { if( commands!.TryRedo() ) Playback.Say( "已重做¦Redid" ); } );
+            if( steps is { } own ) {
+                Step( FontAwesomeIcon.Undo, "撤销（Ctrl+Z）¦Undo (Ctrl+Z)", own.CanUndo, own.Undo );
+                Step( FontAwesomeIcon.Redo, "重做（Ctrl+Y）¦Redo (Ctrl+Y)", own.CanRedo, own.Redo );
+            }
+            else StepsOfFile();
             var warning = ActiveDocument?.Problem() ?? "";
             using( ImRaii.PushColor( ImGuiCol.Text, UiUtils.RED_COLOR, warning.Length > 0 ) )
                 if( ImGui.Button( FontAwesomeIcon.EllipsisH.ToIconString() + "##more" ) ) ImGui.OpenPopup( "##moreMenu" );
@@ -54,6 +70,12 @@ namespace VfxEditor.FileManager {
             spacing.Pop();
             using( var popup = ImRaii.Popup( "##moreMenu" ) ) if( popup ) DrawMore();
             ImGui.EndMenuBar();
+        }
+
+        private void StepsOfFile() {
+            var commands = ActiveFile?.Command;
+            Step( FontAwesomeIcon.Undo, "撤销（Ctrl+Z）¦Undo (Ctrl+Z)", commands?.CanUndo == true, () => { if( commands!.TryUndo() ) Playback.Say( "已撤销¦Undid" ); } );
+            Step( FontAwesomeIcon.Redo, "重做（Ctrl+Y）¦Redo (Ctrl+Y)", commands?.CanRedo == true, () => { if( commands!.TryRedo() ) Playback.Say( "已重做¦Redid" ); } );
         }
 
         private static void Drop( string text, string id, float width, string tip, Action contents ) {
