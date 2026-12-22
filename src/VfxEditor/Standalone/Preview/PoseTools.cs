@@ -177,7 +177,7 @@ namespace VfxEditor.Standalone.Preview {
         /// </summary>
         public static int ExportPose( string path, HavokSkeleton skeleton, Matrix4x4[] model, string description = "", IEnumerable<string> only = null ) {
             var (json, count) = PoseJson( skeleton, model, description, only );
-            File.WriteAllText( path, json );
+            Core.SlotFxMod.Write( path, System.Text.Encoding.UTF8.GetBytes( json ) );
             return count;
         }
 

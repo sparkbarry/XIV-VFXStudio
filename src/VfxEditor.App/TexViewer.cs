@@ -116,7 +116,7 @@ internal sealed unsafe class TexViewer( nint owner ) {
         if( Modern.Primary( FontAwesomeIcon.FileExport, "导出 PNG…¦Save PNG…", Modern.Purple ) && NativeDialogs.SaveFile( owner, "PNG", "png", System.IO.Path.GetFileNameWithoutExtension( Path ) ) is { } output ) {
             try {
                 var layer = Data.Layers[Math.Clamp( Layer, 0, Data.Layers.Count - 1 )];
-                File.WriteAllBytes( output, global::VfxEditor.Standalone.Preview.FrameCapture.EncodePng( Data.Header.Width, Data.Header.Height, layer ) );
+                global::VfxEditor.Standalone.Core.SlotFxMod.Write( output, global::VfxEditor.Standalone.Preview.FrameCapture.EncodePng( Data.Header.Width, Data.Header.Height, layer ) );
                 Toasts.Show( Gui.T( $"已导出 {System.IO.Path.GetFileName( output )}¦Saved {System.IO.Path.GetFileName( output )}" ) );
             }
             catch( Exception e ) { Error = e.Message; }

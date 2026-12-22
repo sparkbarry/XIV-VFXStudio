@@ -76,6 +76,11 @@ internal sealed unsafe partial class HostUi {
         return file;
     }
 
+    /// <summary>Of the timelines open in the editor, the one to work on: its name, its undo and what it replaces are shown.</summary>
+    internal void ShowSkillTimeline( TmbFile file ) {
+        foreach( var manager in Plugin.TmbManager?.Managers ?? [] ) if( manager.Documents.FirstOrDefault( d => d.File == file ) is { } document && manager.ActiveDocument != document ) manager.SelectDocument( document );
+    }
+
     internal static TmbEntry? EventAt( TmbFile file, (int Actor, int Track, int Entry) place ) =>
         place.Actor < file.Actors.Count && place.Track < file.Actors[place.Actor].Tracks.Count && place.Entry < file.Actors[place.Actor].Tracks[place.Track].Entries.Count
             ? file.Actors[place.Actor].Tracks[place.Track].Entries[place.Entry] : null;
@@ -105,12 +110,31 @@ internal sealed unsafe partial class HostUi {
                 var clips = new PapClips( data, source ).Clips.Select( c => c.Name ).ToList();
                 if( !clips.Contains( clip ) ) return $"这个文件里没有技能要放的动作 {clip}，只有 {string.Join( "、", clips.Take( 6 ) )}¦The skill plays {clip}, which is not in this file; it has {string.Join( ", ", clips.Take( 6 ) )}";
             }
-            else FormatRegistry.Parse( data, source, false );
+            else FormatRegistry.Parse( data, source, false ).Dispose();
+            if( LetGo( gamePath ) is { } why ) return why;
             SkillReplace.Put( gamePath, data );
         }
         catch( Exception e ) { return $"这个文件用不了：{e.Message}¦This file cannot be used: {e.Message}"; }
         Preview.ReloadSkill();
         Notify( $"{Path.GetFileName( gamePath )} 换成了 {Path.GetFileName( source )}，导出时会带上¦{Path.GetFileName( gamePath )} is now {Path.GetFileName( source )}; exporting includes it" );
+        return null;
+    }
+
+    /// <summary>
+    /// What is open in an editor counts more than a file put in its place. So before that the editor's is closed; when it has
+    /// changes, nothing is done, and the answer says so.
+    /// </summary>
+    internal static string? LetGo( string gamePath, object? but = null ) {
+        string? Each<D>( IEnumerable<D> open, Action<D> free, Action<D> close ) where D : class, global::VfxEditor.Automation.IAutomationDocument {
+            foreach( var doc in open.Where( d => d != but && d.AutomationFile != null && Names( d, gamePath ) ).ToList() ) {
+                if( StandsIn( doc, gamePath ) ) free( doc );
+                else if( doc.AutomationFile is FileManager.FileManagerFile { Unsaved: true } ) return $"{Path.GetFileName( gamePath )} 正在编辑器里打开，还有没保存的改动。先保存或关掉它，再换¦{Path.GetFileName( gamePath )} is open in the editor with changes that are not saved. Save or close it first";
+                else close( doc );
+            }
+            return null;
+        }
+        foreach( var manager in Plugin.AvfxManager?.Managers ?? [] ) if( Each( manager.Documents, d => d.SetReplace( null ), d => manager.RemoveDocument( d ) ) is { } why ) return why;
+        foreach( var manager in Plugin.PapManager?.Managers ?? [] ) if( Each( manager.Documents, d => d.SetReplace( null ), d => manager.RemoveDocument( d ) ) is { } why ) return why;
         return null;
     }
 
@@ -134,6 +158,7 @@ internal sealed unsafe partial class HostUi {
     internal List<(string Name, Action<string> Use)> OpenEffectsBut( string gamePath ) => [.. ( Plugin.AvfxManager?.Managers ?? [] ).SelectMany( m => m.Documents ).Where( d => d.File != null && !Names( d, gamePath ) ).Select( d => {
         var source = d.AutomationSummary()["source"]?.ToString() ?? "";
         return (source.Length > 0 ? Path.GetFileName( source ) : Gui.T( "新特效¦New effect" ), ( Action<string> )( path => {
+            if( LetGo( path, d ) is { } why ) { Notify( why ); return; }
             SkillReplace.Put( path, d.File.ToBytes() );
             d.SetReplace( new SelectResult( SelectResultType.GamePath, path, $"[GAME] {path}", path ) );
             Preview.ReloadSkill();

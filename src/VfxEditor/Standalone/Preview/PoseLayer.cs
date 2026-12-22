@@ -77,7 +77,7 @@ namespace VfxEditor.Standalone.Preview {
         public static IEnumerable<Layer> Playing => Layers.Any( l => l.Solo ) ? Layers.Where( l => l.Solo ) : Layers.Where( l => !l.Mute );
 
         /// <summary>Bones whose sway is baked into a layer that plays.</summary>
-        public static HashSet<string> Swaying => [.. Playing.Where( l => l.Weight > 0 ).SelectMany( l => l.Sways )];
+        public static HashSet<string> Swaying => Enabled ? [.. Playing.Where( l => l.Weight > 0 ).SelectMany( l => l.Sways.Where( l.Bones.ContainsKey ) )] : [];
 
         /// <summary>Every bone some playing layer changes.</summary>
         public static IEnumerable<string> AllBones => Playing.Where( l => l.Weight > 0 ).SelectMany( l => l.Bones.Keys )
@@ -864,7 +864,7 @@ namespace VfxEditor.Standalone.Preview {
         public static void Save( string path ) {
             var options = new JsonSerializerOptions { WriteIndented = true, IncludeFields = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
             var single = Layers.Count == 1 && Layers[0] is { Weight: 1, Mode: Blend.Add, Mute: false, Solo: false } && PoseConstraints.List.Count == 0 && CameraTrack.Current == null;
-            File.WriteAllText( path, single ? JsonSerializer.Serialize( Layers[0].Bones, options ) : JsonSerializer.Serialize( new Saved { Layers = Layers, Active = Active, Constraints = PoseConstraints.List, Camera = CameraTrack.Current }, options ) );
+            Core.SlotFxMod.Write( path, System.Text.Encoding.UTF8.GetBytes( single ? JsonSerializer.Serialize( Layers[0].Bones, options ) : JsonSerializer.Serialize( new Saved { Layers = Layers, Active = Active, Constraints = PoseConstraints.List, Camera = CameraTrack.Current }, options ) ) );
         }
 
         public static void Load( string path ) {

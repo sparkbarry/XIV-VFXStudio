@@ -43,7 +43,7 @@ internal sealed unsafe partial class HostUi {
         // Its editors; the one used last is in front, the others are tabs beside it
         var editors = space.Editors.OfType<FileManagerGroupBase>().ToList();
         foreach( var group in Enumerable.Reverse( editors ) ) FirstManager( group )?.Show();
-        var last = Managers().FirstOrDefault( m => editors.Contains( m.Group ) && m.WindowName == Left.GetValueOrDefault( mode ).Editor );
+        var last = Managers().FirstOrDefault( m => m.WindowName == Left.GetValueOrDefault( mode ).Editor && ( editors.Contains( m.Group ) || DocumentOf( m ) != null ) ); // also one of another kind that was opened here
         if( last != null ) last.Show();
         var first = last ?? editors.Select( FirstManager ).FirstOrDefault();
         // A panel that stands for the first editor's file, where there is one

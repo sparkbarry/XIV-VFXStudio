@@ -67,6 +67,8 @@ public sealed class Plugin : IDalamudPlugin {
 
     private void Toggle() => window.Toggle();
 
+    private string EffectPlaying = "";
+
     private void OnUpdate( IFramework _ ) {
         if( Player.Stage.Playing == null ) return;
         try { Player.Follow(); }
@@ -76,7 +78,7 @@ public sealed class Plugin : IDalamudPlugin {
             log.Warning( e, "The effect stopped" );
         }
         if( Player.Stage.Playing != null ) return;
-        State.Playing = "";
+        if( State.Playing == EffectPlaying ) State.Playing = ""; // an emote or a pose may have come after it
         if( Player.Stage.Ended.Length > 0 ) State.Error = Player.Stage.Ended;
     }
 
@@ -193,12 +195,14 @@ public sealed class Plugin : IDalamudPlugin {
         var last = new JsonObject { ["kind"] = kind, ["target"] = target };
         if( effect != null ) foreach( var name in new[] { "place", "loop", "every" } ) if( request[name] is { } value ) last[name] = value.DeepClone();
         State.LastPlay = last; // also when it fails: the window can then play it on a target chosen meanwhile
-        return State.Playing = kind switch {
+        State.Playing = kind switch {
             "effect" => Player.PlayEffect( effect! ),
             "timeline" => Player.PlayTimeline( target ),
             "emote" => Player.PlayEmote( target ),
             _ => throw new ArgumentException( $"kind {kind}: effect, timeline or emote" ),
         };
+        if( kind == "effect" ) EffectPlaying = State.Playing;
+        return State.Playing;
     }
 
     /// <summary>

@@ -1586,7 +1586,10 @@ switch( command ) {
     case "effect-guide": return EffectCommands.Guide( rest.FirstOrDefault() ?? "" );
     case "adjust": return EffectCommands.Adjust( rest.FirstOrDefault() ?? throw new ArgumentException( "vfx adjust <effect.avfx>" ), Option, Flag( "--overwrite" ) );
     case "ai-check": return EffectCommands.Check( Option( "--out" ) );
-    case "ai-eval": return AiEval.Run( argList.Skip( 1 ).ToList(), !Flag( "--no-pictures" ) );
+    case "ai-eval": {
+        var pictures = !Flag( "--no-pictures" ); // taken out before the rest is read
+        return AiEval.Run( argList.Skip( 1 ).ToList(), pictures );
+    }
     case "template-check": {
         // vfx template-check: every template, as it is and at both ends of size and length, builds without warnings, shows something, and ends
         var (checker, wrong) = (new EditorSession(), 0);
@@ -1641,7 +1644,8 @@ switch( command ) {
     case "preset": {
         // vfx preset [save|make|edit|delete|export|import] …
         var presetOptions = new[] { "--main", "--accent", "--size", "--length", "--name", "--replaces", "--into", "--out", "--render", "--view", "--category", "--about", "--nodes", "--kind" }.ToDictionary( o => o, Option );
-        return PresetCommands.Run( argList.Skip( 1 ).ToList(), presetOptions, Flag( "--overwrite" ) );
+        var presetOver = Flag( "--overwrite" ); // taken out before the rest is read
+        return PresetCommands.Run( argList.Skip( 1 ).ToList(), presetOptions, presetOver );
     }
     case "spec": {
         // vfx spec <x.json> … [--out x.pmp|x.avfx] [--render x.png]: builds an effect from a description

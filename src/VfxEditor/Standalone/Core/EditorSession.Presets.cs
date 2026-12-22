@@ -311,12 +311,9 @@ namespace VfxEditor.Standalone.Core {
         /// <summary>The name and game path of a new effect: what was asked for, or the preset's name with a number when that is taken.</summary>
         private static (string Name, string Path) Place( PresetLibrary.Preset preset, EffectTemplates.Options options ) {
             static string Slug( string text ) => Regex.Replace( ( text ?? "" ).ToLowerInvariant(), "[^a-z0-9_]+", "_" ).Trim( '_' );
-            var name = Slug( options.Name );
-            if( name.Length == 0 ) {
-                var first = Slug( preset.Name ) is { Length: > 0 } slug ? slug : "preset";
-                name = first;
-                for( var n = 2; SkillReplace.Resolve( $"vfx/custom/{name}/{name}.avfx" ) != null; n++ ) name = $"{first}{n}";
-            }
+            var first = Slug( options.Name ) is { Length: > 0 } asked ? asked : Slug( preset.Name ) is { Length: > 0 } slug ? slug : "preset";
+            var name = first;
+            for( var n = 2; SkillReplace.Resolve( $"vfx/custom/{name}/{name}.avfx" ) != null; n++ ) name = $"{first}{n}";
             var path = options.Replaces is { Length: > 0 } replaces ? replaces.Trim().Replace( '\\', '/' ).ToLowerInvariant() : $"vfx/custom/{name}/{name}.avfx";
             return path.EndsWith( ".avfx" ) ? (name, path) : throw new ArgumentException( "replaces 应是 .avfx 游戏路径 / must be an .avfx game path" );
         }

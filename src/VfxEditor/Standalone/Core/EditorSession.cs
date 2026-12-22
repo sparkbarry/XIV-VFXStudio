@@ -78,7 +78,8 @@ namespace VfxEditor.Standalone.Core {
             lock( Lock ) {
                 try {
                     Follow();
-                    var result = action();
+                    // An option of a pack being looked at is only for the preview; files are opened and built as they are
+                    var result = EffectMod.Aside( action );
                     Host?.Changed();
                     return result;
                 }
@@ -244,7 +245,7 @@ namespace VfxEditor.Standalone.Core {
             if( check == VerifiedStatus.ERROR ) return Wire.Error( "verify_failed", "Output did not read back cleanly; nothing was written / 输出回读校验失败，未写入" );
 
             Directory.CreateDirectory( Path.GetDirectoryName( full )! );
-            File.WriteAllBytes( full, bytes );
+            SlotFxMod.Write( full, bytes );
             return Wire.Success( new JsonObject {
                 ["path"] = full,
                 ["bytes"] = bytes.Length,

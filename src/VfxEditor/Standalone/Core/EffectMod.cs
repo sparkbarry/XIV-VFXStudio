@@ -57,16 +57,28 @@ namespace VfxEditor.Standalone.Core {
                 : Current.Entries.FirstOrDefault( e => Hash( e.FilePath ) == Path.GetFileName( Path.GetDirectoryName( localPath ) ) );
 
         /// <summary>While one option of a pack is looked at: its files on disk by game path. They count instead of everything else that stands in.</summary>
-        public static IReadOnlyDictionary<string, string> Shown { get; private set; }
+        public static IReadOnlyDictionary<string, string> Shown => SetAside > 0 ? null : Option;
+        private static IReadOnlyDictionary<string, string> Option;
+        private static int SetAside;
 
         public static void Show( IReadOnlyDictionary<string, string> files ) {
-            Shown = files;
+            Option = files;
             ForgetTextures();
             Preview.MdlMaterials.Forget();
         }
 
         /// <summary>What stands in for a game path, as a file on disk: a skill replacement, else the mod's file; null when neither.</summary>
         public static string Resolve( string gamePath ) => Changed( gamePath ) ?? ( Shown == null ? Original( gamePath ) : null );
+
+        /// <summary>What an editor opens for a game path: never the option looked at, which is only for the preview.</summary>
+        public static string Opened( string gamePath ) => SkillReplace.Resolve( gamePath ) ?? Original( gamePath );
+
+        /// <summary>Does something as if no option were being looked at.</summary>
+        internal static T Aside<T>( Func<T> action ) {
+            SetAside++;
+            try { return action(); }
+            finally { SetAside--; }
+        }
 
         /// <summary>The same without the open mod: what was replaced here, or belongs to the option looked at.</summary>
         public static string Changed( string gamePath ) => Shown is { } only ? only.GetValueOrDefault( ( gamePath ?? "" ).Replace( '\\', '/' ).ToLowerInvariant() ) : SkillReplace.Resolve( gamePath );

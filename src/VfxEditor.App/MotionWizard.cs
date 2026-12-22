@@ -13,6 +13,8 @@ namespace VfxEditor.App;
 /// so the preview plays it.
 /// </summary>
 internal sealed class MotionWizard( nint owner, PreviewWindow preview ) {
+    /// <summary>Closes what an editor has open for a path, so that the new file counts; says why when it cannot.</summary>
+    public Func<string, string?> LetGo = _ => null;
     public const string Title = "导入动作¦Import motion###MotionWizard";
     private const string Wanted = "*.bvh;*.vmd;*.fbx";
 
@@ -53,6 +55,8 @@ internal sealed class MotionWizard( nint owner, PreviewWindow preview ) {
     private int Reveal; // frames left to scroll to what came of it (its card finds its height over the first ones)
     /// <summary>What this window has put in place of the game's files, by target.</summary>
     private readonly Dictionary<MotionTargets.Target, List<string>> Placed = [];
+    /// <summary>What stood in for a path before the wizard's file did.</summary>
+    private readonly Dictionary<string, (byte[] Data, string? Entry)> Earlier = [];
 
     private static float S => ImGuiHelpers.GlobalScale;
 
@@ -331,8 +335,12 @@ internal sealed class MotionWizard( nint owner, PreviewWindow preview ) {
         var made = job.Work.Result;
         (Last, Reveal) = ((made, job.For), 4);
         try {
+            foreach( var path in made.Files.Keys ) if( LetGo( path ) is { } why ) { Problem = why; return; }
             TakeBack( job.For.Target );
-            foreach( var (path, data) in made.Files ) SkillReplace.Put( path, data );
+            foreach( var (path, data) in made.Files ) {
+                if( !Placed.Values.Any( p => p.Contains( path ) ) && SkillReplace.Loose.TryGetValue( path.ToLowerInvariant(), out var before ) ) Earlier[path] = (before, SkillReplace.Entries.GetValueOrDefault( path.ToLowerInvariant() ));
+                SkillReplace.Put( path, data );
+            }
             Placed[job.For.Target] = [.. made.Files.Keys];
             Show( job.For.Target, made );
             if( job.Output == null ) return;
@@ -347,7 +355,10 @@ internal sealed class MotionWizard( nint owner, PreviewWindow preview ) {
 
     private void TakeBack( MotionTargets.Target target ) {
         if( !Placed.Remove( target, out var files ) ) return;
-        foreach( var file in files ) SkillReplace.Take( file );
+        foreach( var file in files.Where( f => !Placed.Values.Any( p => p.Contains( f ) ) ) ) {
+            if( Earlier.Remove( file, out var before ) ) SkillReplace.Put( file, before.Data, before.Entry );
+            else SkillReplace.Take( file.ToLowerInvariant() );
+        }
     }
 
     /// <summary>Plays the target in the preview, as it is now.</summary>

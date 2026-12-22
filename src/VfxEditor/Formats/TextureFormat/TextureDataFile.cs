@@ -225,6 +225,7 @@ namespace VfxEditor.Formats.TextureFormat {
         public void SavePngDialog() {
             FileBrowserManager.SaveFileDialog( "Select a Save Location", ".png", "ExportedTexture", "png", ( ok, res ) => {
                 if( !ok ) return;
+                Standalone.Core.SlotFxMod.BeforeWrite( res ); // standalone
                 SaveAsPng( res );
             } );
         }
@@ -232,6 +233,7 @@ namespace VfxEditor.Formats.TextureFormat {
         public void SaveDdsDialog() {
             FileBrowserManager.SaveFileDialog( "Select a Save Location", ".dds", "ExportedTexture", "dds", ( ok, res ) => {
                 if( !ok ) return;
+                Standalone.Core.SlotFxMod.BeforeWrite( res ); // standalone
                 SaveAsDds( res );
             } );
         }

@@ -177,7 +177,14 @@ namespace VfxEditor.Standalone.Core {
 
         public static void Write( string path, byte[] data ) {
             BeforeWrite( path );
-            File.WriteAllBytes( path, data );
+            // Beside it first: a full disk or a crash halfway leaves the file that was there whole
+            var temp = $"{path}.{Guid.NewGuid():N}.tmp";
+            try {
+                File.WriteAllBytes( temp, data );
+                try { File.Move( temp, path, true ); }
+                catch( Exception e ) when( e is IOException or UnauthorizedAccessException ) { File.WriteAllBytes( path, data ); } // in use by a program that lets it be written but not replaced
+            }
+            finally { File.Delete( temp ); }
         }
 
         /// <summary>The same for a save dialog: says why instead of throwing.</summary>

@@ -201,6 +201,8 @@ namespace VfxEditor.Standalone.Core {
             var here = List().ToDictionary( p => p.Id );
             foreach( var (preset, files, thumbnail) in read ) {
                 if( here.TryGetValue( preset.Id, out var known ) && known.Modified == preset.Modified ) { skipped.Add( known ); continue; }
+                // The same one came in before, beside a changed one of that id
+                if( known != null && here.Values.FirstOrDefault( p => p.Kind == preset.Kind && p.Created == preset.Created && p.Modified == preset.Modified ) is { } again ) { skipped.Add( again ); continue; }
                 var kept = new Preset {
                     Id = known == null ? preset.Id : Guid.NewGuid().ToString( "N" ), Kind = preset.Kind, Name = Unique( preset.Name, preset.Kind ), Category = preset.Category, Description = preset.Description, Author = preset.Author,
                     Created = preset.Created, Modified = preset.Modified, Main = preset.Main, Files = preset.Files, Info = ( JsonObject )preset.Info.DeepClone(),

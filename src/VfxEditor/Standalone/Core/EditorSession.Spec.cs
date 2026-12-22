@@ -64,6 +64,7 @@ namespace VfxEditor.Standalone.Core {
             var opened = Get( data["document"]!["id"]!.GetValue<string>() );
             opened.Made = true;
             foreach( var old in earlier.Where( d => d != opened && d.SourcePath == opened.SourcePath ) ) {
+                if( old.File.Unsaved ) data["warnings"]!.AsArray().Add( "上一版在编辑器里改过，这些改动没有带到新的一版；要保留就换个 name / the version before had been changed in the editor, and those changes are not in this one; use another name to keep both" );
                 opened.Looked ??= old.Looked; // so that "last" compares with the one before
                 Data( Close( old.Id ) );
             }

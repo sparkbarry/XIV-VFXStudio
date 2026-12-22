@@ -286,7 +286,7 @@ internal sealed unsafe class MyPresets {
     /// <param name="into">The effect to add it to; null makes one of its own.</param>
     private bool Apply( PresetLibrary.Preset preset, EffectTemplates.Options options, AvfxFile? into ) {
         Problem = "";
-        if( into == null ) Ui.UseWorkspace( 0 );
+        if( into == null && Gui.Modern ) Ui.UseWorkspace( 0 );
         var result = Session.ApplyPreset( preset.Id, options, into == null ? null : Session.IdOf( into ) );
         if( Failure( result ) is { } why ) {
             Problem = why;

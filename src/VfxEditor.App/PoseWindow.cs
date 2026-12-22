@@ -76,7 +76,7 @@ internal sealed partial class PoseWindow {
         if( Front > 0 ) { Front--; ImGui.SetNextWindowFocus(); }
         ImGui.SetNextWindowSize( new Vector2( 540, 980 ) * ImGuiHelpers.GlobalScale, ImGuiCond.FirstUseEver );
         if( Gui.Begin( Title, ref IsOpen ) ) {
-            if( ImGui.IsWindowFocused( ImGuiFocusedFlags.RootAndChildWindows ) && !ImGui.GetIO().WantTextInput ) SharedKeys();
+            if( !rigging && ImGui.IsWindowFocused( ImGuiFocusedFlags.RootAndChildWindows ) && !ImGui.GetIO().WantTextInput ) SharedKeys(); // the physics and skeleton lists have their own
             Body();
         }
         ImGui.End();
@@ -149,8 +149,9 @@ internal sealed partial class PoseWindow {
     /// <summary>The studio's keys, where it or the preview has the keyboard: Blender's R G S for the handles, T for their axes, K to key.</summary>
     public void SharedKeys() {
         var frame = ImGui.GetFrameCount();
-        if( EffectSelection.Key( ImGuiKey.Z, ctrl: true ) && Playback.LastUndoFrame != frame ) { Playback.LastUndoFrame = frame; PoseLayer.Undo(); Changed(); }
-        else if( ( EffectSelection.Key( ImGuiKey.Y, ctrl: true ) || EffectSelection.Key( ImGuiKey.Z, ctrl: true, shift: true ) ) && Playback.LastUndoFrame != frame ) { Playback.LastUndoFrame = frame; PoseLayer.Redo(); Changed(); }
+        // With the pose written into the animation and switched off, undoing is about the file in front
+        if( PoseLayer.Enabled && EffectSelection.Key( ImGuiKey.Z, ctrl: true ) && Playback.LastUndoFrame != frame ) { Playback.LastUndoFrame = frame; PoseLayer.Undo(); Changed(); }
+        else if( PoseLayer.Enabled && ( EffectSelection.Key( ImGuiKey.Y, ctrl: true ) || EffectSelection.Key( ImGuiKey.Z, ctrl: true, shift: true ) ) && Playback.LastUndoFrame != frame ) { Playback.LastUndoFrame = frame; PoseLayer.Redo(); Changed(); }
         else if( EffectSelection.Key( ImGuiKey.R ) ) Gizmo.Mode = PoseGizmo.Tool.Rotate;
         else if( EffectSelection.Key( ImGuiKey.G ) || EffectSelection.Key( ImGuiKey.W ) ) Gizmo.Mode = PoseGizmo.Tool.Move;
         else if( EffectSelection.Key( ImGuiKey.S ) ) Gizmo.Mode = PoseGizmo.Tool.Scale;
@@ -334,8 +335,7 @@ internal sealed partial class PoseWindow {
             FollowButtons();
             ImGui.Separator();
             if( Gui.MenuItem( "保存关键帧 (.json)…¦Save keys (.json)…" ) && NativeDialogs.SaveFile( owner, "姿势关键帧¦Pose keys", "json", "pose.json" ) is { } save ) {
-                PoseLayer.Save( save );
-                Say( $"已保存 {Path.GetFileName( save )}¦Saved {Path.GetFileName( save )}" );
+                SaveKeys( save );
             }
             if( Gui.MenuItem( "镜像：左 → 右¦Mirror: Left → Right" ) ) { PoseLayer.Remember(); PoseTools.MirrorPose( "_l" ); Changed(); }
             if( Gui.MenuItem( "镜像：右 → 左¦Mirror: Right → Left" ) ) { PoseLayer.Remember(); PoseTools.MirrorPose( "_r" ); Changed(); }
@@ -681,6 +681,14 @@ internal sealed partial class PoseWindow {
             host.Seek( frame );
         }
         Exporting = (frame, path, 3);
+    }
+
+    private void SaveKeys( string path ) {
+        try {
+            PoseLayer.Save( path );
+            Say( $"已保存 {Path.GetFileName( path )}¦Saved {Path.GetFileName( path )}" );
+        }
+        catch( Exception e ) { Say( e.Message, true ); }
     }
 
     private void ExportPending() {
