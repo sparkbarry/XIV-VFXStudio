@@ -11,6 +11,8 @@ namespace VfxEditor.App;
 /// model files (.mdl, FBX, glTF), and the slot equipment effects bind to.
 /// </summary>
 internal sealed class CharacterPanel( nint owner ) {
+    public static string RaceName( string code ) => Races.FirstOrDefault( r => r.Code == code ).Name ?? code;
+
     private static readonly (string Code, string Name)[] Races = [
         ("c0101", "人族男¦Hyur Midlander ♂"), ("c0201", "人族女¦Hyur Midlander ♀"), ("c0301", "人族男¦Highlander ♂"), ("c0401", "人族女¦Highlander ♀"),
         ("c0501", "精灵族男¦Elezen ♂"), ("c0601", "精灵族女¦Elezen ♀"), ("c0701", "猫魅族男¦Miqo'te ♂"), ("c0801", "猫魅族女¦Miqo'te ♀"),

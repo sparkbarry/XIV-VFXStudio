@@ -213,6 +213,32 @@ namespace VfxEditor.Standalone.Preview {
                 Draw( new( ["/" + Path.GetFileName( Old )] ), "material" );
                 Report( Draw().SequenceEqual( plain ), "with nothing marked the picture is as before" );
 
+                // A split view: every picture has the marks, from its own side and in its own size, and a click goes by the one drawn last
+                using( var beside = new PreviewRenderer.Targets() ) {
+                    var whole = new MaterialMark( ["/" + Path.GetFileName( Old )] );
+                    var alone = Draw( whole );
+                    using var main = new PreviewRenderer.Targets();
+                    var back = new OrbitCamera { Target = camera.Target, Yaw = camera.Yaw + MathF.PI, Pitch = camera.Pitch, Distance = camera.Distance };
+                    byte[] Side( MaterialMark mark ) {
+                        renderer.Use( beside );
+                        renderer.Resize( 300, 200 );
+                        renderer.Marked = mark;
+                        renderer.Render( null, back );
+                        return FrameCapture.ReadRgba( device, renderer.OutputTexture, out _, out _ );
+                    }
+                    byte[] Main() { renderer.Use( main ); renderer.Resize( width, height ); return Draw( whole ); }
+                    var unmarked = Side( null );
+                    var marked = Side( whole );
+                    var same = Main().SequenceEqual( alone );
+                    renderer.Use( beside );
+                    var kept = FrameCapture.ReadRgba( device, renderer.OutputTexture, out _, out _ ).SequenceEqual( marked );
+                    Report( !marked.SequenceEqual( unmarked ) && same && kept, "split view: each picture has its own marks" );
+                    Main();
+                    Report( seen.All( s => renderer.MaterialAt( new( ( s.At / 4 % width + 0.5f ) / width, ( s.At / 4 / width + 0.5f ) / height ) ) is { } hit && hit.Material == s.Material && Vector2.Distance( hit.Uv, s.Uv ) < 0.001f ), "split view: a click finds what is in the picture it is in" );
+                    renderer.Use( new() );
+                    renderer.Resize( width, height );
+                }
+
                 // Dyes: only rows that take one, each from its slot
                 PreviewDyes.Colour = ( old, template, stain ) => template is 103 or 104 or 105 ? stain == 1 ? new( 1, 0, 0 ) : new( 0, 0, 1 ) : null;
                 (PreviewDyes.Stains[0], PreviewDyes.Stains[1]) = (1, 2);

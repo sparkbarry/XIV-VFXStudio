@@ -121,21 +121,22 @@ namespace VfxEditor.Standalone.Core {
         // ===== Making the files =====
 
         // Sources are always the untouched files, so two skills can trade places.
-        private static byte[] Read( string path ) => EffectMod.Original( path ) is { } file ? File.ReadAllBytes( file )
+        internal static byte[] Read( string path ) => EffectMod.Original( path ) is { } file ? File.ReadAllBytes( file )
             : Dalamud.GameFileExists( path ) ? Dalamud.DataManager.GetFile( path ).Data : null;
 
         private static TmbFile Timeline( string path ) => new( new BinaryReader( new MemoryStream( Read( path ) ?? throw new FileNotFoundException( $"没有这个技能时间轴 / no such timeline: {path}" ) ) ), false );
 
         private static IEnumerable<C010> Motions( TmbFile tmb ) => tmb.Actors.SelectMany( a => a.Tracks ).SelectMany( t => t.Entries ).OfType<C010>();
-        private static string ClipOf( C010 entry ) => SkillTimeline.Value<string>( entry, "Path", "" ).TrimEnd( ( char )0 );
+        internal static string ClipOf( C010 entry ) => SkillTimeline.Value<string>( entry, "Path", "" ).TrimEnd( ( char )0 );
 
         /// <summary>Where a skill keeps its own animation: shared by all weapons or in its weapon's folder. The game's load table fixes which races have one.</summary>
-        private static (string Path, List<string> Races) Animation( string timeline ) {
+        internal static (string Path, List<string> Races) Animation( string timeline, Func<string, bool> exists = null ) {
+            exists ??= Dalamud.GameFileExists;
             var key = timeline[13..^4];
             var folders = key.StartsWith( "ws/" ) ? new[] { key.Split( '/' )[1], "bt_common" } : ["bt_common"];
             foreach( var folder in folders ) {
                 var path = $"{folder}/{key}.pap";
-                var races = SelectDataUtils.CharacterRaces.Select( r => r.Id ).Where( r => Dalamud.GameFileExists( SelectDataUtils.GetSkeletonPath( r, path ) ) ).ToList();
+                var races = GameTables.Races.Select( r => r.Code ).Where( r => exists( GameTables.AnimationPath( r, path ) ) ).ToList();
                 if( races.Count > 0 ) return (path, races);
             }
             return (null, []);

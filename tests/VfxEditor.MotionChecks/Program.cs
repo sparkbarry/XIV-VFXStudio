@@ -159,6 +159,8 @@ Console.WriteLine( "Feet" );
 
 Console.WriteLine( "Other bodies" );
 failed += Retargeting.Run( skeleton );
+Console.WriteLine( "Packing" );
+failed += Packing.Run( skeleton );
 
 Console.WriteLine( "Camera" );
 {
@@ -233,6 +235,9 @@ Console.WriteLine( "Camera" );
     string Refused( byte[] bytes ) { try { VmdCamera.Parse( bytes, 1 ); return null; } catch( InvalidDataException e ) { return e.Message; } }
     Report( Refused( file[..^20] ) != null && Refused( new byte[200] ) != null && VmdCamera.Parse( dance, 1 ) == null, "cut short or not a VMD is refused; a dance without a camera gives none" );
 }
+
+Console.WriteLine( "Split view" );
+SplitChecks.Run( Report );
 
 Rigging.Run( Report );
 

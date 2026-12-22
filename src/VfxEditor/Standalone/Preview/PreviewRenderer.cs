@@ -19,7 +19,7 @@ using NMatrix = System.Numerics.Matrix4x4;
 
 namespace VfxEditor.Standalone.Preview {
     /// <summary>Orbit camera, Y up, right-handed (System.Numerics conventions).</summary>
-    public sealed class OrbitCamera {
+    public sealed partial class OrbitCamera {
         // Default: side view framing both the caster (origin) and the target (6 m ahead).
         public NVector3 Target = new( 0, 1, 2.5f );
         public float Yaw = 1.1f;

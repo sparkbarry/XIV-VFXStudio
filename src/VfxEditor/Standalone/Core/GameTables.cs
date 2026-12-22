@@ -42,6 +42,9 @@ namespace VfxEditor.Standalone.Core {
         public static readonly (string Code, string Race, string Gender)[] Races = [.. new[] { "Midlander", "Highlander", "Elezen", "Miqote", "Roegadyn", "Lalafell", "AuRa", "Hrothgar", "Viera" }
             .SelectMany( ( race, i ) => new[] { ($"c{i * 2 + 1:00}01", race, "Male"), ($"c{i * 2 + 2:00}01", race, "Female") } )];
 
+        /// <summary>Where a race's body animations are; works without the game's data, unlike <see cref="VfxEditor.Select.SelectDataUtils"/>.</summary>
+        public static string AnimationPath( string race, string path ) => $"chara/human/{race}/animation/a0001/{path}";
+
         private static readonly Dictionary<string, byte[]> Known = [];
 
         private static byte[] Table( string path ) {

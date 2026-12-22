@@ -220,6 +220,7 @@ internal sealed unsafe partial class HostUi {
         if( Lights != null ) Lights.IsOpen = false;
         if( Exports != null ) Exports.IsOpen = false;
         if( Replacing != null ) Replacing.IsOpen = false;
+        if( Importing != null ) Importing.IsOpen = false;
         if( Swapping != null ) Swapping.IsOpen = false;
     }
 
@@ -314,7 +315,7 @@ internal sealed unsafe partial class HostUi {
                 FrameProfile.Time( "  preview: draw", Preview.Draw );
             } );
         }
-        foreach( var (name, draw) in new (string, Action?)[] { ("Mods", Mods == null ? null : Mods.Draw), ("ModelSwap", Swapping == null ? null : Swapping.Draw), ("Blender", BlenderAddons == null ? null : BlenderAddons.Draw), ("Export", Exports == null ? null : Exports.Draw), ("Pack", Pack == null ? null : Pack.Draw), ("SlotFx", Slot == null ? null : Slot.Draw), ("Replace", Replacing == null ? null : Replacing.Draw), ("Templates", Templates == null ? null : Templates.Draw), ("Motions", Motions == null ? null : Motions.Draw), ("Texture", Textures == null ? null : Textures.Draw),
+        foreach( var (name, draw) in new (string, Action?)[] { ("Mods", Mods == null ? null : Mods.Draw), ("ModelSwap", Swapping == null ? null : Swapping.Draw), ("Blender", BlenderAddons == null ? null : BlenderAddons.Draw), ("Export", Exports == null ? null : Exports.Draw), ("Pack", Pack == null ? null : Pack.Draw), ("SlotFx", Slot == null ? null : Slot.Draw), ("Replace", Replacing == null ? null : Replacing.Draw), ("MotionWizard", Importing == null ? null : Importing.Draw), ("Templates", Templates == null ? null : Templates.Draw), ("Motions", Motions == null ? null : Motions.Draw), ("Texture", Textures == null ? null : Textures.Draw),
             ("Lights", Lights == null ? null : Lights.Draw), ("Pose", Pose == null ? null : Pose.Draw), ("Arrange", Arrange == null ? null : Arrange.Draw), ("Library", Library == null ? null : Library.Draw), ("Character", Character == null ? null : Character.Draw), ("Materials", Materials == null ? null : Materials.Draw), ("Outliner", Outliner == null ? null : Outliner.Draw), ("Graph", Graph == null ? null : Graph.Draw),
             ("Timeline", Timeline == null ? null : Timeline.Draw), ("Curves", Curves == null ? null : Curves.Draw), ("Presets", Presets == null ? null : Presets.Draw) } ) if( draw != null ) Safely.Draw( name, draw );
         WatchSpec();
@@ -413,6 +414,7 @@ internal sealed unsafe partial class HostUi {
 
     private SkillReplaceWindow Replacing;
     private ModelSwapWindow? Swapping;
+    private MotionWizard? Importing;
     private TemplatesWindow? Templates;
     private MotionWindow Motions;
     private TexViewer? Textures;
@@ -432,7 +434,7 @@ internal sealed unsafe partial class HostUi {
     public void OpenLibrary() => ( Library ??= new( Hwnd, OpenMod, () => ( Exports ??= new( Hwnd ) ).Changed(), OpenModFile ) ).Open();
 
     /// <summary>A file dropped on a row of the mod browser replaces that file in the mod.</summary>
-    public bool DropOnLibrary( string path ) => Library?.TakeDrop( path ) == true || Swapping?.TakeDrop( path ) == true || Slot?.TakeDrop( path ) == true || Pack?.TakeDrop( path ) == true;
+    public bool DropOnLibrary( string path ) => Library?.TakeDrop( path ) == true || Swapping?.TakeDrop( path ) == true || Slot?.TakeDrop( path ) == true || Pack?.TakeDrop( path ) == true || TakeMotion( path );
 
     private GameCharacterWindow Character;
     public void OpenCharacter() => ( Character ??= new( path => OpenGameFile( path ), OpenModFile ) ).Open();
@@ -460,7 +462,7 @@ internal sealed unsafe partial class HostUi {
     public void PoseFrame( int frame ) { if( Pose != null ) Pose.PendingFrame = frame; }
 
     public void OpenPose( bool toggle = false ) {
-        Pose ??= new( Preview, Hwnd );
+        Pose ??= new( Preview, Hwnd ) { OpenWizard = () => OpenImport() };
         var wasOpen = Pose.IsOpen;
         Pose.IsOpen = !toggle || !Pose.IsOpen;
         Pose.Front = 4;
@@ -888,6 +890,15 @@ internal sealed unsafe partial class HostUi {
         if( front ) Gui.ToFront( ModelSwapWindow.Title );
     }
 
+    /// <summary>The way from a motion file to a mod.</summary>
+    public void OpenImport( string? file = null ) => ( Importing ??= new( Hwnd, Preview ) ).Open( file );
+    private bool TakeMotion( string path ) {
+        if( Preview == null || !MotionRetarget.Handles( path ) ) return false;
+        OpenImport( path );
+        Start.Dismiss();
+        return true;
+    }
+
     public void OpenReplace( string pair = null ) => ( Replacing ??= new( Preview.PlaySkill, () => OpenExport() ) ).Open( pair );
 
     /// <summary>Reminds of exported mods a game update has overtaken.</summary>
@@ -1073,6 +1084,7 @@ internal sealed unsafe partial class HostUi {
             if( Preview != null && Gui.MenuItem( "素材库…¦Material library…", "", Materials?.IsOpen == true ) ) OpenMaterials();
             if( GamePath != null && Gui.MenuItem( "角色动作¦Animations" ) ) OpenMotions();
             if( Gui.MenuItem( "查看贴图…¦View a texture…" ) ) OpenTexture( "" );
+            if( Preview != null && Gui.MenuItem( "导入动作…¦Import a motion…" ) ) OpenImport();
             if( GamePath != null && Gui.MenuItem( "技能替换¦Replace skill" ) ) OpenReplace();
             if( GamePath != null && Gui.MenuItem( "替换模型（装备、宠物、坐骑）¦Replace model (gear, minions, mounts)" ) ) OpenSwap( front: true );
             if( Gui.MenuItem( "节点库¦Library" ) ) Plugin.LibraryManager?.Show();
