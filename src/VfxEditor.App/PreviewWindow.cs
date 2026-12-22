@@ -1223,6 +1223,8 @@ internal sealed unsafe class PreviewWindow : IDisposable {
     public Action<bool> SetLive = _ => { };
     /// <summary>What "send to game" plays, for its tooltip.</summary>
     public Func<string?> GamePlays = () => null;
+    /// <summary>Where an effect plays in the game, and whether it loops.</summary>
+    public GameStagingMenu? Staging;
 
     /// <summary>Starts a new row when the button would not fit after what is already on this one.</summary>
     private static void Fit( string label ) {
@@ -1247,9 +1249,14 @@ internal sealed unsafe class PreviewWindow : IDisposable {
             Fit( "发送到游戏¦Send to game" );
             var what = GamePlays();
             if( Gui.Button( "发送到游戏¦Send to game" ) ) SendGame();
-            if( ImGui.IsItemHovered() ) Gui.SetTooltip( "把改过的文件作为临时模组放进正在运行的游戏，再在你的角色身上播放" + ( what ?? "正在编辑的内容" )
-                + "（需要游戏里的 VFX Studio 插件，/vfxstudio 查看状态）¦Puts the changed files into the running game as a temporary mod, then plays what is being edited on your character (needs the VFX Studio plugin in the game; /vfxstudio shows it)" );
+            if( ImGui.IsItemHovered() ) Gui.SetTooltip( "把改过的文件作为临时模组放进正在运行的游戏，再播放" + ( what ?? "正在编辑的内容" )
+                + "（需要游戏里的 VFX Studio 插件，/vfxstudio 查看状态）¦Puts the changed files into the running game as a temporary mod, then plays what is being edited (needs the VFX Studio plugin in the game; /vfxstudio shows it)" );
             ImGui.SameLine();
+            if( Staging != null ) {
+                Fit( Staging.Label );
+                Staging.Draw();
+                ImGui.SameLine();
+            }
             Fit( "实时同步¦Live" );
             var live = IsLive();
             if( Gui.Checkbox( "实时同步¦Live", ref live ) ) SetLive( live );
@@ -1257,7 +1264,7 @@ internal sealed unsafe class PreviewWindow : IDisposable {
             ImGui.SameLine();
             Fit( "停止¦Stop" );
             if( Gui.Button( "停止¦Stop##game" ) ) StopGame?.Invoke();
-            if( ImGui.IsItemHovered() ) Gui.SetTooltip( "停止游戏里正在播放的内容¦Stops what plays in the game" );
+            if( ImGui.IsItemHovered() ) Gui.SetTooltip( "停止游戏里正在播放的内容，循环的特效也会停下¦Stops what plays in the game, looping effects too" );
         }
     }
 

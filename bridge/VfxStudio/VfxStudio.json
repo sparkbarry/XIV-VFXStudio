@@ -3,7 +3,7 @@
   "Name": "VFX Studio",
   "InternalName": "VfxStudio",
   "Punchline": "Shows and plays your edits from VFX Studio in the game, through Penumbra.",
-  "Description": "The game side of VFX Studio (the standalone FFXIV VFX editor) on this computer. Applies its changed files as a temporary Penumbra mod and plays effects, skills, animations and emotes on your character; with Brio installed, puts the editor's pose on the character chosen in group pose, live. /vfxstudio shows what it is doing. Hooks nothing and writes nothing to the game.",
+  "Description": "The game side of VFX Studio (the standalone FFXIV VFX editor) on this computer. Applies its changed files as a temporary Penumbra mod and plays effects on your character, your target or the ground, once or looping, and skills, animations and emotes on your character; with Brio installed, puts the editor's pose on the character chosen in group pose, live. /vfxstudio shows what it is doing. Writes nothing to the game; its one hook only notices when the game ends an effect it plays.",
   "Tags": [
     "vfx",
     "penumbra",

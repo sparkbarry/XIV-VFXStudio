@@ -242,14 +242,20 @@ public sealed class McpTools( EditorSession session ) {
     [Description( "Show the edits in the running game at once, as a temporary Penumbra mod (needs the bridge plugin); clear takes them back / 把改动推送到正在运行的游戏" )]
     public string PushToGame( [Description( "As for vfx_export_mod; default: everything edited" )] string[]? documents = null, bool clear = false,
         [Description( "Then play on the character: effect, timeline or emote (see vfx_play_in_game)" )] string? playKind = null,
-        [Description( "What to play" )] string? playTarget = null ) => Out( session.PushToGame( documents, clear, playKind, playTarget ) );
+        [Description( "What to play" )] string? playTarget = null,
+        [Description( "Where an effect plays: self, target or ground (see vfx_play_in_game)" )] string? place = null,
+        [Description( "Repeat an effect until stopped" )] bool loop = false,
+        [Description( "Seconds between repeats; default: the effect's length" )] double? every = null ) => Out( session.PushToGame( documents, clear, playKind, playTarget, place, loop, every ) );
 
     [McpServerTool( Name = "vfx_play_in_game", Destructive = false, OpenWorld = false )]
-    [Description( "Play on the player's character in the running game (needs the VFX Studio plugin): kind effect = an .avfx at the character's feet; timeline = a skill's .tmb, an animation's .pap or an action timeline key (with its effects and sounds); emote = an emote's name or command. Push edits first to see them / 在游戏里的角色身上播放特效、技能、动作或表情" )]
-    public string PlayInGame( [Description( "effect, timeline or emote" )] string kind, [Description( "Game path, timeline key or emote name" )] string target ) => Out( session.PlayInGame( kind, target ) );
+    [Description( "Play in the running game (needs the VFX Studio plugin): kind effect = an .avfx on the character, on its target or on the ground, once or looping; timeline = a skill's .tmb, an animation's .pap or an action timeline key (with its effects and sounds); emote = an emote's name or command. Push edits first to see them / 在游戏里播放特效（自己、目标、地面，可循环）、技能、动作或表情" )]
+    public string PlayInGame( [Description( "effect, timeline or emote" )] string kind, [Description( "Game path, timeline key or emote name" )] string target,
+        [Description( "Effects only: self (follows the character, default), target (follows whoever is targeted in the game) or ground (stays where the character stands now)" )] string? place = null,
+        [Description( "Effects only: repeat until vfx_stop_in_game" )] bool loop = false,
+        [Description( "Effects only: seconds between repeats, 0.2 to 600; default: the effect's length when it is open here, else 3. 0 for an effect that goes on by itself" )] double? every = null ) => Out( session.PlayInGame( kind, target, place, loop, every ) );
 
     [McpServerTool( Name = "vfx_stop_in_game", Destructive = false, OpenWorld = false )]
-    [Description( "Stop what plays on the character in the game / 停止游戏里正在播放的内容" )]
+    [Description( "Stop what was played in the game, looping effects too / 停止游戏里正在播放的内容" )]
     public string StopInGame() => Out( session.StopInGame() );
 
     [McpServerTool( Name = "vfx_game_status", ReadOnly = true, OpenWorld = false )]
