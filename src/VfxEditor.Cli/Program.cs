@@ -79,6 +79,11 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx character --mcdf <file.mcdf>    dress the preview character from a Mare file
           vfx pose [--race c0101] [--load x.pose|x.json] [--turn bone=x,y,z] [--ik bone=x,y,z --depth 2] [--mirror l|r|flip] [--export out.pose] [--pages] [--check]
           vfx render <avfx> ... [--ground] [--no-occlude] [--ground-height m]   the ground and what it hides
+          vfx render ... [--light night|off]   effects in the colours the game shows, or as in the file
+          vfx preview-check                   the preview's colours against those measured in the game, and its automatic quality
+          vfx preview-bench [avfx]... [--frames 40]   how long the graphics card needs at every preview quality
+          vfx game-compare start <folder> <avfx>...   begin a set of game screenshots to compare the preview with
+          vfx game-compare <folder> [--accept]     render the set, write report.html and say what came closer to the game (--accept: later runs compare with this one)
           vfx update [--check|--apply|--open|--skip]   check GitHub Releases or update GUI & CLI together
           vfx version [--newer <a> <b>]       print version, or say whether a is newer than b
 
@@ -434,12 +439,13 @@ switch( command ) {
         Console.WriteLine( session.MakeTexture( Recipe( type, pixels ), target ?? type + ".png", "", [] ).Info.ToJsonString( new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping } ) );
         return 0;
     }
+    case "preview-check" or "preview-bench" or "game-compare": return VfxEditor.Cli.PreviewCommands.Run( command, rest, Option, Flag, json );
     case "render": {
         // vfx render <avfx> --out x.png [--frame N] [--view side] [--width W --height H] [--distance M] [--yaw R] [--sheet start:end:count]
         var outPath = Option( "--out" ) ?? "render.png";
         var frameArg = int.TryParse( Option( "--frame" ), out var fa ) ? fa : 30;
         var view = Option( "--view" ) ?? "side";
-        var sheet = Option( "--sheet" );
+        var (sheet, light) = (Option( "--sheet" ), Option( "--light" ));
         var session = new EditorSession();
         var opened = session.Open( argList[1] );
         if( opened["ok"]?.GetValue<bool>() != true ) { Console.WriteLine( opened.ToJsonString() ); return 2; }
@@ -447,11 +453,11 @@ switch( command ) {
         EditorSession.RenderResult result;
         if( sheet != null ) {
             var parts = sheet.Split( ':' ).Select( int.Parse ).ToArray();
-            result = session.RenderSequence( id, parts[0], parts[1], parts[2], 320, 240, new EditorSession.RenderRequest { View = view, ShowGround = Flag( "--ground" ), GroundOccludes = !Flag( "--no-occlude" ) } );
+            result = session.RenderSequence( id, parts[0], parts[1], parts[2], 320, 240, new EditorSession.RenderRequest { View = view, ShowGround = Flag( "--ground" ), GroundOccludes = !Flag( "--no-occlude" ), Light = light } );
         }
         else {
             result = session.RenderFrame( id, new EditorSession.RenderRequest {
-                Frame = frameArg, View = view, ShowGround = Flag( "--ground" ), GroundOccludes = !Flag( "--no-occlude" ), GroundHeight = float.TryParse( Option( "--ground-height" ), out var gh ) ? gh : 0,
+                Frame = frameArg, View = view, Light = light, ShowGround = Flag( "--ground" ), GroundOccludes = !Flag( "--no-occlude" ), GroundHeight = float.TryParse( Option( "--ground-height" ), out var gh ) ? gh : 0,
                 Width = int.TryParse( Option( "--width" ), out var w ) ? w : 640, Height = int.TryParse( Option( "--height" ), out var h ) ? h : 480,
                 Distance = float.TryParse( Option( "--distance" ), out var dist ) ? dist : null, Yaw = float.TryParse( Option( "--yaw" ), out var yaw ) ? yaw : null,
             } );

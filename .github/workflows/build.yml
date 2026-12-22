@@ -61,6 +61,13 @@ jobs:
           Check "starts without a game install" { & $vfx --game "$env:RUNNER_TEMP\no-game" doctor } '"version"'
           Check "bundled files read and write back unchanged" { & $vfx --game "$env:RUNNER_TEMP\no-game" roundtrip src/VfxEditor/Files/default_vfx.avfx src/VfxEditor/Files/default_weapon.avfx src/VfxEditor/Files/default_pap_tmb.tmb } 'identical: 3'
           Check "circle movement on curves" { & $vfx --game "$env:RUNNER_TEMP\no-game" circle-check } 'radius off by'
+          Check "preview colours against those measured in the game" { & $vfx --game "$env:RUNNER_TEMP\no-game" preview-check } 'PREVIEW CHECK PASSED'
+          Check "preview timings" { & $vfx --game "$env:RUNNER_TEMP\no-game" preview-bench src/VfxEditor/Files/default_weapon.avfx --frames 5 } '50%   gpu'
+          $set = "$env:RUNNER_TEMP\compare"
+          Check "start comparing with game screenshots" { & $vfx --game "$env:RUNNER_TEMP\no-game" game-compare start $set (Resolve-Path src/VfxEditor/Files/default_weapon.avfx).Path } 'compare\.json'
+          Copy-Item src/VfxEditor/Files/Templates/hit.png "$set/game/default_weapon.png"
+          Check "compare with game screenshots" { & $vfx --game "$env:RUNNER_TEMP\no-game" game-compare $set } '(?s)new +default_weapon.*report\.html'
+          Check "compare again, nothing changed" { & $vfx --game "$env:RUNNER_TEMP\no-game" game-compare $set } 'same +default_weapon'
           Check "problem report" { & $vfx --game "$env:RUNNER_TEMP\no-game" report --out "$env:RUNNER_TEMP\report.zip" } 'files\)'
           Check "new models from glTF" { & $vfx --game "$env:RUNNER_TEMP\no-game" model-check } 'models from glTF: 0 problems'
           if ($failed -gt 0) { throw "$failed check(s) failed" }
