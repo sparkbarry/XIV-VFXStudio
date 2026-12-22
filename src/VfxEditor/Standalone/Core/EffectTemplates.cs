@@ -67,10 +67,15 @@ namespace VfxEditor.Standalone.Core {
         /// <summary>"main", "accent", either with "-light" (towards white) or "-dark"; numbers stay as they are.</summary>
         private static JsonNode Named( JsonNode value, Vector3 main, Vector3 accent ) {
             if( value is not JsonValue named || !named.TryGetValue<string>( out var name ) ) return value?.DeepClone();
+            var colour = NamedColour( name, main, accent );
+            return new JsonArray( colour.X, colour.Y, colour.Z );
+        }
+
+        internal static Vector3 NamedColour( string name, Vector3 main, Vector3 accent ) {
             var parts = name.Split( '-' );
             var colour = parts[0] switch { "main" => main, "accent" => accent, "white" => Vector3.One, _ => throw new ArgumentException( $"不认识的颜色名 / unknown colour name: {name}" ) };
             if( parts.Length > 1 ) colour = parts[1] switch { "light" => Vector3.Lerp( colour, Vector3.One, 0.65f ), "dark" => colour * 0.35f, _ => throw new ArgumentException( $"不认识的颜色名 / unknown colour name: {name}" ) };
-            return new JsonArray( colour.X, colour.Y, colour.Z );
+            return colour;
         }
 
         private static bool IsKeys( JsonNode node ) => node is JsonArray { Count: > 0 } list && list[0] is JsonObject;
@@ -110,6 +115,9 @@ namespace VfxEditor.Standalone.Core {
                 ["main"] = new JsonArray( t.Main.X, t.Main.Y, t.Main.Z ), ["accent"] = new JsonArray( t.Accent.X, t.Accent.Y, t.Accent.Z ),
             } )] ),
         } ) );
+
+        /// <summary>A template's own description with the choices written in, to change before building it. Its meshes and textures are found by the names it has.</summary>
+        public JsonObject TemplateSpec( string id, EffectTemplates.Options options ) => Run( () => VfxEditor.Automation.Wire.Success( new JsonObject { ["spec"] = EffectTemplates.Make( EffectTemplates.Find( id ), options ) } ) );
 
         /// <summary>Makes an effect from a template and opens it. Without a name it gets the template's, numbered when that is taken.</summary>
         public JsonObject MakeTemplate( string id, EffectTemplates.Options options ) => Run( () => {

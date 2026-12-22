@@ -11,19 +11,25 @@ namespace VfxEditor.Standalone.Core {
     public sealed partial class EditorSession {
         private TextureMaker Maker;
 
-        /// <summary>Makes a texture; saves it as a file and puts it into an effect when asked to.</summary>
-        public RenderResult MakeTexture( TextureRecipe recipe, string output, string id, int[] particles ) => On( () => {
-            var generator = TextureMaker.All.FirstOrDefault( g => g.Id.Equals( recipe.Type, StringComparison.OrdinalIgnoreCase ) )
+        /// <summary>Settings by name with the generator's own for the rest.</summary>
+        private byte[] MakeTexture( TextureRecipe recipe, out TextureMaker.Generator generator ) {
+            generator = TextureMaker.All.FirstOrDefault( g => g.Id.Equals( recipe.Type, StringComparison.OrdinalIgnoreCase ) )
                 ?? throw new ArgumentException( "type: " + string.Join( ", ", TextureMaker.All.Select( g => $"{g.Id} {g.Zh}" ) ) );
-            var values = TextureMaker.Start( generator ).Values;
+            var (made, values) = (generator, TextureMaker.Start( generator ).Values);
             foreach( var (key, value) in recipe.Values ) {
-                var setting = generator.Settings.FirstOrDefault( s => s.Key.Equals( key, StringComparison.OrdinalIgnoreCase ) || s.En.Equals( key, StringComparison.OrdinalIgnoreCase ) || s.Zh == key )
-                    ?? throw new ArgumentException( $"{generator.Id}: " + string.Join( ", ", generator.Settings.Select( s => $"{s.En} {s.Zh} {s.Min}..{s.Max} ({s.Value})" ) ) );
+                var setting = made.Settings.FirstOrDefault( s => s.Key.Equals( key, StringComparison.OrdinalIgnoreCase ) || s.En.Equals( key, StringComparison.OrdinalIgnoreCase ) || s.Zh == key )
+                    ?? throw new ArgumentException( $"{made.Id}: " + string.Join( ", ", made.Settings.Select( s => $"{s.En} {s.Zh} {s.Min}..{s.Max} ({s.Value})" ) ) );
                 values[setting.Key] = value;
             }
             (recipe.Type, recipe.Values) = (generator.Id, values);
             Maker ??= new TextureMaker( Plugin.DirectXManager?.Device ?? throw new NotSupportedException( "No D3D11 device / 没有可用的 D3D11 设备" ) );
-            var png = Maker.Png( recipe );
+            return Maker.Png( recipe );
+        }
+
+        /// <summary>Makes a texture; saves it as a file and puts it into an effect when asked to.</summary>
+        public RenderResult MakeTexture( TextureRecipe recipe, string output, string id, int[] particles ) => On( () => {
+            var png = MakeTexture( recipe, out var generator );
+            var values = recipe.Values;
             var info = new JsonObject {
                 ["type"] = generator.Id, ["size"] = recipe.Size,
                 ["settings"] = new JsonArray( generator.Settings.Select( s => ( JsonNode )new JsonObject { ["name"] = s.En, ["zh"] = s.Zh, ["min"] = s.Min, ["max"] = s.Max, ["value"] = values[s.Key] } ).ToArray() ),

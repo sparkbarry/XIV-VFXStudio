@@ -72,6 +72,13 @@ if (Test-Part 'template') {
     & $vfx template-check
     if ($LASTEXITCODE -ne 0) { throw 'template-check failed' }
 }
+if (Test-Part 'ai') {
+    Write-Host '== what AI clients make and change'
+    & $vfx ai-check
+    if ($LASTEXITCODE -ne 0) { throw 'ai-check failed' }
+    & $vfx ai-eval check
+    if ($LASTEXITCODE -ne 0) { throw 'ai-eval check failed' }
+}
 if (Test-Part 'preset') {
     Write-Host '== my presets'
     & $vfx preset-check

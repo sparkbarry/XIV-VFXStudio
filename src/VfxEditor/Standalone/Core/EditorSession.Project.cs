@@ -200,6 +200,7 @@ namespace VfxEditor.Standalone.Core {
                 }
                 var file = Get( opened["data"]!["id"]!.ToString() ).File;
                 if( json["names"] is JsonObject names && file is IRenamableFile renamable ) renamable.ReadRenamingMap( names.ToDictionary( n => n.Key, n => n.Value.ToString() ) );
+                Begin( opened["data"]!["id"]!.ToString() );
                 if( json["layout"] is { } layout ) Host?.SetLayout( file, layout );
             }
             if( Host != null && project["view"] is JsonObject view ) Host.View = view;

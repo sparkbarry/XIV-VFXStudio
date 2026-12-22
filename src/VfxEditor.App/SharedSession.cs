@@ -102,7 +102,7 @@ internal sealed class SharedSession : EditorSession.IHost, IDisposable {
                 var builder = Host.CreateApplicationBuilder();
                 builder.Logging.ClearProviders();
                 builder.Services.AddSingleton( Session );
-                builder.Services.AddMcpServer( o => o.ServerInfo = new() { Name = "vfx-editor", Version = "1.0.0" } ).WithStreamServerTransport( pipe, pipe ).WithTools<Cli.McpTools>();
+                builder.Services.AddMcpServer( o => (o.ServerInfo, o.ServerInstructions) = (new() { Name = "vfx-editor", Version = "1.0.0" }, VfxEditor.Standalone.Core.EffectGuide.Instructions) ).WithStreamServerTransport( pipe, pipe ).WithTools<Cli.McpTools>();
                 await builder.Build().RunAsync( Stop.Token );
             }
         }

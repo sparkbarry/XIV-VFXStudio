@@ -55,42 +55,8 @@ It works next to this add-on:
 
 ## Effect description, version 1
 
-```json
-{
-  "format": "ffxiv-vfx-spec", "version": 1, "name": "my_effect",
-  "replaces": "vfx/common/eff/….avfx",
-  "elements": [{
-    "name": "slash", "model": "slash.glb", "texture": "slash.png",
-    "start": 0, "end": 30, "blend": "Add", "doubleSided": true, "scroll": [0.5, 0],
-    "bind": { "to": "caster", "point": 0, "follow": true },
-    "position": [{ "time": 0, "value": [0, 1, 0] }, { "time": 30, "value": [0, 1, 4] }],
-    "rotation": [0, 90, 0], "scale": [1, 1, 1],
-    "color": [1, 0.5, 0.2], "alpha": [{ "time": 0, "value": 1 }, { "time": 30, "value": 0 }], "brightness": 2
-  }]
-}
-```
-
-Only `model` is required. Times are frames at 30 per second; an element's keys count from its own start. Metres, Y up, +Z ahead. Every
-channel takes one value or a list of keys. `rotation` is in degrees (applied Z, X, Y), or give `quaternion`. `texture` is a PNG / DDS /
-ATEX next to the file or a game path. `blend` is any of the game's draw modes. `bind.point` is 0 (the feet), `"ground"` or a bind point id.
-`mask` is a second texture that thins the first (its alpha counts); it reads the mesh's second UVs and `maskScroll` moves it. `uv` and `maskUv` key the same: `{ "scale": [1, 1], "scroll": [0, 0], "rotation": 0 }`, each one value or keys (turned in degrees and stretched about the texture's middle, then moved; it replaces `scroll`). With `"step": true` in it the scroll keys jump instead of gliding, for sheets of pictures. `border` and `maskBorder` are `Repeat`, `Clamp` or `Mirror`.
-`layers` is the long way to write `mask`: up to three more textures, `{ "texture": "b.png", "color": "Multiply", "alpha": "Multiply", "border": "Repeat", "scroll": [0, 0] }`, put over the first in order. `color` is `Multiply`, `Add`, `Subtract`, `Max` or `Min`, `alpha` is `Multiply`, `Max`, `Min` or `None`; each reads the mesh's next UVs (`TEXCOORD_1` to `_3`) and has its own `uv` or `scroll`.
-`fresnel` (`{ "edge": [1, 1, 1, 1], "middle": [0, 0, 0, 0], "power": 1 }`) multiplies the colour by `edge` where the surface turns away from the camera and by `middle` where it faces it; both take keys. The middle's alpha only darkens its colour, unless `"separateAlpha": true` writes it as an alpha, which a `Blend` element needs to turn see-through. `normal` (`{ "texture": "n.png", "power": 1 }`) is a normal map for it.
-`distortion` (`{ "texture": "noise.png", "power": 0.2, "targets": [0, 1] }`) moves the UVs of the textures in `targets` (0 is `texture`, 1 to 3 the `layers`) by (value - 0.5) x `power`, red along U and green along V. `distortion` and `normal` have their own `border`, `uv` and `scroll` too.
-A mesh has four sets of UVs, taken in the order `texture`, `layers`, `distortion`, `normal`. `"uvOf": 0` in any but the first reads the set of that earlier texture, with its movement, instead of a new one; `distortion` is switched on by set, so textures sharing one are moved together.
-`palette` (`{ "texture": "ramp.png", "offset": 0 }`) looks every channel of the first texture up along the ramp's width, moved by `offset`: a step in the ramp's alpha and a moving offset dissolve the element. With `"bind": { "to": "caster", "point": 33, "travel": 9 }`
-the element flies from the caster's point to the middle of the target in that many frames, whatever the distance. `priority` decides what is drawn over what (0 to 15, higher is later, 2 without it), `life` is how long each copy lasts when that is not the whole element.
-`sound` (a game .scd, with `soundNumber`) plays when the element starts; replacing a skill's effect silences the skill unless its sound is taken over.
-`count` and `interval` repeat the element; with `emitFrom` (a mesh) the copies appear at its vertices and leave at `speed` metres per frame (`speedScale` keys what is left of it, `emitScale` moves those places apart). `positionRandom` and `rotationRandom` are how far each copy may differ either way, per axis.
-`carry` (`{ "position": [0, 1, 0], "rotation": [{ "time": 0, "value": [0, 0, 0] }, { "time": 60, "value": [0, 360, 0] }] }`, or `quaternion`) places and turns what the copies leave from, counted from the element's start; they follow it for life, so a turn makes them circle. `emitFrom` is then measured from that place.
-`solid` (true) makes a `Blend` element hide what is behind it and keeps it from fading out next to the body or the ground.
-`morph` turns the mesh into other shapes of itself: `"morph": { "shapes": ["b.glb", "c.glb"], "curve": [{ "time": 0, "value": 0 }, { "time": 15, "value": 2 }], "loop": false }`.
-The curve's value is a place in the list (0 the `model`, 1 the first shape, 1.5 half way to the second). Every shape needs the same vertices and
-faces in the same order; one or two shapes besides the model, as the game's own effects never have more.
-`skin` covers the character's own body instead of a mesh: `"skin": { "edge": [5, 5, 6], "middle": [1, 1, 1], "power": 0.4, "texture": "coat.png", "tile": 2, "amount": [keys 0..1] }`.
-A curve holds at most 90 keys (the longest in the game's own effects has 95; one with 224 was not drawn and the game stopped responding). Position, rotation, scale and UV curves are thinned to fit; colour, alpha, brightness, `fresnel`, `skin` and `morph` curves lose only keys that make no visible difference and are refused if still longer, as is stepped scroll. Keep one model below 12,966 vertices and 59,772 indices (19,924 triangles), the most any of the game's effects uses: more gives a warning.
-
-`look` (`"vfx/….avfx#3"`) takes the material of a game effect's particle instead of `texture`; with `"proxy": true` the whole particle, so `model` is not needed. `vfx spec <effect.avfx> --out x.json` writes this format.
+The JSON the add-on writes is the editor's effect description. All of its fields are in [effect-format.md](../src/VfxEditor/Files/effect-format.md).
+插件写出的 JSON 就是编辑器的特效描述，全部字段见上面的文件。
 
 ### Templates
 

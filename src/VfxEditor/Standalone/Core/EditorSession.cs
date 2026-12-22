@@ -25,6 +25,9 @@ namespace VfxEditor.Standalone.Core {
             public DateTime OpenedUtc;
             public string Target;          // the game path chosen for it in the editor
             public bool Private;           // not shown in the editor: a template or a file being built
+            public bool Made;              // built from a description, which building it again replaces
+            /// <summary>How an effect was when work on it began, and when it was last looked at; for comparing.</summary>
+            internal Moment Begun, Looked;
         }
 
         /// <summary>The desktop editor's own documents, when this session works on them.</summary>

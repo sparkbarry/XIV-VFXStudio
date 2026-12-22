@@ -41,6 +41,7 @@
 - **骨骼面板**：手指、手臂、腿、头发衣物都有固定按钮，点一下选中，可框选、可存自己的分组；数值、镜像、自动关键帧就在预览下方。
 - **换骨架**：在骨骼面板上方直接换种族、骨架模组（如 IVCS）或自己的 `.sklb`，姿势和关键帧都留着；动作文件是给别的种族的，会提示并能一键改过去。
 - **技能工作区**：左边按职业找技能，点时间轴上的一条，右边就能换成自己的特效、动作或声音，也能跳去细改再一键回来。
+- **AI 生成与修改特效**（MCP）：支持 MCP 的 AI 客户端可以用模板、预设或特效描述从零做特效，也能整体改颜色、大小、时长、亮度；每次改完给出前后对比图和数值，AI 会对照要求再改。预览是近似画面，颜色只按夜晚校准，成品仍要进游戏确认。
 - **非破坏式模组与工程**：直接预览 `.pmp`（自动关联同模组 `.mtrl`/贴图、双击看 `.tex`）；支持 `.vfxproj` 每分钟自动备份，以及 Blender / Dalamud 热推送 / AI MCP 联动。
 
 ### 功能支持情况
@@ -116,6 +117,7 @@ A **standalone desktop** authoring suite built on [VFXEditor](https://github.com
 - **Model Swap & Local Files**: Swap the look of gear, weapons, minions, mounts and more, or use your own `.mdl`, textures (PNG / DDS converted for you) and materials, or new glTF / FBX models from Blender (not yet verified in the game). The Blender add-on installs and updates from within the editor and sends models straight to it.
 - **Option Packs**: Combine several `.pmp` files into one mod with options, and edit SlotFX projects.
 - **Offline Animation & Physics**: Auto-opening Pose Timeline (`10–30000` frame cap), joint IK & pinning, rigid-body physics + 3D wind baking, and animation layers.
+- **AI-Made Effects** (MCP): An AI client that speaks MCP can make effects from templates, presets or a description, and change colour, size, length and brightness of a whole effect; after each change it gets before/after pictures and numbers to check against what was asked. The preview is approximate, with colours matched at night only, so look at the result in the game.
 - **Mod-Aware & Connected**: Non-destructive `.pmp` browsing (auto-resolving modded `.mtrl`/textures on `.mdl`), `.vfxproj` 1-min autosave, plus Blender, Dalamud live push, CLI, and AI MCP.
 
 ### Feature Support
