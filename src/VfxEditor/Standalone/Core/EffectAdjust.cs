@@ -224,6 +224,16 @@ namespace VfxEditor.Standalone.Core {
             curve.Keys.Add( new AvfxCurveKey( curve, KeyType.Linear, 0, value.X, value.Y, value.Z ) );
         }
 
+        /// <summary>Makes everything shown that many times as bright: each particle and light by itself, since many ignore the colour of what creates them.</summary>
+        public void Brighten( float by ) {
+            if( by == 1 ) return;
+            foreach( var colour in Main.Particles.Cast<AvfxNode>().Concat( Main.Effectors ).Select( EffectBatch.ColorOf ).Where( c => c != null ) ) {
+                if( !colour.IsAssigned() ) colour.SetAssigned( true );
+                if( CurveEval.Has( colour.Bri ) ) Times( colour.Bri, by );
+                else Give( colour.Bri, new( 1, 1, by ) );
+            }
+        }
+
         // ===== Size =====
 
         private static void Times( AvfxCurveData curve, float by ) {

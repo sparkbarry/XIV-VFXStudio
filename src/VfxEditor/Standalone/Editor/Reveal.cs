@@ -1,4 +1,5 @@
 using Dalamud.Bindings.ImGui;
+using System;
 using System.Collections.Generic;
 
 namespace VfxEditor.Standalone {
@@ -14,6 +15,10 @@ namespace VfxEditor.Standalone {
             Target = target;
             Until = ImGui.GetFrameCount() + 30;
         }
+
+        /// <summary>The other way round: something was clicked in an editor's list, for the preview to mark.</summary>
+        public static event Action<object> Clicked;
+        public static void Click( object item ) => Clicked?.Invoke( item );
 
         public static bool Active => Target != null && ImGui.GetFrameCount() <= Until;
 

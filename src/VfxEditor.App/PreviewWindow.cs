@@ -97,6 +97,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         Tools = new ViewportTools( Selection, () => Camera ) { Seen = place => Renderer.Pick( Runtime, Camera, place ) };
         Transform = new TransformPanel( Selection, Tools );
         MdlMaterials.OpenMtrl = OpenMaterialBytes;
+        Skeletons.Focus = FocusBone;
         LoadSplit();
     }
 
@@ -651,6 +652,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         var last = Length;
         var now = ( int )( Skill?.Time ?? Runtime?.Time ?? 0 );
         void Seek( int frame ) { SeekTarget = Math.Clamp( frame, 0, last ); Playing = false; }
+        if( SkeletonInFront && Key( ImGuiKey.F ) ) FocusBone();
         if( Key( ImGuiKey.Space ) ) Playing = !Playing;
         else if( Key( ImGuiKey.LeftArrow ) ) Seek( now - 1 );
         else if( Key( ImGuiKey.RightArrow ) ) Seek( now + 1 );
@@ -796,7 +798,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     public IEnumerable<string> ShaderProblems => Renderer.ShaderProblems;
     public SkillPlayer? PlayingSkill => Skill;
     public string PlayingSkillPath => SkillPath;
-    private string SkillRace = "";
+    private string SkillBones = "";
     private string SkillQuery = "";
     private string SkillError = "";
     private List<(string Path, string Label)> SkillChoices = [];
@@ -807,7 +809,8 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     /// <summary>Plays one animation of a .pap with its embedded timeline.</summary>
     public void PlayClip( byte[] pap, int clip, string name ) => Play( name, () => SkillTimeline.OfClip( pap, clip, CharacterSetup.Current.Race, name ) );
 
-    private readonly PhysicsView Physics = new();
+    public readonly PhysicsView Physics = new();
+    public readonly SkeletonPanel Skeletons = new();
     private VfxEditor.PhybFormat.PhybFile SeenPhysics;
 
     /// <summary>Shows the open .phyb moving a character.</summary>
@@ -828,7 +831,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
 
     private object? FrontWas;
     private string SkeletonShown = "";
-    private (string Source, HashSet<string> Names) SkeletonBones = ("", []);
+    private (string Source, int Changes, HashSet<string> Names) SkeletonBones = ("", 0, []);
 
     /// <summary>
     /// With the physics editor in front its file is shown at work, with the skeleton editor the character stands with its
@@ -837,6 +840,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     private void FollowEditor( (VfxEditor.PhybFormat.PhybFile File, string Path)? physics ) {
         if( !Gui.Modern || FollowGear( Gui.ShownEditor?.Group ) || StaysOnOption( Gui.ShownEditor?.Group ) || Gui.ShownEditor?.Group is not { } front ) return;
         var came = front != FrontWas;
+        if( came && FrontWas == ( object? )Plugin.SklbManager && Physics.Path.Length == 0 ) CharacterSetup.GiveBack(); // the user's own again
         FrontWas = front;
         if( front == ( object? )Plugin.PhybManager ) {
             if( physics is { } open && open.Path != Physics.Path ) PlayPhysics( open.Path );
@@ -846,12 +850,15 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             var doc = Plugin.SklbManager.Managers.Select( m => m.ActiveDocument ).FirstOrDefault( d => d?.File != null );
             var source = doc?.AutomationSummary()["source"]?.ToString() ?? "";
             if( came ) Renderer.ShowCharacters = true;
-            if( doc != null && source != SkeletonBones.Source ) {
-                try { SkeletonBones = (source, [.. global::VfxEditor.Standalone.Core.HavokSkeleton.FromSklb( doc.File.ToBytes(), source ).Names]); }
-                catch { SkeletonBones = (source, []); }
-            }
+            if( doc != null && (source, doc.File.Command.Changes) != (SkeletonBones.Source, SkeletonBones.Changes) ) SkeletonBones = (source, doc.File.Command.Changes, [.. doc.File.Bones?.Bones.Select( b => b.Name.Value ) ?? []]);
             // Someone to wear it: standing, when nothing else is playing
-            if( doc != null && ( Skill == null && Runtime == null || came && Physics.Path.Length > 0 ) && SkeletonShown != source ) StandFor( source );
+            if( doc != null && ( Skill == null && Runtime == null || came && Physics.Path.Length > 0 || SkeletonShown.Length > 0 ) && SkeletonShown != source ) {
+                Physics.Close();
+                CharacterSetup.GiveBack();
+                PhysicsStage.Dress( source );
+                StandFor( source );
+            }
+            else if( came && SkeletonShown.Length > 0 && SkeletonShown == source ) PhysicsStage.Dress( source );
         }
         else if( front == ( object? )Plugin.PapManager ) {
             // An animation shows by itself: the one chosen in the editor (the one the file was opened for at first), again
@@ -860,10 +867,17 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             if( doc?.File is { } pap && pap.Havok.Length >= 16 ) {
                 global::VfxEditor.Standalone.Editor.PapMotionPanel.Choose( pap );
                 if( !global::VfxEditor.Standalone.Editor.PapMotionPanel.Front( pap ) && ( pap.AnimationsDropdown.GetSelected() ?? pap.Animations.FirstOrDefault() ) is { } item ) {
-                    var key = (System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode( pap ), item.GetName());
-                    if( key != ClipShown ) {
+                    var key = (System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode( pap ), item.GetName(), pap.Command.Changes);
+                    var edited = key.Item1 == ClipShown.File && key.Item2 == ClipShown.Clip;
+                    if( key != ClipShown && !( edited && ImGui.IsAnyItemActive() ) ) {
+                        // The same animation, changed (posed, fitted, undone): it goes on from where it is
+                        var (at, running, stood) = (Skill == null ? 0 : ( int )Skill.Time, Playing, StandingCreature?.Code);
                         ClipShown = key;
-                        try { PlayClip( pap.ToBytes(), pap.Animations.IndexOf( item ), item.GetName() ); }
+                        try {
+                            PlayClip( pap.ToBytes(), pap.Animations.IndexOf( item ), item.GetName() );
+                            if( edited ) (SeekTarget, Playing) = (at, running);
+                            if( StandingCreature?.Code != stood ) FramePerson(); // a mouse and a dragon need another distance
+                        }
                         catch( Exception e ) { Dalamud.Error( e, "Animation preview" ); }
                     }
                 }
@@ -1032,7 +1046,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     }
 
     /// <summary>The animation (file and name) and the skill timeline last shown by themselves, so they start once.</summary>
-    private (int File, string Clip) ClipShown;
+    private (int File, string Clip, int Changes) ClipShown;
     private string TimelineShown = "";
 
     // ===== Something being replaced =====
@@ -1062,8 +1076,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             float middle = 1, far = 3.2f;
             if( thing.Creature ) {
                 if( ModelSwap.IdleOf( thing ) is not { } path || CharacterSetup.ReadCharacterFile( path ) is not { } pap ) return;
-                var clips = new PapClips( pap, path ).Clips;
-                var idle = new[] { "cbnm_id0", "cbbm_id0" }.Select( n => clips.FindIndex( c => c.Name == n ) ).FirstOrDefault( i => i >= 0, Math.Max( 0, clips.FindIndex( c => !c.IsFace ) ) );
+                var idle = Posables.Idle( new PapClips( pap, path ).Clips );
                 Play( thing.Name, () => SkillTimeline.OfClip( pap, idle, setup.Race, thing.Name ) );
                 if( Skill?.Skill.Actor?.Model is { Triangles.Count: > 0 } model ) {
                     var tall = Math.Clamp( model.Triangles.Max( t => t.Position.Y ), 0.1f, 30 );
@@ -1093,11 +1106,40 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         }
     }
 
+    /// <summary>What stands in the preview instead of a person; null for a person.</summary>
+    public Creature? StandingCreature => Skill?.Skill.Actor;
+
+    /// <summary>A minion, mount, monster or weapon stands in the preview to be posed.</summary>
+    /// <returns>Why it does not, or empty.</returns>
+    public string ShowCreature( ModelSwap.Thing thing ) {
+        Renderer.ShowCharacters = true;
+        Play( thing.Name, () => Posables.Stand( thing ) );
+        if( SkillError.Length > 0 ) return SkillError;
+        if( Skill != null ) Skill.Endless = true;
+        FramePerson();
+        return "";
+    }
+
+    /// <summary>The open animation plays on whom it was made for; without one the character stands.</summary>
+    public void ShowOwn( VfxEditor.PapFormat.PapFile? animation ) {
+        if( animation != null && ( animation.AnimationsDropdown.GetSelected() ?? animation.Animations.FirstOrDefault() ) is { } item ) PlayClip( animation.ToBytes(), animation.Animations.IndexOf( item ), item.GetName() );
+        else StandFor( "idle" );
+        FramePerson();
+    }
+
     /// <summary>The one a skill is aimed at: in the way while posing.</summary>
     public void ShowTarget( bool on ) => Renderer.ShowTarget = on;
 
     /// <summary>Looks at the whole character from a little to the side, filling most of the picture's height.</summary>
     public void FramePerson() {
+        if( StandingCreature is { } creature ) {
+            // All of it, whatever its shape
+            var points = creature.Model.Triangles.Count > 0 ? creature.Model.Triangles.Select( t => new Vector3( t.Position.X, t.Position.Y, t.Position.Z ) ) : creature.Skeleton.WorldMatrices().Select( m => m.Translation );
+            var (low, high) = (new Vector3( float.MaxValue ), new Vector3( float.MinValue ));
+            foreach( var p in points ) (low, high) = (Vector3.Min( low, p ), Vector3.Max( high, p ));
+            Split.Show( new( "", ( low + high ) / 2, 0.7f, 0.15f, Math.Clamp( ( high - low ).Length(), 0.2f, 60 ) / 1.6f / MathF.Tan( Camera.Fov / 2 ), false ) );
+            return;
+        }
         var tall = PreviewScene.ActorModel is { Height: > 0.2f } model ? model.Height : Caster is { Skeleton: { } skeleton } ? skeleton.WorldMatrices().Max( m => m.Translation.Y ) : 1.75f;
         Split.Show( new( "", new Vector3( 0, tall / 2, 0 ), 0.45f, 0.08f, tall / 0.7f / ( 2 * MathF.Tan( Camera.Fov / 2 ) ), false ) );
     }
@@ -1113,7 +1155,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         SkeletonShown = source;
         if( StandInBody.On ) {
             if( PreviewScene.ActorSkeleton == null ) CharacterSetup.Current.Apply();
-            Play( source, () => SkillTimeline.Still( source, 120 ) );
+            Play( System.IO.Path.GetFileName( source ), () => SkillTimeline.Still( source, 120 ) );
             if( Skill != null ) Skill.Endless = true;
             return;
         }
@@ -1125,32 +1167,74 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         if( Skill != null ) Skill.Endless = true;
     }
 
-    /// <summary>With the skeleton editor in front: every bone of the character, those of the open file brighter, the one picked in the editor marked.</summary>
+    private static VfxEditor.SklbFormat.SklbFile? OpenSkeleton => Plugin.SklbManager.Managers.Select( m => m.ActiveDocument?.File ).FirstOrDefault( f => f?.Bones != null );
+    private bool SkeletonInFront => Gui.Modern && Gui.ShownEditor?.Group == ( object? )Plugin.SklbManager;
+
+    private static bool PhysicsInFront => Gui.Modern && Gui.ShownEditor?.Group == ( object? )Plugin.PhybManager;
+
+    /// <summary>With the skeleton editor in front: every bone of the character, those of the open file brighter, the one chosen marked with what it hangs on.</summary>
     private void DrawSkeleton( ImDrawListPtr draw, bool hovered ) {
-        if( !Gui.Modern || Gui.ShownEditor?.Group != ( object? )Plugin.SklbManager || Caster is not { Skeleton: { } skeleton } caster ) return;
-        var picked = Plugin.SklbManager.Managers.Select( m => m.ActiveDocument?.File?.Bones?.SelectedName ).FirstOrDefault( n => n != null );
+        if( !SkeletonInFront || Caster is not { Skeleton: { } skeleton } caster ) return;
+        var file = OpenSkeleton;
+        var chosen = file?.Bones.Chosen;
+        var (picked, above) = (chosen?.Name.Value, chosen?.Parent?.Name.Value);
+        var waiting = BonePick.Waiting;
         var mouse = ImGui.GetMousePos();
         string? nearest = null;
-        var best = 12f;
+        var best = waiting ? 16f : 12f;
         for( var i = 0; i < skeleton.Count; i++ ) {
             var name = skeleton.Names[i];
             if( ScreenOf( caster.Bone( name ) ) is not { } at ) continue;
             var own = SkeletonBones.Names.Contains( name );
             var parent = skeleton.Parents[i];
-            if( parent >= 0 && ScreenOf( caster.Bone( skeleton.Names[parent] ) ) is { } up ) draw.AddLine( up, at, own ? 0xC040C8FF : 0x40FFFFFF, own ? 1.5f : 1 );
-            draw.AddCircleFilled( at, name == picked ? 6 : own ? 3 : 2, name == picked ? 0xFF40FFFF : own ? 0xFF40C8FF : 0x90FFFFFF );
+            var faint = picked != null && !waiting && name != picked && name != above;
+            if( parent >= 0 && ScreenOf( caster.Bone( skeleton.Names[parent] ) ) is { } up ) draw.AddLine( up, at, name == picked ? 0xFF52B8F2 : own ? faint ? 0x7040C8FF : 0xC040C8FF : 0x40FFFFFF, name == picked ? 3 : own ? 1.5f : 1 );
+            draw.AddCircleFilled( at, name == picked ? 6 : name == above ? 5 : own ? 3 : 2, name == picked ? 0xFFFFB45A : name == above ? 0xFF52B8F2 : own ? faint ? 0x9040C8FF : 0xFF40C8FF : 0x90FFFFFF );
             var distance = Vector2.Distance( at, mouse );
-            if( distance < best ) (best, nearest) = (distance, name);
+            if( distance < best && ( !waiting || BonePick.Fits( name ) ) ) (best, nearest) = (distance, name);
         }
-        if( picked != null && ScreenOf( caster.Bone( picked ) ) is { } there ) draw.AddText( there + new Vector2( 9, -9 ), 0xFF40FFFF, picked );
-        // A click on one of the file's bones goes to it in the skeleton editor
-        if( hovered && nearest != null && ImGui.IsMouseReleased( ImGuiMouseButton.Left ) && Vector2.Distance( ImGui.GetIO().MouseClickedPos[0], mouse ) < 4
-            && Plugin.SklbManager.Managers.Select( m => m.ActiveDocument?.File?.Bones?.Named( nearest ) ).FirstOrDefault( b => b != null ) is { } bone ) VfxEditor.Standalone.Reveal.Show( bone );
-        if( hovered && nearest != null && nearest != picked && ScreenOf( caster.Bone( nearest ) ) is { } p ) draw.AddText( p + new Vector2( 8, -8 ), 0xFFFFFFFF, nearest + ( VfxEditor.Standalone.Editor.BoneNames.Of( nearest ) is { } c ? " " + c : "" ) );
+        Vector2? Place( string? name ) => name == null || skeleton.IndexOf( name ) < 0 ? null : ScreenOf( caster.Bone( name ) );
+        void Name( string? name, uint color, bool left = false ) {
+            if( Place( name ) is not { } at ) return;
+            at += new Vector2( left ? -9 - ImGui.CalcTextSize( name! ).X : 9, -9 );
+            draw.AddText( at + new Vector2( 1 ), 0xC0000000, name );
+            draw.AddText( at, color, name );
+        }
+        // Side by side, so that they do not run into each other
+        var leftmost = Place( picked ) is { } p1 && Place( above ) is { } p2 && p1.X < p2.X;
+        Name( above, 0xFF52B8F2, !leftmost && above != null && picked != null );
+        Name( picked, 0xFFFFB45A, leftmost );
+        if( BonePick.Shown is { } over && skeleton.IndexOf( over ) >= 0 && ScreenOf( caster.Bone( over ) ) is { } there ) { draw.AddCircle( there, 8, 0xFFFFB45A, 0, 2.5f ); Name( over, 0xFFFFB45A ); }
+        if( waiting ) draw.AddText( LastCorner + new Vector2( 12, 9 + LabelHeight ), 0xFFFFFFFF, Gui.T( "点一根骨骼，Esc 取消¦Click a bone, Esc to stop" ) );
+        if( !hovered || nearest == null ) return;
+        // A click chooses the bone, or gives it to the field that waits for one
+        if( ImGui.IsMouseReleased( ImGuiMouseButton.Left ) && Vector2.Distance( ImGui.GetIO().MouseClickedPos[0], mouse ) < 4 && !BonePick.Offer( nearest ) && file?.Bones.Named( nearest ) is { } bone ) {
+            file.Bones.Chosen = bone;
+            VfxEditor.Standalone.Reveal.Show( bone );
+        }
+        if( nearest != picked && ScreenOf( caster.Bone( nearest ) ) is { } p ) {
+            draw.AddCircle( p, 7, 0xFFFFFFFF, 0, 2 );
+            draw.AddText( p + new Vector2( 8, -8 ), 0xFFFFFFFF, nearest + ( VfxEditor.Standalone.Editor.BoneNames.Of( nearest ) is { } c ? " " + c : "" ) );
+        }
+    }
+
+    /// <summary>Goes up to the bone chosen in the skeleton editor.</summary>
+    private void FocusBone() {
+        if( Caster is not { Skeleton: { } skeleton } caster || OpenSkeleton?.Bones.Chosen is not { } bone || skeleton.IndexOf( bone.Name.Value ) < 0 ) return;
+        var at = caster.Bone( bone.Name.Value );
+        foreach( var camera in Split.Free ) camera.GoTo( camera.Goal with { Target = at, Distance = Math.Min( camera.Goal.Distance, 0.9f ) } );
     }
 
     /// <summary>The physics file's parts, in the outliner's place.</summary>
     public bool PhysicsPanel() => Physics.Path.Length > 0 && Physics.Panel();
+
+    /// <summary>The list of the physics or skeleton file being worked on, in the pose panel's place. False when neither is in front.</summary>
+    public bool RigPanel( VfxEditor.FileManager.FileManagerGroupBase? working ) {
+        if( working == ( object? )Plugin.PhybManager && Plugin.PhybManager.Managers.Select( m => m.ActiveDocument?.File ).FirstOrDefault( f => f != null ) is { } physics ) Physics.DrawList( physics );
+        else if( working == ( object? )Plugin.SklbManager && OpenSkeleton is { } skeleton ) Skeletons.DrawTree( skeleton );
+        else return false;
+        return true;
+    }
 
     private void CloseSkill() {
         Skill = null;
@@ -1165,7 +1249,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             if( !physics ) Physics.Close();
             Again = () => Play( path, load );
             var distance = ( Skill?.Scene ?? Runtime?.Scene )?.TargetDistance ?? 6;
-            SkillRace = CharacterSetup.Current.Race;
+            SkillBones = CharacterSetup.Current.SkeletonKey;
             PhysicsSway.OpenFile = OpenPhysics;
             HeardSounds.Clear();
             if( path != SkillPath ) CustomLength = null;
@@ -1217,7 +1301,11 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     public string SkillProblem => SkillError;
 
     private void UpdateSkill( float deltaSeconds ) {
-        if( SkillRace != CharacterSetup.Current.Race ) Again();
+        if( SkillBones != CharacterSetup.Current.SkeletonKey ) {
+            // Other bones, the same moment
+            if( Physics.Path.Length > 0 ) Again(); else ReloadSkill();
+            SkillBones = CharacterSetup.Current.SkeletonKey;
+        }
         if( SeekTarget >= 0 ) {
             Skill.Reset();
             while( Skill.Time < SeekTarget ) Skill.Step();
@@ -1347,8 +1435,8 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             if( PhysicsSway.Enabled ) {
                 ImGui.SameLine();
                 ImGui.SetNextItemWidth( 140 * ImGuiHelpers.GlobalScale );
-                var wind = MathF.Abs( PhysicsSway.Wind.Z );
-                if( Gui.SliderFloat( "##wind", ref wind, 0, 20, "风 %.0f¦wind %.0f" ) ) PhysicsSway.Wind = new Vector3( 0, 0, -wind );
+                var wind = MathF.Abs( PhysicsSway.Steady.Z );
+                if( Gui.SliderFloat( "##wind", ref wind, 0, 20, "风 %.0f¦wind %.0f" ) ) PhysicsSway.Steady = new Vector3( 0, 0, -wind );
             }
         }
         if( Physics.Path.Length == 0 && PhysicsView.Open() is { } file ) {

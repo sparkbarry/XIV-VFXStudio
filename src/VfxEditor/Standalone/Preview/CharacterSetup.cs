@@ -16,7 +16,7 @@ namespace VfxEditor.Standalone.Preview {
     /// Penumbra mod, or an exported FBX/glTF. Equipment effects bind to the slot they belong to (its model's EIDs).
     /// Saved to the config directory so the desktop preview and offscreen AI renders use the same character.
     /// </summary>
-    public sealed class CharacterSetup {
+    public sealed partial class CharacterSetup {
         public sealed class PartSource {
             public string Kind = "game";   // game | mod | file
             public string Path = "";       // game path (game / mod entry) or local file path
@@ -103,12 +103,18 @@ namespace VfxEditor.Standalone.Preview {
             if( key == overlayKey ) return;
             Overlay.Clear();
             deformer = null;
+            Brought.Clear();
             overlayKey = key;
             foreach( var path in BaseMods ) {
                 try {
                     using var mod = ModPackage.Open( path );
-                    foreach( var entry in mod.Entries.Where( e => e.Default && e.GamePath.EndsWith( ".mdl" ) || e.Default && e.GamePath.EndsWith( ".sklb" ) || e.Default && e.GamePath.EndsWith( ".pbd" ) ) )
-                        if( !Overlay.ContainsKey( entry.GamePath ) ) Overlay[entry.GamePath] = mod.Read( entry );
+                    foreach( var entry in mod.Entries.Where( e => e.Default && e.GamePath.EndsWith( ".mdl" ) || e.Default && e.GamePath.EndsWith( ".sklb" ) || e.Default && e.GamePath.EndsWith( ".pbd" ) ) ) {
+                        var skeleton = BasePath.IsMatch( entry.GamePath );
+                        if( !skeleton && Overlay.ContainsKey( entry.GamePath ) ) continue;
+                        var data = mod.Read( entry );
+                        Overlay.TryAdd( entry.GamePath, data );
+                        if( skeleton ) Bring( path, entry, data );
+                    }
                 }
                 catch( Exception e ) {
                     errors.Add( $"{System.IO.Path.GetFileName( path )}: {e.Message}" );
@@ -396,19 +402,21 @@ namespace VfxEditor.Standalone.Preview {
 
             // The race's real skeleton, extended with the face / hair / gear bones its models use, and its pose.
             Skeleton = null;
+            SkeletonProblem = null;
             Matrix4x4[] bind = null, pose = null;
             BoneTransform[] idle = null;
             if( Dalamud.DataManager != null ) {
                 try {
-                    Skeleton = LoadSkeleton( Race );
+                    var opened = Opened().ToList();
+                    Skeleton = AsEdited( LoadSkeleton( Race ), opened );
                     if( Skeleton != null ) {
                         FaceSkeleton = null;
-                        foreach( var (slot, part) in sources ) if( PartialSkeleton( Race, slot, part.Path ) is { } partial ) {
+                        foreach( var (slot, part) in sources ) if( AsEdited( PartialSkeleton( Race, slot, part.Path ), opened ) is { } partial ) {
                             Skeleton = Skeleton.Merge( partial );
                             if( slot == EquipSlot.Face ) FaceSkeleton = partial;
                         }
                         // Skeletons open in the editor (a mod's cape or tail bones) join in, so their physics can be watched
-                        foreach( var extra in Opened() ) {
+                        foreach( var extra in opened.Where( o => !o.Source.Replace( '\\', '/' ).Contains( "/skeleton/base/" ) ) ) {
                             try { Skeleton = Skeleton.Merge( extra ); }
                             catch( Exception e ) { errors.Add( $"{System.IO.Path.GetFileName( extra.Source )}: {e.Message}" ); }
                         }
@@ -420,7 +428,10 @@ namespace VfxEditor.Standalone.Preview {
                 }
                 catch( Exception e ) { errors.Add( $"Skeleton: {e.Message}" ); LastError = string.Join( "; ", errors ); }
             }
-            else if( StandInBody.On ) pose = ( Skeleton = LoadSkeleton( Race ) ).WorldMatrices();
+            else if( StandInBody.On ) {
+                Skeleton = LoadSkeleton( Race );
+                pose = ( Skeleton = AsEdited( new HavokSkeleton { Source = $"skl_{Race}b0001.sklb", Names = Skeleton.Names, Parents = Skeleton.Parents, ReferencePose = Skeleton.ReferencePose }, [.. Opened()] ) ).WorldMatrices();
+            }
             PreviewScene.ActorSkeleton = Skeleton;
             PreviewScene.ActorPose = pose;
             PreviewScene.ActorIdle = idle;
@@ -454,9 +465,18 @@ namespace VfxEditor.Standalone.Preview {
         /// <summary>Partial skeletons open in the skeleton editor (not a race's base one).</summary>
         public static Func<IEnumerable<HavokSkeleton>> Opened = () => [];
 
+        /// <summary>The same skeleton as it is in the editor, when its file is open there.</summary>
+        private static HavokSkeleton AsEdited( HavokSkeleton skeleton, List<HavokSkeleton> opened ) {
+            static string Name( HavokSkeleton s ) => System.IO.Path.GetFileName( s.Source.Replace( " (mod)", "" ).Replace( '\\', '/' ) );
+            return skeleton == null ? null : opened.Find( o => Name( o ).Equals( Name( skeleton ), StringComparison.OrdinalIgnoreCase ) ) ?? skeleton;
+        }
+
         /// <summary>Base skeleton of a race, following the body ancestor chain when a race has none of its own.</summary>
         public static HavokSkeleton LoadSkeleton( string race, bool vanilla = false ) {
-            if( StandInBody.On ) return StandInBody.Make( race );
+            if( !vanilla && OwnSkeleton( race ) is { } own ) return own;
+            if( StandInBody.On && Creature.IsHuman( race ) ) return StandInBody.Make( race );
+            // Told to have the game's bones, it has them although a mod underneath brings others
+            if( Current?.PlainSkeleton == true && Creature.IsHuman( race ) ) vanilla = true;
             if( !Creature.IsHuman( race ) ) return Creature.LoadSkeleton( race );
             for( var r = race; r != null; r = Deformer?.Parent( r ) ) {
                 var path = $"chara/human/{r}/skeleton/base/b0001/skl_{r}b0001.sklb";

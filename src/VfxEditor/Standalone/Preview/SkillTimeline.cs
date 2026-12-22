@@ -60,7 +60,7 @@ namespace VfxEditor.Standalone.Preview {
         /// <summary>Animation folder of the weapon it is performed with (bt_2kt_emp, …), or null.</summary>
         public string Weapon => WeaponMounts.FolderOf( Key );
 
-        private string Race, Key;
+        private string Race, Key = "";
         private readonly Dictionary<string, PapClips> Paps = [];
         private Dictionary<string, (PapClips.Clip Clip, string Race)> ModClips;
 
@@ -83,19 +83,22 @@ namespace VfxEditor.Standalone.Preview {
         }
 
         /// <summary>Nothing happening for a while: the character stands, to be posed.</summary>
-        public static SkillTimeline Still( string source, float frames ) => new() { Source = source, Key = "", Length = frames };
+        public static SkillTimeline Still( string source, float frames, Creature actor = null ) => new() { Source = source, Key = "", Length = frames, Actor = actor };
 
         /// <summary>One animation out of a .pap, with the timeline embedded for it.</summary>
-        public static SkillTimeline OfClip( byte[] pap, int index, string race, string source ) {
-            var clip = new PapClips( pap, source ).Clips[index];
+        /// <param name="path">Its game path, where it has one, so that it can be opened and written into.</param>
+        public static SkillTimeline OfClip( byte[] pap, int index, string race, string source, string path = null ) {
+            var clips = new PapClips( pap, source );
+            var clip = clips.Clips[index];
             var frames = clip.Animation.Duration * FramesPerSecond;
             var skill = new SkillTimeline { Source = source, Race = race, Key = "" };
+            if( path != null ) skill.Paps[path] = clips;
             var from = Creature.CodeOf( pap );
             if( !Creature.IsHuman( from ) ) {
                 skill.Actor = Creature.Load( from );
                 race = from;
             }
-            skill.Motions.Add( new Motion( 0, frames, clip, 0, 1, CharacterSetup.LoadSkeleton( from, vanilla: true ), from == race ) );
+            skill.Motions.Add( new Motion( 0, frames, clip, 0, 1, CharacterSetup.TracksOf( from, clip.Animation ), from == race ) );
             skill.Add( clip.Timeline, 0, 0, float.MaxValue, 1, clip.Name, 1 );
             skill.Arrange();
             skill.Length = skill.Effects.Select( e => e.Start + e.Length ).Append( frames ).Max();
@@ -182,7 +185,7 @@ namespace VfxEditor.Standalone.Preview {
                 length = Math.Max( 1, Value<int>( entry, "Duration", 50 ) );
                 if( end > from ) speed = ( end - from ) / length;
             }
-            Motions.Add( new Motion( at, length, found.Clip, from, speed, CharacterSetup.LoadSkeleton( found.Race, vanilla: true ), found.Race == Race ) );
+            Motions.Add( new Motion( at, length, found.Clip, from, speed, CharacterSetup.TracksOf( found.Race, found.Clip.Animation ), found.Race == Race ) );
             Add( found.Clip.Timeline, at, from, from + length * speed, speed, name, depth + 1 );
         }
 

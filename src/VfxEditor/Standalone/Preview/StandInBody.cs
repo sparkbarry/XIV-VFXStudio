@@ -16,6 +16,50 @@ namespace VfxEditor.Standalone.Preview {
         public static List<SkillCatalog.Skill> Skills() => [.. new[] { "剑术师", "武僧", "武士", "白魔法师", "黑魔法师", "忍者" }.SelectMany( ( job, j ) => Enumerable.Range( 1, 14 ).Select( i =>
             new SkillCatalog.Skill( ( uint )( j * 100 + i ), $"{job}技能 {i}", job, i > 11, j == 5 && i == 1 ? "chara/action/ws/bt_2sw_emp/ws_s01.tmb" : j == 5 && i == 2 ? "chara/action/ability/2sw_test/abl001.tmb" : $"chara/action/test/{j}/{i:000}.tmb", null ) ) )];
 
+        /// <summary>Made-up creatures and a weapon, to choose among.</summary>
+        public static List<ModelSwap.Thing> Things() => [
+            new( "minion", 1, "测试小狗", 'm', 9001, 1, 1 ), new( "minion", 2, "测试小猫", 'm', 9002, 1, 1 ), new( "mount", 1, "测试大狼", 'm', 9003, 1, 1 ),
+            .. Enumerable.Range( 1, 40 ).Select( i => new ModelSwap.Thing( "monster", ( uint )i, $"测试怪物 {i}", 'm', 9100 + i, 1, 1 ) ),
+            new( "weapon", 1, "测试弓", 'w', 9001, 1, 1, "弓" ), new( "ornament", 1, "测试翅膀", 'd', 9001, 1, 1 )];
+
+        /// <summary>A four-legged animal with a tail, or, for a weapon, a bow.</summary>
+        public static HavokSkeleton MakeCreature( string code ) {
+            var size = code switch { "m9001" or "m9002" => 0.4f, "m9003" => 1.6f, _ => 1f };
+            var bones = new List<(string Name, int Parent, Vector3 At)>();
+            int Add( string name, int parent, float x, float y, float z ) { bones.Add( (name, parent, new Vector3( x, y, z ) * size) ); return bones.Count - 1; }
+            var root = Add( "n_root", -1, 0, 0, 0 );
+            if( code[0] == 'w' ) {
+                var grip = Add( "j_grip", root, 0, 0.8f, 0 );
+                foreach( var (side, y) in new[] { ("up", 1f), ("dn", -1f) } ) {
+                    var at = grip;
+                    for( var i = 0; i < 4; i++ ) at = Add( $"j_{side}_{( char )( 'a' + i )}", at, 0, 0.18f * y, -0.03f * i );
+                }
+                Add( "j_string", grip, 0, 0, -0.2f );
+            }
+            else {
+                var body = Add( "n_hara", root, 0, 0.9f, 0 );
+                var hips = Add( "j_kosi", body, 0, 0, -0.35f );
+                var chest = Add( "j_sebo_b", Add( "j_sebo_a", body, 0, 0.03f, 0.1f ), 0, 0.02f, 0.3f );
+                var head = Add( "j_kao", Add( "j_kubi_b", Add( "j_kubi_a", chest, 0, 0.12f, 0.15f ), 0, 0.12f, 0.12f ), 0, 0.1f, 0.12f );
+                Add( "j_ago", head, 0, -0.06f, 0.1f );
+                foreach( var (side, x) in new[] { ("l", 1f), ("r", -1f) } ) {
+                    Add( $"j_mimi_{side}", head, 0.07f * x, 0.12f, -0.03f );
+                    foreach( var (leg, from) in new[] { ("mae", chest), ("ato", hips) } ) {
+                        var at = Add( $"j_{leg}_a_{side}", from, 0.15f * x, -0.05f, 0 );
+                        at = Add( $"j_{leg}_b_{side}", at, 0, -0.3f, 0.05f );
+                        at = Add( $"j_{leg}_c_{side}", at, 0, -0.3f, -0.08f );
+                        Add( $"j_{leg}_d_{side}", at, 0, -0.22f, 0.08f );
+                    }
+                }
+                var tail = hips;
+                for( var i = 0; i < 6; i++ ) tail = Add( $"n_sippo_{( char )( 'a' + i )}", tail, 0, i == 0 ? 0.05f : -0.03f, -0.13f );
+            }
+            return new HavokSkeleton {
+                Source = $"stand-in {code}", Names = [.. bones.Select( b => b.Name )], Parents = [.. bones.Select( b => b.Parent )],
+                ReferencePose = [.. bones.Select( b => BoneTransform.Identity with { Translation = b.At } )],
+            };
+        }
+
         /// <param name="race">Size and tail follow the race a little, so that going from one to another shows.</param>
         /// <param name="extra">With the bones of an IVCS skeleton.</param>
         public static HavokSkeleton Make( string race = "c0101", bool extra = false ) {

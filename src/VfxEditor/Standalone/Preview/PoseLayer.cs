@@ -59,6 +59,8 @@ namespace VfxEditor.Standalone.Preview {
             public List<string> Only { get; set; } = [];
             [System.Text.Json.Serialization.JsonIgnore]
             public bool Override { get => Mode == Blend.Override; set => Mode = value ? Blend.Override : Mode == Blend.Override ? Blend.Add : Mode; }
+            /// <summary>Bones whose physics sway this layer holds as keys: the live sway leaves them alone while it plays.</summary>
+            public List<string> Sways { get; set; } = [];
             public bool Mute { get; set; }
             public bool Solo { get; set; }
         }
@@ -74,6 +76,9 @@ namespace VfxEditor.Standalone.Preview {
         /// <summary>The layers that play: none muted, or only the soloed ones.</summary>
         public static IEnumerable<Layer> Playing => Layers.Any( l => l.Solo ) ? Layers.Where( l => l.Solo ) : Layers.Where( l => !l.Mute );
 
+        /// <summary>Bones whose sway is baked into a layer that plays.</summary>
+        public static HashSet<string> Swaying => [.. Playing.Where( l => l.Weight > 0 ).SelectMany( l => l.Sways )];
+
         /// <summary>Every bone some playing layer changes.</summary>
         public static IEnumerable<string> AllBones => Playing.Where( l => l.Weight > 0 ).SelectMany( l => l.Bones.Keys )
             .Concat( PoseConstraints.List.Where( c => c.On && c.Weight > 0 ).Select( c => c.Bone ) ).Distinct( StringComparer.OrdinalIgnoreCase );
@@ -87,7 +92,7 @@ namespace VfxEditor.Standalone.Preview {
             var layer = new Layer { Name = name };
             if( copy ) {
                 var from = Layers[Active];
-                (layer.Weight, layer.Mode, layer.Amount, layer.Only) = (from.Weight, from.Mode, from.Amount, [.. from.Only]);
+                (layer.Weight, layer.Mode, layer.Amount, layer.Only, layer.Sways) = (from.Weight, from.Mode, from.Amount, [.. from.Only], [.. from.Sways]);
                 foreach( var (bone, keys) in from.Bones ) layer.Bones[bone] = [.. keys.Select( k => k.Copy() )];
             }
             Layers.Insert( Active + 1, layer );
@@ -164,6 +169,7 @@ namespace VfxEditor.Standalone.Preview {
             foreach( var (track, keys) in lower.Bones.Where( b => PoseIk.IsChain( b.Key ) ) ) merged[track] = keys;
             foreach( var (track, keys) in upper.Bones.Where( b => PoseIk.IsChain( b.Key ) ) ) merged[track] = [.. keys.Select( k => k.Copy() )];
             lower.Bones = merged;
+            lower.Sways = [.. lower.Sways.Union( upper.Sways )];
             lower.Weight = 1;
             Layers.RemoveAt( Active );
             Active--;
@@ -453,7 +459,9 @@ namespace VfxEditor.Standalone.Preview {
             var skeleton = CharacterSetup.LoadSkeleton( race, vanilla: true );
             // A skeleton mod (IVCS) that keeps the game's bones in their order and adds its own after them: its bones can get tracks too
             BakedWithMod = false;
-            if( addTracks && CharacterSetup.LoadSkeleton( race ) is { } modded && Shared( skeleton, modded ) is var shared && old.Bones.All( b => b < shared ) ) {
+            // It moves a skeleton mod's bones already: they are counted as that mod has them
+            if( skeleton != null && old.Bones.Any( b => b >= skeleton.Count ) && CharacterSetup.TracksOf( race, old ) is var tracks && tracks.Count > skeleton.Count ) (skeleton, BakedWithMod) = (tracks, true);
+            if( addTracks && !BakedWithMod && CharacterSetup.LoadSkeleton( race ) is { } modded && Shared( skeleton, modded ) is var shared && old.Bones.All( b => b < shared ) ) {
                 BakedWithMod = AllBones.Any( b => skeleton.IndexOf( b ) < 0 && modded.IndexOf( b ) >= 0 );
                 if( BakedWithMod ) skeleton = modded;
             }

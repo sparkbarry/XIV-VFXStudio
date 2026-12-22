@@ -8,6 +8,7 @@ namespace VfxEditor.SklbFormat.Layers {
         public readonly SklbFile File;
 
         private readonly List<SklbLayer> Layers = [];
+        public IReadOnlyList<SklbLayer> All => Layers; // standalone
         private readonly CommandSplitView<SklbLayer> LayerView;
 
         public SklbLayers( SklbFile file ) {

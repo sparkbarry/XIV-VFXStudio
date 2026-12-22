@@ -21,6 +21,8 @@ namespace VfxEditor.Standalone.Preview {
 
         /// <summary>Metres per second, on top of the wind the files themselves name.</summary>
         public static Vector3 Wind;
+        /// <summary>The wind when no wind field is on: what a plain slider sets.</summary>
+        public static Vector3 Steady;
 
         private const float Step60 = 1f / 60;
         // How much of a correction the upper end of a segment takes. In the game a lower bone's cone moves the bone above it too
@@ -102,6 +104,10 @@ namespace VfxEditor.Standalone.Preview {
 
         public int Chains => Files.Sum( f => f.File.Simulation.Simulators.Sum( s => s.Chains.Count ) );
 
+        /// <summary>Every chain that moves this character: the file it is in and the bones it turns.</summary>
+        public IEnumerable<(string Path, PhybChain Chain, string[] Bones)> Swinging => from f in Files let file = OpenFile?.Invoke( f.Path ) ?? f.File from s in file.Simulation.Simulators from c in s.Chains
+            let bones = c.Nodes.Select( n => n.BoneName.Value ).Where( n => Skeleton.IndexOf( n ) >= 0 ).ToArray() where bones.Length > 0 && c.Nodes.Count > 1 select (f.Path, c, bones);
+
         public void Reset() {
             States.Clear();
             Turn.Clear();
@@ -114,7 +120,8 @@ namespace VfxEditor.Standalone.Preview {
         /// <summary>Adds the sway found so far to an animated pose.</summary>
         public void Apply( BoneTransform[] local ) {
             if( local == null ) return;
-            foreach( var (bone, turn) in Turn ) if( bone >= 0 && bone < local.Length ) local[bone].Rotation = Quaternion.Normalize( local[bone].Rotation * turn );
+            var baked = PoseLayer.Swaying; // these sway by their keys
+            foreach( var (bone, turn) in Turn ) if( bone >= 0 && bone < local.Length && !baked.Contains( Skeleton.Names[bone] ) ) local[bone].Rotation = Quaternion.Normalize( local[bone].Rotation * turn );
         }
 
         /// <summary>Advances one frame (1/30 second) towards an animated pose.</summary>

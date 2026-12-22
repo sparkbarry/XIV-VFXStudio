@@ -39,7 +39,7 @@ namespace VfxEditor.Standalone.Editor {
 
         /// <summary>Changes the file's bytes and takes the result back as an undoable step.</summary>
         /// <param name="edit">Returns the clip to select.</param>
-        public static void Edit( PapFile file, Func<PapEdit, int> edit ) {
+        public static void Edit( PapFile file, Func<PapEdit, int> edit, Func<ICommand> also = null ) {
             var pap = new PapEdit( file.ToBytes() );
             var items = pap.Clips.Select( ( c, i ) => (c, file.Animations[i], c.TimelineData) ).ToDictionary( x => x.c, x => (x.Item2, x.TimelineData) );
             var chosen = edit( pap );
@@ -55,7 +55,7 @@ namespace VfxEditor.Standalone.Editor {
             var before = State.Of( file ) with { Selected = file.AnimationsDropdown.GetSelected() };
             var change = new Change( file, before, new State( pap.HavokBytes, after ) { Selected = after[Math.Clamp( chosen, 0, after.Count - 1 )].Item1 } );
             change.Redo();
-            file.Command.AddAndExecute( change );
+            file.Command.AddAndExecute( also == null ? change : new CompoundCommand( [change, also()] ) );
         }
 
         private static void Try( Action action, string done ) {
@@ -96,6 +96,9 @@ namespace VfxEditor.Standalone.Editor {
         public static Action<byte[], int, string> Preview;
 
         private static string Race( PapFile file ) => Standalone.Preview.Creature.CodeOf( ( int )file.ModelType.Value, file.ModelId.Value );
+
+        /// <summary>Whose a file's animations are: a race ("c0101"), a monster ("m0001"), a weapon…</summary>
+        public static string For( PapFile file ) => Race( file );
 
         /// <summary>Plays a whole skill (its timeline) in the preview: the animation with every effect.</summary>
         public static Action<string> PlaySkill;
@@ -215,25 +218,7 @@ namespace VfxEditor.Standalone.Editor {
             if( !Race( file ).StartsWith( 'c' ) ) return; // monsters and others have no races
             if( RaceTarget == now ) RaceTarget = RaceIds.FirstOrDefault( r => r != now, 1101 );
             if( Gui.Button( "换成其他种族的骨架¦Fit to another race" ) ) {
-                var target = RaceTarget;
-                var from = Race( file );
-                var to = $"c{target:D4}";
-                Try( () => {
-                    var fromSkeleton = Standalone.Preview.CharacterSetup.LoadSkeleton( from, vanilla: true ) ?? throw new InvalidOperationException( $"没有 {from} 的骨架 / no skeleton for {from}" );
-                    var toSkeleton = Standalone.Preview.CharacterSetup.LoadSkeleton( to, vanilla: true ) ?? throw new InvalidOperationException( $"没有 {to} 的骨架 / no skeleton for {to}" );
-                    var dropped = new HashSet<string>();
-                    var ratio = 1f;
-                    Edit( file, pap => {
-                        for( var c = 0; c < pap.Clips.Count; c++ ) {
-                            var (_, gone, r) = pap.Retarget( c, fromSkeleton, toSkeleton );
-                            dropped.UnionWith( gone );
-                            ratio = r;
-                        }
-                        return Math.Max( 0, file.Animations.IndexOf( file.AnimationsDropdown.GetSelected() ) );
-                    } );
-                    file.Command.AddAndExecute( new VfxEditor.Parsing.ParsedSimpleCommand<int>( file.ModelId, target ) );
-                    RaceNote = Gui.T( $"已换成 {Gui.T( PbdNames.Name( target ) )}（{to}）：身高比例 ×{ratio:0.00}{( dropped.Count > 0 ? $"，这个种族没有的骨骼去掉了：{string.Join( ", ", dropped )}" : "" )}。替换时要放到这个种族的动作路径下。¦Fitted to {Gui.T( PbdNames.Name( target ) )} ({to}): height ×{ratio:0.00}{( dropped.Count > 0 ? $"; bones that race has not were dropped: {string.Join( ", ", dropped )}" : "" )}. Put it at that race's animation path to replace with it." );
-                }, "已换成其他种族的骨架¦Fitted to another race" );
+                Fit( file, RaceTarget );
             }
             if( ImGui.IsItemHovered() ) Gui.SetTooltip( "把这个文件里的每个动作改成另一个种族的骨骼比例：旋转不变，每根骨骼放到那个种族的位置，腰的位移、跳跃按身高缩放（参照 Unreal 的重定向）¦Fits every animation here to another race's proportions: turns stay, each bone stands where that race has it, and the hips' travel and jumps scale with height (as Unreal's retargeting)" );
             ImGui.SameLine();
@@ -250,6 +235,32 @@ namespace VfxEditor.Standalone.Editor {
         }
 
         private static string RaceNote = "";
+
+        /// <summary>Fits every animation of the file to another race's skeleton, and the file says so (undoable).</summary>
+        /// <returns>What was done, or why nothing was.</returns>
+        public static (bool Done, string Note) Fit( PapFile file, int target ) {
+            RaceNote = "";
+            var from = Race( file );
+            var to = $"c{target:D4}";
+            var done = false;
+            Try( () => {
+                var fromSkeleton = Standalone.Preview.CharacterSetup.LoadSkeleton( from, vanilla: true ) ?? throw new InvalidOperationException( $"没有 {from} 的骨架 / no skeleton for {from}" );
+                var toSkeleton = Standalone.Preview.CharacterSetup.LoadSkeleton( to, vanilla: true ) ?? throw new InvalidOperationException( $"没有 {to} 的骨架 / no skeleton for {to}" );
+                var dropped = new HashSet<string>();
+                var ratio = 1f;
+                Edit( file, pap => {
+                    for( var c = 0; c < pap.Clips.Count; c++ ) {
+                        var (_, gone, r) = pap.Retarget( c, fromSkeleton, toSkeleton );
+                        dropped.UnionWith( gone );
+                        ratio = r;
+                    }
+                    return Math.Max( 0, file.Animations.IndexOf( file.AnimationsDropdown.GetSelected() ) );
+                }, () => new VfxEditor.Parsing.ParsedSimpleCommand<int>( file.ModelId, target ) ); // one step to undo
+                done = true;
+                RaceNote = Gui.T( $"已换成 {Gui.T( PbdNames.Name( target ) )}（{to}）：身高比例 ×{ratio:0.00}{( dropped.Count > 0 ? $"，这个种族没有的骨骼去掉了：{string.Join( ", ", dropped )}" : "" )}。替换时要放到这个种族的动作路径下。¦Fitted to {Gui.T( PbdNames.Name( target ) )} ({to}): height ×{ratio:0.00}{( dropped.Count > 0 ? $"; bones that race has not were dropped: {string.Join( ", ", dropped )}" : "" )}. Put it at that race's animation path to replace with it." );
+            }, "已换成其他种族的骨架¦Fitted to another race" );
+            return (done, RaceNote);
+        }
 
         /// <summary>Writes the pose window's changes into an animation of an open file, by name (one step to undo).</summary>
         /// <returns>What was written, or why nothing was.</returns>

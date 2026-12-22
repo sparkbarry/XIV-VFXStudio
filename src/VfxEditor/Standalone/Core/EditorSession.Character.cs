@@ -38,15 +38,18 @@ namespace VfxEditor.Standalone.Core {
             return Wire.Success( new JsonObject { ["presets"] = list } );
         } );
 
-        public JsonObject Character( string preset, string race, string mod, string attachSlot, string[] parts, bool clearSlots, bool? baseBody, string[] baseMods ) => Run( () => {
+        public JsonObject Character( string preset, string race, string mod, string attachSlot, string[] parts, bool clearSlots, bool? baseBody, string[] baseMods, string skeleton = null ) => Run( () => {
             var setup = CharacterSetup.Current;
             if( clearSlots ) setup.Parts.Clear();
-            if( baseMods != null ) setup.BaseMods = [.. baseMods];
+            if( baseMods != null ) (setup.BaseMods, setup.PlainSkeleton) = ([.. baseMods], false);
             if( preset != null ) {
                 if( preset is "" or "none" ) setup.Preset = "";
                 else setup.UsePreset( preset );
             }
             if( !string.IsNullOrEmpty( race ) ) setup.Race = race.ToLowerInvariant();
+            if( skeleton is "" or "game" ) setup.UseGameSkeleton();
+            else if( skeleton?.EndsWith( ".sklb", StringComparison.OrdinalIgnoreCase ) == true ) setup.UseSkeletonFile( skeleton );
+            else if( skeleton != null ) setup.UseSkeletonMod( skeleton );
             if( baseBody != null ) setup.BaseBody = baseBody.Value;
             var placed = string.IsNullOrEmpty( mod ) ? 0 : setup.ApplyMod( mod );
             foreach( var part in parts ?? [] ) {
@@ -72,6 +75,7 @@ namespace VfxEditor.Standalone.Core {
                 ["preset"] = setup.Preset,
                 ["presetDescription"] = CharacterSetup.LoadedPreset?.Describe(),
                 ["baseBody"] = setup.BaseBody,
+                ["skeleton"] = setup.UsesSkeletonFile ? setup.SkeletonFile : setup.UsedSkeletonMod ?? "game",
                 ["baseMods"] = new JsonArray( setup.BaseMods.Select( m => ( JsonNode )m ).ToArray() ),
                 ["attachSlot"] = setup.AttachSlot?.ToString(),
                 ["modModelsPlaced"] = modModelsPlaced,

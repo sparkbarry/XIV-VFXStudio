@@ -37,9 +37,12 @@
 - **属性页**：特效的每种节点都有一页式属性面板，默认只列常用项，可搜索、可看全部或已修改的项；旧版页签保留。
 - **模型替换与换本地文件**：装备、武器、宠物、坐骑等互换外观，或换成自己的 `.mdl`、贴图（PNG / DDS 自动转换）和材质；也能直接放入 Blender 导出的 glTF / FBX 新模型（还没在游戏里验证）。Blender 插件在工具里一键安装和更新，装好后能从 Blender 直接发过来。
 - **选项组打包**：把多个 `.pmp` 合成一个带选项的模组，点选项就能预览换上前后的样子，也能编辑 SlotFX 工程。
-- **离线动作与物理**：进动作模式自动展开时间轴（帧上限 `10–30000` 可调），支持关节点 IK、刚体物理 + 3D 风力烘焙与偏移/幅度/姿势层。
+- **离线动作与物理**：进动作模式自动展开时间轴（帧上限 `10–30000` 可调），支持关节点 IK、刚体物理 + 3D 风力烘焙与偏移/幅度/姿势层；物理摆动可以只烘焙选中的骨骼链。
+- **物理与骨架面板**：`.phyb` 的骨链、碰撞体在一个列表里，`.sklb` 是一棵骨骼树；选中后列表、属性、预览一起高亮，骨骼可以用吸管在画面里点选，左右成对一起改，没改动的部分按原字节保存。
 - **骨骼面板**：手指、手臂、腿、头发衣物都有固定按钮，点一下选中，可框选、可存自己的分组；数值、镜像、自动关键帧就在预览下方。
+- **换骨架**：在骨骼面板上方直接换种族、骨架模组（如 IVCS）或自己的 `.sklb`，姿势和关键帧都留着；动作文件是给别的种族的，会提示并能一键改过去。宠物、坐骑、怪物、时尚配饰和自己带骨骼的武器也能选，按名字或编号搜索，骨骼显示成可折叠的树。
 - **技能工作区**：左边按职业找技能，点时间轴上的一条，右边就能换成自己的特效、动作或声音，也能跳去细改再一键回来。
+- **AI 生成与修改特效**（MCP）：支持 MCP 的 AI 客户端可以用模板、预设或特效描述从零做特效，也能整体改颜色、大小、时长、亮度；每次改完给出前后对比图和数值，AI 会对照要求再改。预览是近似画面，颜色只按夜晚校准，成品仍要进游戏确认。
 - **非破坏式模组与工程**：直接预览 `.pmp`（自动关联同模组 `.mtrl`/贴图、双击看 `.tex`）；支持 `.vfxproj` 每分钟自动备份，以及 Blender / Dalamud 热推送 / AI MCP 联动。
 
 ### 功能支持情况
@@ -52,7 +55,7 @@
 | 离线搜索游戏文件 | ❌ | ✅ | 通过 Lumina 直接读表格与图标 |
 | 3D 实时预览（特效/技能/动作/物理/材质） | 🟡 | ✅ | 独立引擎近似还原（非客户端逐像素一致） |
 | 多轨时间轴 / 节点图 / 大纲批处理 / 程序化贴图 | ❌ | ✅ | 含 68 种贴图生成器与 GIF 转序列帧 |
-| 离线编辑 `.pap`/`.sklb` + IK / 物理风力 / 动作层 | 🟡 | ✅ | 不含原版 `.sklb` Mappings 页 |
+| 离线编辑 `.pap`/`.sklb` + IK / 物理风力 / 动作层 | 🟡 | ✅ | `.sklb` 的 Mappings 只能查看，增删骨骼时编号自动跟着改 |
 | Penumbra `.pmp` 浏览/写入/备份 & `.ttmp2` 导出 | ✅ | ✅ | 支持写入已有选项组、自动备份与导出校验 |
 | 推送到游戏 & 角色播放 | ✅ | 🟡 | 需 Dalamud `VfxStudio` + Penumbra；暂仅自身角色生成 |
 | 游戏已加载资源查看 | ✅ | 🟡 | 仅当前角色资源与最近加载列表 |
@@ -72,7 +75,8 @@
 | 技能排布 / 技能替换 / Penumbra 模组浏览器 / 导出中心 | ✅ | 非破坏浏览、备份还原与校验 |
 | `.mtrl` 材质编辑 / `.shpk` `.shcd` 着色器查看 | 🟡 | 已加 7.0 汉化、预览球与热刷新；着色器可查看汇编、导出与替换（支持 `.hlsl` 编译），改动仅在游戏内生效；材质属性页列出着色器支持的全部常量和默认值，可一键恢复，设置可存为自己的预设 |
 | `.avfx` 属性页（发射器/粒子/绑定器等） | ✅ | 一页式属性面板，旧版页签可切回 |
-| **`.sklb` 骨骼详屏 / `.phyb` 右侧物理数值表 / `.mdl` 网格详屏** | ⬜ | 3D 视图可用，右侧参数表单未重建 |
+| `.phyb` 物理列表与属性栏 / `.sklb` 骨骼树与属性栏 | ✅ | 选中三处高亮、吸管点选骨骼；旧版页签保留 |
+| **`.mdl` 网格详屏** | ⬜ | 3D 视图可用，右侧参数表单未重建 |
 | **`.scd` 音频波形详屏 / `.uld` UI 可视化画布** | ⬜ | 支持基础播放导入与数据编辑，无波形/画布界面 |
 | **低频格式详屏（`.skp`/`.eid`/`.atch`/`.kdb`/`.pbd`）与旧版设置/节点库弹窗** | ⬜ | 维持原版表单布局（已补汉化与独立导出） |
 
@@ -115,6 +119,7 @@ A **standalone desktop** authoring suite built on [VFXEditor](https://github.com
 - **Model Swap & Local Files**: Swap the look of gear, weapons, minions, mounts and more, or use your own `.mdl`, textures (PNG / DDS converted for you) and materials, or new glTF / FBX models from Blender (not yet verified in the game). The Blender add-on installs and updates from within the editor and sends models straight to it.
 - **Option Packs**: Combine several `.pmp` files into one mod with options, and edit SlotFX projects.
 - **Offline Animation & Physics**: Auto-opening Pose Timeline (`10–30000` frame cap), joint IK & pinning, rigid-body physics + 3D wind baking, and animation layers.
+- **AI-Made Effects** (MCP): An AI client that speaks MCP can make effects from templates, presets or a description, and change colour, size, length and brightness of a whole effect; after each change it gets before/after pictures and numbers to check against what was asked. The preview is approximate, with colours matched at night only, so look at the result in the game.
 - **Mod-Aware & Connected**: Non-destructive `.pmp` browsing (auto-resolving modded `.mtrl`/textures on `.mdl`), `.vfxproj` 1-min autosave, plus Blender, Dalamud live push, CLI, and AI MCP.
 
 ### Feature Support

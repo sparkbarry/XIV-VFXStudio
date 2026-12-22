@@ -255,7 +255,7 @@ public sealed class GameTestMaker( GameTestFolder folder, string race ) {
         PoseRigidBody.Reset();
         PoseRigidBody.Enabled = true;
         PoseWind.Enabled = false;
-        PhysicsSway.Wind = Vector3.Zero;
+        PhysicsSway.Wind = PhysicsSway.Steady = Vector3.Zero;
         PhysicsSway.Enabled = true;
     }
 

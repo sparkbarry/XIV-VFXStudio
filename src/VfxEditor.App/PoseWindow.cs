@@ -63,8 +63,9 @@ internal sealed partial class PoseWindow {
     public void Draw() {
         var posing = IsOpen && PoseMode;
         preview.PoseMode = posing;
-        preview.Above = IsOpen && ( ShowBones || posing ) ? Overlay : null;
-        preview.UnderPose = IsOpen && Gui.Modern ? Strip : null;
+        var rigging = Gui.Modern && Working is { } working && ( working == ( object? )Plugin.PhybManager || working == ( object? )Plugin.SklbManager ); // the picture is theirs
+        preview.Above = IsOpen && !rigging && ( ShowBones || posing ) ? Overlay : null;
+        preview.UnderPose = IsOpen && Gui.Modern && !rigging ? Strip : null;
         preview.ChosenBone = () => IsOpen && posing && Bone is { } bone && Skeleton is { } own && own.IndexOf( bone ) >= 0 ? preview.Caster?.Bone( bone ) : null;
         preview.Grabbing = () => IsOpen && ( Gizmo.Dragging || IkDrag != null || PointDrag != null || ControllerPress != null || ControllerHovered != null && ImGui.IsMouseDown( ImGuiMouseButton.Left ) );
         if( Skeleton is { } skeleton ) PoseTools.Skeleton = skeleton;
@@ -169,7 +170,10 @@ internal sealed partial class PoseWindow {
             Pending = null;
             if( PendingFrame is { } goTo && Playback.Host is { } host ) { host.Playing = false; host.Seek( goTo ); PendingFrame = null; }
         }
-        if( Gui.Modern && preview.Caster?.Skeleton == null ) ColumnTop( null );
+        if( Gui.Modern && preview.Caster?.Skeleton == null ) {
+            ColumnTop( null );
+            if( preview.RigPanel( Working ) ) return;
+        }
         if( preview.Caster?.Skeleton == null && global::VfxEditor.Dalamud.DataManager == null ) {
             Modern.Hint( FontAwesomeIcon.InfoCircle, "摆姿势要用游戏里的角色和骨架，但没有找到游戏目录。在 界面 > 设置游戏目录 里指定后重新启动。¦Posing needs the game's characters and skeletons, and no game install was found. Set it in View > Game Folder and restart.", Modern.Amber );
             return;

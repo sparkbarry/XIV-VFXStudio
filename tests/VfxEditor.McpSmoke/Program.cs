@@ -292,6 +292,20 @@ var fromTemplate = await Call( "vfx_make_template", new() { ["template"] = "magi
 Check( templates["data"]!["templates"]!.AsArray().Count >= 6 && fromTemplate["data"]?["elements"]?.GetValue<int>() > 0, $"vfx_make_template makes an effect ({fromTemplate["data"]?["effect"] ?? fromTemplate["error"]?.ToJsonString()})" );
 Check( ( await Call( "vfx_make_template", new() { ["template"] = "slash", ["main"] = "red" } ) )["ok"]!.GetValue<bool>() == false, "vfx_make_template refuses a colour it cannot read" );
 
+// Make from a description, change as a whole, look at both
+Check( client.ServerInstructions?.Contains( "vfx_look" ) == true && ( await Call( "vfx_effect_guide", new() ) )["data"]!["guide"]!.ToString().Contains( "shape:ring" ), "clients are told how to work, and how effects are described" );
+var described = await Call( "vfx_template_spec", new() { ["template"] = "slash", ["main"] = "#ff8040" } );
+var fromSpec = await Call( "vfx_make_effect", new() { ["spec"] = described["data"]!["spec"]!, ["name"] = "smoke_slash" } );
+Check( fromSpec["data"]?["elements"]?.GetValue<int>() > 0, $"vfx_make_effect makes one from a description ({fromSpec["error"]?.ToJsonString() ?? "ok"})" );
+var mistaken = await Call( "vfx_make_effect", new() { ["spec"] = new JsonObject { ["elements"] = new JsonArray( new JsonObject { ["modle"] = "shape:plane", ["end"] = -3 } ) } } );
+Check( mistaken["data"]?["errors"]?.AsArray().Count >= 3, "and lists every mistake at once" );
+var specId = fromSpec["data"]!["document"]!["id"]!.ToString();
+Check( ( await Call( "vfx_adjust", new() { ["documentId"] = specId, ["main"] = "#80d8ff", ["length"] = 0.5 } ) )["data"]?["changed"]?.GetValue<bool>() == true, "vfx_adjust changes a whole effect" );
+var looked = await client.CallToolAsync( "vfx_look", new Dictionary<string, object?> { ["documentId"] = specId } );
+var seen = JsonNode.Parse( looked.Content.OfType<TextContentBlock>().First().Text )!;
+Check( looked.Content.OfType<ImageContentBlock>().Any() && seen.ToJsonString().Contains( "startsLaterByFrames" ), "vfx_look shows it before and after" );
+await Call( "vfx_close", new() { ["documentId"] = specId } );
+
 // These are the user's own presets, so the one made here goes again
 var presetName = $"mcp-smoke-{Guid.NewGuid():N}";
 var keptPreset = await Call( "vfx_save_preset", new() { ["documentId"] = fromTemplate["data"]!["document"]!["id"]!.ToString(), ["name"] = presetName, ["category"] = "test" } );

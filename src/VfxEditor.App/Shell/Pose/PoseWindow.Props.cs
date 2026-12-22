@@ -135,7 +135,7 @@ internal sealed partial class PoseWindow {
         if( ShowCard == "ik" || Bone == null || limb || PoseIk.Tracks.Any() || PoseIk.JointTracks.Any() || PoseIk.PinTracks.Any() ) IkCard( skeleton );
         if( ShowCard == "constraints" || Bone != null && page != BoneLayout.Page.Face || PoseConstraints.List.Count > 0 ) ConstraintsCard( caster, skeleton );
         if( ShowCard == "physics" || Bone == null || page is BoneLayout.Page.Chains or BoneLayout.Page.More || PoseRigidBody.Bodies.Count > 0 ) PhysicsCard( caster, skeleton );
-        if( ShowCard == "feet" || Bone == null || leg ) FeetCard( caster, skeleton );
+        if( Person && ( ShowCard == "feet" || Bone == null || leg ) ) FeetCard( caster, skeleton );
         LibraryCard( caster, skeleton );
         WholePose();
         if( ShowCard is "layers" ) ShowCard = null; // those are on the left
