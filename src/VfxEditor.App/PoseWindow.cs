@@ -623,12 +623,22 @@ internal sealed partial class PoseWindow {
         preview.PlayingSkill?.Skill is { } skill ? skill.Motions.Where( m => m.Start <= Frame ).OrderByDescending( m => m.Start ).FirstOrDefault() ?? skill.Motions.FirstOrDefault() : null;
 
     private void WriteInto( SkillTimeline.Motion motion ) {
-        if( preview.PlayingSkill!.Skill.PapOf( motion ) is { } pap ) {
-            PapMotionPanel.Bake = (motion.Clip.Name, motion.Start, motion.From, motion.Speed);
-            preview.EditMotion( pap, motion.Clip.Name );
-            Say( "已在动作编辑器里写入；导出模组时会带上¦Written in the animation editor; it goes into the exported mod" );
+        var path = preview.PlayingSkill!.Skill.PapOf( motion );
+        // An animation played by itself is out of a file open in the editor; a skill's may have to be opened first
+        var file = path != null ? HostUi.OpenPap( path ) : ( Plugin.PapManager?.Managers ?? [] )
+            .SelectMany( m => m.Documents.Where( d => d == m.ActiveDocument ).Concat( m.Documents ) )
+            .FirstOrDefault( d => d.File?.Animations.Any( a => a.GetName() == motion.Clip.Name ) == true )?.File;
+        if( file == null && path != null ) {
+            preview.EditMotion( path, motion.Clip.Name );
+            file = HostUi.OpenPap( path );
+            if( file == null ) return; // it said why
         }
-        else Say( "找不到这段动作的 pap¦The animation's .pap was not found", true );
+        if( file == null ) {
+            Say( "找不到这段动作的 pap¦The animation's .pap was not found", true );
+            return;
+        }
+        var (done, note) = PapMotionPanel.Write( file, motion.Clip.Name, motion.Start, motion.From, motion.Speed );
+        Say( note, !done );
     }
 
     // ===== Files =====

@@ -16,7 +16,7 @@ internal static class SkillEvents {
     private static void Set<T>( object entry, string field, T value ) => ( SkillTimeline.Field<T>( entry, field ) ?? throw new ArgumentException( field ) ).Value = value;
 
     /// <summary>A timeline with effects and sounds at the frames asked for.</summary>
-    private static byte[] Timeline( int length, (int At, int Length, string Path, Vector3 Where)[] effects, (int At, string Path)[] sounds ) {
+    private static byte[] Timeline( int length, (int At, int Length, string Path, Vector3 Where)[] effects, (int At, string Path)[] sounds, string clip = null ) {
         var tmb = Read( File.ReadAllBytes( Path.Combine( AppContext.BaseDirectory, "Files", "default_pap_tmb.tmb" ) ) );
         tmb.AllEntries.Clear();
         foreach( var old in tmb.AllTracks ) old.Entries.Clear();
@@ -36,6 +36,12 @@ internal static class SkillEvents {
             Set( entry, "Position", e.Where );
             Add( entry );
         }
+        if( clip != null ) {
+            var entry = new C010( tmb );
+            Set( entry, "Duration", length );
+            Set( entry, "Path", clip );
+            Add( entry );
+        }
         foreach( var s in sounds ) {
             var entry = new C063( tmb );
             Set( entry, "Time", s.At );
@@ -45,6 +51,17 @@ internal static class SkillEvents {
         Set( tmb.HeaderTmdh, "Length", length );
         tmb.RefreshIds();
         return tmb.ToBytes();
+    }
+
+    private const string Motion = "chara/human/c0101/animation/a0001/bt_common/ws/bt_2sw_emp/ws_s01.pap";
+
+    /// <summary>The stand-in body swinging its right arm for three seconds.</summary>
+    private static byte[] Swing() {
+        var body = StandInBody.Make( "c0101" );
+        int[] bones = [.. Enumerable.Range( 0, body.Count )];
+        BoneTransform Turned( int bone, int frame ) => body.ReferencePose[bone] with { Rotation = Quaternion.Normalize( body.ReferencePose[bone].Rotation
+            * Quaternion.CreateFromAxisAngle( Vector3.UnitX, body.Names[bone] is "j_ude_a_r" or "j_ude_b_r" ? -1.2f * MathF.Sin( frame * MathF.PI / 90 ) : 0 ) ) };
+        return Pap.Write( [new( "cbbt_slash", bones, [.. Enumerable.Range( 0, 91 ).Select( f => bones.Select( b => Turned( b, f ) ).ToArray() )] )], _ => Timeline( 90, [], [] ) );
     }
 
     /// <summary>A small mod with two skills of its own, to look at the skill workspace with where there is no game.</summary>
@@ -57,7 +74,8 @@ internal static class SkillEvents {
             files[gamePath] = $"files\\{Path.GetFileName( gamePath )}";
         }
         byte[] Bundled( string name ) => File.ReadAllBytes( Path.Combine( AppContext.BaseDirectory, "Files", name ) );
-        Put( Folder + "ws/bt_2sw_emp/ws_s01.tmb", Timeline( 90, [(4, 40, "vfx/action/test_slash/eff/test_slash_start.avfx", new( 0, 1, 0.5f )), (18, 60, "vfx/action/test_slash/eff/test_slash_hit.avfx", new( 0, 0.8f, 1.5f ))], [(6, "sound/test/test_slash.scd"), (20, "sound/test/test_hit.scd")] ) );
+        Put( Folder + "ws/bt_2sw_emp/ws_s01.tmb", Timeline( 90, [(4, 40, "vfx/action/test_slash/eff/test_slash_start.avfx", new( 0, 1, 0.5f )), (18, 60, "vfx/action/test_slash/eff/test_slash_hit.avfx", new( 0, 0.8f, 1.5f ))], [(6, "sound/test/test_slash.scd"), (20, "sound/test/test_hit.scd")], "cbbt_slash" ) );
+        Put( Motion, Swing() );
         Put( Folder + "ability/2sw_test/abl001.tmb", Timeline( 60, [(0, 55, "vfx/action/test_slash/eff/test_aura.avfx", default)], [(2, "sound/test/test_hit.scd")] ) );
         foreach( var effect in new[] { "test_slash_start", "test_slash_hit", "test_aura" } ) Put( $"vfx/action/test_slash/eff/{effect}.avfx", Bundled( "default_vfx.avfx" ) );
         foreach( var sound in new[] { "test_slash", "test_hit" } ) Put( $"sound/test/{sound}.scd", Bundled( "default_scd_audio.scd" ) );
@@ -76,10 +94,11 @@ internal static class SkillEvents {
         try {
             WriteMod( folder );
             EffectMod.Use( folder );
+            StandInBody.On = true;
             const string path = Folder + "ws/bt_2sw_emp/ws_s01.tmb";
             var skill = SkillTimeline.Load( path, "c0101" );
-            report( skill.Effects.Count == 2 && skill.Sounds.Count == 2 && skill.Effects[1].Start == 18, $"a made-up skill plays {skill.Effects.Count} effects and {skill.Sounds.Count} sounds" );
-            var all = skill.Effects.Cast<object>().Concat( skill.Sounds.Cast<object>() ).ToList();
+            report( skill.Effects.Count == 2 && skill.Sounds.Count == 2 && skill.Effects[1].Start == 18 && skill.Motions.Count == 1 && skill.PapOf( skill.Motions[0] ) == Motion, $"a made-up skill plays {skill.Motions.Count} motion, {skill.Effects.Count} effects and {skill.Sounds.Count} sounds {string.Join( ", ", skill.Notes )}" );
+            var all = skill.Effects.Cast<object>().Concat( skill.Sounds.Cast<object>() ).Concat( skill.Motions ).ToList();
             report( all.All( item => skill.PlaceOf( item ) is { } at && Equals( skill.ItemAt( at ), item ) ), "every event is found again by its place" );
 
             // One value of one event, as the panel on the right does it
@@ -112,6 +131,7 @@ internal static class SkillEvents {
         }
         finally {
             SkillTimeline.Editing = null;
+            StandInBody.On = false;
             SkillReplace.Clear();
             EffectMod.Use( null );
             Directory.Delete( folder, true );

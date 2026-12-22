@@ -37,6 +37,7 @@ internal sealed partial class PoseWindow {
         if( preview.Caster is not { Skeleton: { } skeleton } caster ) Modern.Hint( FontAwesomeIcon.InfoCircle, "预览里有角色时，这里是选中骨骼的数值¦With a character in the preview, the chosen bone's values are here" );
         else {
             WriteBack();
+            if( !PoseLayer.Enabled ) SwitchedOff();
             if( Status.Length > 0 ) {
                 ImGui.PushStyleColor( ImGuiCol.Text, StatusBad ? Modern.Red : Modern.Green );
                 ImGui.TextWrapped( Status );
@@ -47,6 +48,27 @@ internal sealed partial class PoseWindow {
             Groups( caster, skeleton );
         }
         ImGui.End();
+    }
+
+    /// <summary>
+    /// The changes are switched off once they are in the animation, or they would count twice. A bone moved now would
+    /// not be seen to move, so the way on is right here.
+    /// </summary>
+    private void SwitchedOff() {
+        Gui.TextWrapped( "姿势改动现在是关着的，预览里只有动作本身。¦The pose changes are off now; the preview shows the animation alone." );
+        if( Gui.SmallButton( "清掉旧改动，接着改¦Clear them and go on" ) ) {
+            PoseLayer.Remember();
+            PoseLayer.Clear();
+            PoseLayer.Enabled = true;
+            Changed();
+        }
+        if( ImGui.IsItemHovered() ) Gui.SetTooltip( "已经写进动作里的不受影响；可以撤销¦What is written into the animation stays; can be undone" );
+        ImGui.SameLine();
+        if( Gui.SmallButton( "重新打开¦Switch them on" ) ) {
+            PoseLayer.Enabled = true;
+            Changed();
+        }
+        if( ImGui.IsItemHovered() ) Gui.SetTooltip( "撤销了写入，或者想再叠加一次时用¦After undoing the writing, or to add them once more" );
     }
 
     /// <summary>Puts the posing into the animation that plays, so that a mod carries it.</summary>

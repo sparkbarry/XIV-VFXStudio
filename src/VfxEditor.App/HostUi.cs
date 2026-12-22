@@ -935,7 +935,7 @@ internal sealed unsafe partial class HostUi {
         return gamePath.Equals( summary["replace"]?.ToString(), StringComparison.OrdinalIgnoreCase ) || gamePath.Equals( summary["source"]?.ToString(), StringComparison.OrdinalIgnoreCase );
     }
 
-    private static global::VfxEditor.PapFormat.PapFile OpenPap( string gamePath ) =>
+    internal static global::VfxEditor.PapFormat.PapFile OpenPap( string gamePath ) =>
         ( Plugin.PapManager?.Managers ?? [] ).SelectMany( m => m.Documents ).FirstOrDefault( d => d.File != null && Names( d, gamePath ) )?.File;
 
     private static global::VfxEditor.TmbFormat.TmbFile OpenTmbFile( string gamePath ) =>
