@@ -7,6 +7,12 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
 var failed = 0;
 void Report( bool ok, string what ) { if( !ok ) failed++; Console.WriteLine( $"{( ok ? "PASS" : "FAIL" )}  {what}" ); }
 
+// "rigging" alone: only the physics and skeleton panels' part, while working on them
+if( args is ["rigging"] ) {
+    Rigging.Run( Report );
+    return failed == 0 ? 0 : 1;
+}
+
 var skeleton = Body.Make();
 int Bone( string name ) => skeleton.IndexOf( name );
 Matrix4x4[] PoseAt( int f ) => PoseTools.PoseAt( skeleton, null, f );
@@ -227,6 +233,8 @@ Console.WriteLine( "Camera" );
     string Refused( byte[] bytes ) { try { VmdCamera.Parse( bytes, 1 ); return null; } catch( InvalidDataException e ) { return e.Message; } }
     Report( Refused( file[..^20] ) != null && Refused( new byte[200] ) != null && VmdCamera.Parse( dance, 1 ) == null, "cut short or not a VMD is refused; a dance without a camera gives none" );
 }
+
+Rigging.Run( Report );
 
 Console.WriteLine( failed == 0 ? "MOTION CHECKS PASSED" : $"{failed} FAILED" );
 return failed == 0 ? 0 : 1;

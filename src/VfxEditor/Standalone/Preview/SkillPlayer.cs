@@ -133,11 +133,15 @@ namespace VfxEditor.Standalone.Preview {
         /// settled start, each frame's sway keyed as a turn of its bone, then the keys the curves do not need taken out. The
         /// live sway is switched off after, as the layer now holds it (mute the layer and switch it on again to go back).
         /// </summary>
-        /// <returns>Frames run, bones keyed and keys kept; null when the character has no physics.</returns>
-        public (int Frames, int Bones, int Keys)? BakeSway( int from, int to, string layerName, float tolerance = 0.3f ) {
+        /// <param name="only">Only these bones; the others go on swaying live, and so do these again when the layer is muted or removed.</param>
+        /// <returns>Frames run, bones keyed and keys kept; null when nothing that was asked for sways.</returns>
+        public (int Frames, int Bones, int Keys)? BakeSway( int from, int to, string layerName, float tolerance = 0.3f, IReadOnlyCollection<string> only = null ) {
             var skeleton = Scene.Caster.Skeleton;
             if( skeleton == null || Sway == null || Sway.Chains == 0 || to <= from ) return null;
             var turns = new Dictionary<int, List<(int Frame, Quaternion Turn)>>();
+            // What a playing layer holds already would sway twice
+            var held = PoseLayer.Swaying;
+            var asked = only?.ToHashSet();
             Sway.Reset();
             BoneTransform[] Before( int frame ) {
                 var pose = Animated( skeleton, frame );
@@ -153,6 +157,7 @@ namespace VfxEditor.Standalone.Preview {
                 if( PoseWind.Enabled ) PhysicsSway.Wind = PoseWind.Sample( frame / 30f );
                 Sway.Advance( pose );
                 foreach( var (bone, sway) in Sway.Turns ) {
+                    if( held.Contains( skeleton.Names[bone] ) || asked?.Contains( skeleton.Names[bone] ) == false ) continue;
                     // The layer's turn goes before the bone's (turn * rotation); the sway after it (rotation * sway)
                     var rotation = pose[bone].Rotation;
                     var turn = Quaternion.Normalize( rotation * sway * Quaternion.Inverse( rotation ) );
@@ -160,7 +165,7 @@ namespace VfxEditor.Standalone.Preview {
                     list.Add( (frame, turn) );
                 }
             }
-            if( turns.Count == 0 ) return null;
+            if( turns.Count == 0 ) { Sway.Reset(); return null; }
             PoseLayer.Choose( PoseLayer.Layers.Count - 1 );
             PoseLayer.AddLayer( layerName );
             var names = new List<string>();
@@ -172,7 +177,8 @@ namespace VfxEditor.Standalone.Preview {
                 foreach( var (frame, turn) in list ) PoseLayer.Set( name, frame, PoseLayer.Degrees( turn ), Vector3.Zero, true, channels: PoseLayer.TurnKey );
             }
             PoseLayer.Reduce( names, tolerance );
-            PhysicsSway.Enabled = false;
+            if( asked == null ) PhysicsSway.Enabled = false;
+            else PoseLayer.Layers[PoseLayer.Active].Sways = [.. names];
             Sway.Reset();
             return (to - from + 1, names.Count, names.Sum( n => PoseLayer.Bones.TryGetValue( n, out var k ) ? k.Count : 0 ));
         }

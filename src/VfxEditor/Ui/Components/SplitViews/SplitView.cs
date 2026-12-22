@@ -25,7 +25,7 @@ namespace VfxEditor.Ui.Components.SplitViews {
             using var _ = ImRaii.PushId( Id );
             if( Standalone.Editor.Pages.New ) { // standalone
                 Settle();
-                Standalone.Editor.Pages.Split( Items, Selected, GetText, item => Selected = item, ref Search, DrawPreLeft, DrawLeftColumn, DrawRightColumn );
+                Standalone.Editor.Pages.Split( Items, Selected, GetText, item => { Selected = item; VfxEditor.Standalone.Reveal.Click( item ); }, ref Search, DrawPreLeft, DrawLeftColumn, DrawRightColumn );
                 return;
             }
 

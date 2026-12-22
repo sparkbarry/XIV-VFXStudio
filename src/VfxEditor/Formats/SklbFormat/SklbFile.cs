@@ -17,7 +17,7 @@ namespace VfxEditor.SklbFormat {
         private readonly short Version1;
         private readonly short Version2;
         private readonly SklbData Data;
-        private readonly SklbLayers Layers;
+        public readonly SklbLayers Layers; // standalone: public
         private readonly int Padding;
 
         public readonly SklbBones Bones;
@@ -90,6 +90,7 @@ namespace VfxEditor.SklbFormat {
         }
 
         public override void Draw() {
+            if( Standalone.Editor.Pages.New && Standalone.Editor.Pages.SkeletonPage != null && Bones != null ) { Standalone.Editor.Pages.SkeletonPage( this ); return; } // standalone
             Standalone.Editor.PapMotionPanel.SkeletonButton(); // standalone: to Blender in one click
             using var tabBar = ImRaii.TabBar( "Tabs", ImGuiTabBarFlags.NoCloseWithMiddleMouseButton );
             if( !tabBar ) return;
@@ -100,6 +101,9 @@ namespace VfxEditor.SklbFormat {
             DrawBoneList();
             // standalone: no DrawMappings, it edits the game runtime's objects
         }
+
+        /// <summary>standalone: the header, for the skeleton page.</summary>
+        public void DrawHeader() => Data?.Draw();
 
         private void DrawData() {
             using var tabItem = ImRaii.TabItem( UiText.Label( "Data" ) );

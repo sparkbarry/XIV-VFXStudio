@@ -41,7 +41,12 @@ namespace VfxEditor.SklbFormat.Bones {
         private SklbBone Selected;
         private bool AutoPicked; // standalone: the first bone is shown at once, once (× still clears it)
         /// <summary>standalone: the bone picked in the editor, marked in the preview.</summary>
-        public string SelectedName => Selected?.Name.Value;
+        public string SelectedName => Chosen?.Name.Value;
+        /// <summary>standalone: the bone picked, wherever it was.</summary>
+        public SklbBone Chosen {
+            get => Selected != null && Bones.Contains( Selected ) ? Selected : null;
+            set { if( Selected != value ) { Selected = value; NeedsReRender = true; } }
+        }
 
         // standalone: a bone picked in the preview
         public bool Holds( SklbBone bone ) => Bones.Contains( bone );
@@ -395,19 +400,19 @@ namespace VfxEditor.SklbFormat.Bones {
 
         // ======= IMPORT EXPORT ==========
 
-        private void ExportHavok() {
+        public void ExportHavok() { // standalone: these three are public
             FileBrowserManager.SaveFileDialog( "Select a Save Location", ".hkx", "", "hkx", ( ok, res ) => {
                 if( ok ) System.IO.File.Copy( Path, res, true );
             } );
         }
 
-        private void ExportGltf() {
+        public void ExportGltf() {
             FileBrowserManager.SaveFileDialog( "Select a Save Location", ".gltf", "skeleton", "gltf", ( ok, res ) => {
                 if( ok ) GltfSkeleton.ExportSkeleton( Bones, res );
             } );
         }
 
-        private void ImportDialog() {
+        public void ImportDialog() {
             FileBrowserManager.OpenFileDialog( "Select a File", "Skeleton{.hkx,.gltf,.glb},.*", ( ok, res ) => {
                 if( !ok ) return;
                 if( res.Contains( ".hkx" ) ) {
