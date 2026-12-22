@@ -41,14 +41,28 @@ namespace VfxEditor.Standalone.Core {
         /// <summary>Renames a shape and every mention of it in the file, so chains go on keeping off it.</summary>
         public void Rename( object part, string name ) {
             if( PhybParts.NameField( part ) is not { } field || name == field.Value ) return;
+            Named( name, part );
+            Run( () => Rename( field, name ) );
+        }
+
+        /// <summary>Both sides of a pair, in one step.</summary>
+        public void RenameBoth( object part, string name, object twin, string other ) {
+            if( PhybParts.NameField( part ).Value == name ) return;
+            Named( name, part );
+            Named( other, twin );
+            Run( () => { Rename( PhybParts.NameField( part ), name ); Rename( PhybParts.NameField( twin ), other ); } );
+        }
+
+        private void Named( string name, object but ) {
             if( name.Length == 0 || name.Length > 31 ) throw new InvalidOperationException( "名字要有 1 到 31 个字符¦A name has 1 to 31 characters" );
-            if( PhybParts.ShapesOf( file ).Any( s => !ReferenceEquals( s, part ) && NameOf( s ) == name ) ) throw new InvalidOperationException( $"已经有叫 {name} 的碰撞体¦There is a shape called {name} already" );
-            Run( () => {
-                var old = field.Value;
-                Set( field, name );
-                foreach( var mention in file.Simulation.Simulators.SelectMany( s => s.CollisionObjects.Concat( s.CollisionConnections ).Concat( s.Chains.SelectMany( c => c.Collisions ) ) ).Select( c => c.CollisionName )
-                    .Concat( file.Simulation.Simulators.SelectMany( s => s.PostAlignments ).Select( p => p.CollisionName ) ).Where( n => n.Value == old ).ToList() ) Set( mention, name );
-            } );
+            if( PhybParts.ShapesOf( file ).Any( s => !ReferenceEquals( s, but ) && NameOf( s ) == name ) ) throw new InvalidOperationException( $"已经有叫 {name} 的碰撞体¦There is a shape called {name} already" );
+        }
+
+        private void Rename( ParsedPaddedString field, string name ) {
+            var old = field.Value;
+            Set( field, name );
+            foreach( var mention in file.Simulation.Simulators.SelectMany( s => s.CollisionObjects.Concat( s.CollisionConnections ).Concat( s.Chains.SelectMany( c => c.Collisions ) ) ).Select( c => c.CollisionName )
+                .Concat( file.Simulation.Simulators.SelectMany( s => s.PostAlignments ).Select( p => p.CollisionName ) ).Where( n => n.Value == old ).ToList() ) Set( mention, name );
         }
 
         /// <summary>Hangs a part on another bone; its twin, when given, on the bone of the other side.</summary>
@@ -119,28 +133,95 @@ namespace VfxEditor.Standalone.Core {
             return made;
         }
 
-        /// <summary>A shape of a kind that is not fitted to the body: a plane or an ellipsoid, on a bone.</summary>
-        public object AddShape( PhybParts.Shape kind, string bone ) {
-            object made = null;
+        /// <summary>A chain with nothing in it yet, for a file whose bones are not known.</summary>
+        public PhybChain AddEmptyChain( PhybSimulator into = null ) {
+            PhybChain made = null;
             Run( () => {
-                T Add<T>( List<T> list, T item ) where T : class {
-                    PhybParts.NameField( item ).Value = Free( bone );
-                    PhybParts.Bones( item )[0].Value = bone;
-                    SetList( list, list.Append( item ) );
-                    return item;
-                }
-                made = kind switch {
-                    PhybParts.Shape.Ellipsoid => Add( file.Collision.Ellipsoids, new PhybEllipsoid( file ) ), PhybParts.Shape.ThreePointPlane => Add( file.Collision.ThreePointPlanes, new PhybThreePointPlane( file ) ),
-                    PhybParts.Shape.NormalPlane => Add( file.Collision.NormalPlanes, new PhybNormalPlane( file ) ), _ => null,
-                };
-                if( made is PhybNormalPlane plane ) (plane.Normal.Value, plane.Thickness.Value) = (Vector3.UnitY, 0.05f);
-                if( Thick( made ) is { Value: 0 } thick ) thick.Value = 0.05f;
+                into ??= file.Simulation.Simulators.LastOrDefault( s => s.Chains.Count < 250 ) ?? NewSimulator();
+                made = new PhybChain( file, into );
+                (made.MaxSpeed.Value, made.RepulsionStrength.Value) = (4, 1);
+                for( var i = 0; i < 2; i++ ) made.Nodes.Add( new PhybNode( file, into ) );
+                Feel( made, Usual, ( value, next ) => value.Value = next );
+                SetList( into.Chains, into.Chains.Append( made ) );
             } );
             return made;
         }
 
-        /// <summary>Adds an item to one of the file's lists, or takes one out.</summary>
-        public void Put<T>( List<T> list, IEnumerable<T> next ) => Run( () => SetList( list, next ) );
+        /// <summary>A shape on a bone that is not fitted to the body.</summary>
+        public object AddShape( PhybParts.Shape kind, string bone ) {
+            object made = null;
+            Run( () => {
+                made = Shape( kind );
+                PhybParts.NameField( made ).Value = Free( bone.Length > 0 ? bone : "new" );
+                foreach( var on in PhybParts.Bones( made ) ) on.Value = bone;
+                if( made is PhybCapsule capsule ) capsule.EndOffset.Value = new Vector3( 0.1f, 0, 0 );
+                Thick( made ).Value = 0.05f;
+                Put( made );
+            } );
+            return made;
+        }
+
+        /// <summary>Makes shapes into another kind, on the same bone and as thick; chains go on keeping off them.</summary>
+        public List<object> Reshape( IEnumerable<object> parts, PhybParts.Shape kind ) {
+            var made = new List<object>();
+            Run( () => {
+                foreach( var part in parts ) {
+                    if( PhybParts.ShapeOf( part ) == kind ) { made.Add( part ); continue; }
+                    var next = Shape( kind );
+                    PhybParts.NameField( next ).Value = NameOf( part );
+                    var (bones, to) = (PhybParts.Bones( part ), PhybParts.Bones( next ));
+                    for( var i = 0; i < to.Length; i++ ) to[i].Value = bones[Math.Min( i, bones.Length - 1 )].Value;
+                    if( Places( part ) is { Length: > 0 } from && Places( next ) is { Length: > 0 } places ) for( var i = 0; i < places.Length; i++ ) places[i].Value = from[Math.Min( i, from.Length - 1 )].Value;
+                    if( next is PhybCapsule capsule && part is not PhybCapsule ) capsule.EndOffset.Value += new Vector3( 0.1f, 0, 0 );
+                    Thick( next ).Value = Thick( part ).Value;
+                    Take( part );
+                    Put( next );
+                    made.Add( next );
+                }
+            } );
+            return made;
+        }
+
+        private object Shape( PhybParts.Shape kind ) {
+            object made = kind switch {
+                PhybParts.Shape.Capsule => new PhybCapsule( file ), PhybParts.Shape.Sphere => new PhybSphere( file ), PhybParts.Shape.Ellipsoid => new PhybEllipsoid( file ),
+                PhybParts.Shape.NormalPlane => new PhybNormalPlane( file ), PhybParts.Shape.ThreePointPlane => new PhybThreePointPlane( file ), _ => throw new ArgumentException( "no such shape" ),
+            };
+            if( made is PhybNormalPlane plane ) plane.Normal.Value = Vector3.UnitY;
+            return made;
+        }
+
+        private void Put( object shape ) {
+            var c = file.Collision;
+            switch( shape ) {
+                case PhybCapsule x: SetList( c.Capsules, c.Capsules.Append( x ) ); break;
+                case PhybSphere x: SetList( c.Spheres, c.Spheres.Append( x ) ); break;
+                case PhybEllipsoid x: SetList( c.Ellipsoids, c.Ellipsoids.Append( x ) ); break;
+                case PhybNormalPlane x: SetList( c.NormalPlanes, c.NormalPlanes.Append( x ) ); break;
+                case PhybThreePointPlane x: SetList( c.ThreePointPlanes, c.ThreePointPlanes.Append( x ) ); break;
+            }
+        }
+
+        /// <summary>Takes a shape out of its list, leaving every mention of it.</summary>
+        private void Take( object shape ) {
+            var c = file.Collision;
+            switch( shape ) {
+                case PhybCapsule x: SetList( c.Capsules, c.Capsules.Where( y => y != x ) ); break;
+                case PhybSphere x: SetList( c.Spheres, c.Spheres.Where( y => y != x ) ); break;
+                case PhybEllipsoid x: SetList( c.Ellipsoids, c.Ellipsoids.Where( y => y != x ) ); break;
+                case PhybNormalPlane x: SetList( c.NormalPlanes, c.NormalPlanes.Where( y => y != x ) ); break;
+                case PhybThreePointPlane x: SetList( c.ThreePointPlanes, c.ThreePointPlanes.Where( y => y != x ) ); break;
+            }
+        }
+
+        /// <summary>Puts a simulator saved on its own (.phybsim) in the file.</summary>
+        public PhybSimulator Load( byte[] saved ) {
+            using var reader = new System.IO.BinaryReader( new System.IO.MemoryStream( saved ) );
+            reader.ReadInt32(); // how many there are: one
+            var made = new PhybSimulator( file, reader, 0 );
+            Run( () => SetList( file.Simulation.Simulators, file.Simulation.Simulators.Append( made ) ) );
+            return made;
+        }
 
         /// <summary>Whether <see cref="Remove"/> knew what to do with it.</summary>
         private bool RemoveRare( object part ) {

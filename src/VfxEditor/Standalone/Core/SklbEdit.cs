@@ -65,6 +65,15 @@ namespace VfxEditor.Standalone.Core {
             return late;
         }
 
+        /// <summary>Puts a bone somewhere else in the list. Its parent stays before it, what hangs on it after it.</summary>
+        public void Move( SklbBone bone, int to ) {
+            var next = Bones.ToList();
+            next.Remove( bone );
+            next.Insert( Math.Clamp( to, 0, next.Count ), bone );
+            if( next.Select( ( b, i ) => b.Parent != null && next.IndexOf( b.Parent ) > i ).Any( late => late ) ) throw new InvalidOperationException( "骨骼要排在父骨骼后面、子骨骼前面¦A bone comes after its parent and before the bones on it" );
+            file.Command.ExecuteAutomation( () => Order( next ) );
+        }
+
         private void Order( IEnumerable<SklbBone> next ) {
             var before = Bones.ToList();
             CommandManager.Add( new ListSetCommand<SklbBone>( Bones, next ) );

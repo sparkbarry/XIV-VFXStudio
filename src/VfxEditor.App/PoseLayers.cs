@@ -53,18 +53,8 @@ internal sealed partial class PoseWindow {
             Changed();
         }
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "把当前层烘焙进它下面那一层（每帧算出合起来的结果再打关键帧），然后删掉当前层¦Bakes this layer into the one below it (the two together, keyed at every frame), then removes it" );
-        Modern.Flow( "烘焙物理摆动¦Bake physics sway", true );
-        var sway = preview.PlayingSkill?.Sway;
-        if( Modern.Secondary( FontAwesomeIcon.Wind, "烘焙物理摆动¦Bake physics sway", sway is { Chains: > 0 } && Playback.Host is { Length: > 0 } ) && preview.PlayingSkill is { } player && Playback.Host is { } host ) {
-            PoseLayer.Remember();
-            var (from, to) = Playback.Range is { } range && range.End > range.Start ? (range.Start, range.End) : (0, host.Length);
-            var baked = player.BakeSway( from, to, Gui.T( "物理摆动¦Physics sway" ) );
-            Say( baked is { } done
-                ? $"已把第 {from}–{to} 帧的物理摆动烘焙成新层“物理摆动”：{done.Bones} 根骨骼，{done.Keys} 个关键帧。实时物理已关掉（避免摆两次），静音这一层再打开物理即可恢复¦Baked the sway of frames {from}–{to} into a new layer: {done.Bones} bones, {done.Keys} keys. Live physics is now off (so it does not sway twice); mute the layer and turn physics on to go back"
-                : "这个角色没有会摆动的骨骼（头发、裙摆、尾巴的物理文件）¦This character has nothing that sways (no physics for hair, skirt or tail)", baked == null );
-            Changed();
-        }
-        if( ImGui.IsItemHovered() ) Gui.SetTooltip( "把头发、裙摆、尾巴等的物理摆动逐帧算出来，写成最上面的新动作层的关键帧（有播放范围时只烘焙范围内）。之后可以手动修改、导出到 .pap，在游戏里不依赖物理也能这样摆¦Works out the hair, skirt and tail sway frame by frame and keys it in a new layer on top (only the play range when one is set). Then it can be edited by hand and written into the .pap" );
+        Modern.Flow( "烘焙物理摆动…¦Bake physics sway…", true );
+        BakeButton( preview );
 
         ImGui.Spacing();
         var rowHeight = ImGui.GetFrameHeight() + 6 * s;

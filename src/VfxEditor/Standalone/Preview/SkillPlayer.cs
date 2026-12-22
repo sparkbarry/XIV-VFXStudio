@@ -230,7 +230,7 @@ namespace VfxEditor.Standalone.Preview {
         private void Finish( HavokSkeleton skeleton, BoneTransform[] pose, float time, bool advance ) {
             var timeSec = time / SkillTimeline.FramesPerSecond;
             if( PoseWind.Enabled ) PhysicsSway.Wind = PoseWind.Sample( timeSec );
-            else PhysicsSway.Wind = Vector3.Zero;
+            else PhysicsSway.Wind = PhysicsSway.Steady;
 
             if( Sway != null && !ReferenceEquals( Sway.Skeleton, skeleton ) ) {
                 Sway = new PhysicsSway( skeleton );

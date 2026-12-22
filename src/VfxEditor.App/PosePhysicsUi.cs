@@ -35,7 +35,7 @@ internal sealed partial class PoseWindow {
             var windOn = PoseWind.Enabled;
             if( Gui.Checkbox( "启用风力（同时驱动头发/裙摆与刚体）¦Enable wind (drives .phyb sway & rigid bodies)", ref windOn ) ) {
                 PoseWind.Enabled = windOn;
-                if( !windOn ) PhysicsSway.Wind = Vector3.Zero;
+                if( !windOn ) PhysicsSway.Steady = Vector3.Zero;
             }
             var arrows = PoseWind.ShowArrows;
             if( Gui.Checkbox( "在预览里显示风向箭头¦Show wind arrows in preview", ref arrows ) ) PoseWind.ShowArrows = arrows;
@@ -44,7 +44,7 @@ internal sealed partial class PoseWindow {
             foreach( var (key, label) in new[] { ("off", "无风¦Off"), ("breeze", "微风¦Breeze"), ("strong", "强风¦Strong"), ("storm", "狂风¦Storm"), ("updraft", "上升气流¦Updraft") } ) {
                 if( ImGui.SmallButton( Gui.T( label ) + $"##wp_{key}" ) ) {
                     PoseWind.ApplyPreset( key );
-                    if( key == "off" ) PhysicsSway.Wind = Vector3.Zero;
+                    if( key == "off" ) PhysicsSway.Steady = Vector3.Zero;
                 }
                 if( key != "updraft" ) Modern.Flow( 58 * s );
             }

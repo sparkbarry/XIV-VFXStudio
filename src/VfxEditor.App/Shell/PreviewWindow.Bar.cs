@@ -142,8 +142,8 @@ internal sealed unsafe partial class PreviewWindow {
         if( !PhysicsSway.Enabled ) return;
         Modern.Flow( 140 * ImGuiHelpers.GlobalScale );
         ImGui.SetNextItemWidth( 140 * ImGuiHelpers.GlobalScale );
-        var wind = MathF.Abs( PhysicsSway.Wind.Z );
-        if( Gui.SliderFloat( "##wind", ref wind, 0, 20, "风 %.0f¦wind %.0f" ) ) PhysicsSway.Wind = new Vector3( 0, 0, -wind );
+        var wind = MathF.Abs( PhysicsSway.Steady.Z );
+        if( Gui.SliderFloat( "##wind", ref wind, 0, 20, "风 %.0f¦wind %.0f" ) ) PhysicsSway.Steady = new Vector3( 0, 0, -wind );
     }
 
     // ===== Under the picture =====

@@ -21,6 +21,8 @@ namespace VfxEditor.Standalone.Preview {
 
         /// <summary>Metres per second, on top of the wind the files themselves name.</summary>
         public static Vector3 Wind;
+        /// <summary>The wind when no wind field is on: what a plain slider sets.</summary>
+        public static Vector3 Steady;
 
         private const float Step60 = 1f / 60;
         // How much of a correction the upper end of a segment takes. In the game a lower bone's cone moves the bone above it too

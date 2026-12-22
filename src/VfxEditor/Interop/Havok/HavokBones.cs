@@ -22,6 +22,7 @@ namespace VfxEditor.Interop.Havok {
         /// <summary>The Havok data with the bones as they are now.</summary>
         public byte[] HavokBytes() => Editor == null ? System.IO.File.ReadAllBytes( Path ) : Editor.Write( Bones ); // standalone
         private Standalone.Core.SkeletonEdit Editor;
+        public IReadOnlyList<string> MappingNames => Editor?.Mappings ?? []; // standalone
 
         // standalone: reads the file itself instead of through the game's Havok runtime
         public override void Init() {

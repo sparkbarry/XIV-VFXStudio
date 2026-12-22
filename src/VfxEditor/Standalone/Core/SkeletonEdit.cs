@@ -12,6 +12,8 @@ namespace VfxEditor.Standalone.Core {
         private readonly byte[] Data;
         private List<(SklbBone Bone, State State)> Original = [];
         public HavokSkeleton Skeleton { get; }
+        /// <summary>The other skeletons mapped to this one, and with how many bones.</summary>
+        public List<string> Mappings { get; }
 
         private sealed record State( string Name, SklbBone Parent, Vector4 Position, Quaternion Rotation, Vector4 Scale, int Lock ) {
             public static State Of( SklbBone b ) => new( b.Name.Value, b.Parent, b.Position.Value, b.Rotation.Quaternion, b.Scale.Value, b.LockTranslation.Value );
@@ -19,7 +21,10 @@ namespace VfxEditor.Standalone.Core {
 
         public SkeletonEdit( byte[] havok ) {
             Data = havok;
-            Skeleton = HavokSkeleton.FromHkaSkeleton( Find( HavokTagFile.Open( havok ) ) );
+            var file = HavokTagFile.Open( havok );
+            Skeleton = HavokSkeleton.FromHkaSkeleton( Find( file ) );
+            Mappings = [.. file.All.Where( o => o.Type == "hkaSkeletonMapper" ).Select( o => o.Get<HkObject>( "mapping" ) ).Where( m => m != null )
+                .Select( m => $"{m.Get<HkObject>( "skeletonA" )?.Get<string>( "name" )} → {m.Get<HkObject>( "skeletonB" )?.Get<string>( "name" )} ({m.List( "simpleMappings" ).Count})" )];
         }
 
         /// <summary>The skeleton the animations use, not the ones it is mapped to.</summary>

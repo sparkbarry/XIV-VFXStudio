@@ -118,6 +118,8 @@ namespace VfxEditor.Standalone.Core {
 
         public bool Apply( PhybChain chain, PhysicsFeel feel ) => Run( () => Feel( chain, feel, Set ) );
 
+        public bool ApplyAll( IEnumerable<PhybChain> chains, PhysicsFeel feel ) => Run( () => { foreach( var chain in chains ) Feel( chain, feel, Set ); } );
+
         private PhybSimulator NewSimulator() {
             var made = new PhybSimulator( file );
             made.Params.Gravity.Value = new Vector3( 0, -9.8f, 0 );
@@ -230,7 +232,9 @@ namespace VfxEditor.Standalone.Core {
 
         /// <summary>Keeps a chain off a shape, or lets it through.</summary>
         public bool Avoid( PhybChain chain, string name, bool on ) => Run( () => Keep( chain, name, on ) );
-        public bool AvoidAll( string name ) => Run( () => { foreach( var chain in Chains ) Keep( chain, name, true ); } );
+        public bool AvoidAll( params string[] names ) => Run( () => { foreach( var name in names ) foreach( var chain in Chains ) Keep( chain, name, true ); } );
+        /// <summary>Keeps several chains off several shapes, or lets them through.</summary>
+        public bool Avoid( IEnumerable<PhybChain> chains, IEnumerable<string> names, bool on ) => Run( () => { foreach( var name in names ) foreach( var chain in chains ) Keep( chain, name, on ); } );
 
         private void Keep( PhybChain chain, string name, bool on ) {
             var list = chain.Simulator.CollisionObjects;
@@ -276,11 +280,7 @@ namespace VfxEditor.Standalone.Core {
                 return;
             }
             var name = NameOf( part );
-            if( part is PhybCapsule capsule ) SetList( file.Collision.Capsules, file.Collision.Capsules.Where( c => c != capsule ) );
-            else if( part is PhybSphere sphere ) SetList( file.Collision.Spheres, file.Collision.Spheres.Where( c => c != sphere ) );
-            else if( part is PhybNormalPlane plane ) SetList( file.Collision.NormalPlanes, file.Collision.NormalPlanes.Where( c => c != plane ) );
-            else if( part is PhybEllipsoid ellipsoid ) SetList( file.Collision.Ellipsoids, file.Collision.Ellipsoids.Where( c => c != ellipsoid ) );
-            else if( part is PhybThreePointPlane three ) SetList( file.Collision.ThreePointPlanes, file.Collision.ThreePointPlanes.Where( c => c != three ) );
+            Take( part );
             foreach( var simulator in file.Simulation.Simulators ) {
                 var at = simulator.CollisionObjects.FindIndex( c => c.CollisionName.Value == name );
                 if( at < 0 ) continue;

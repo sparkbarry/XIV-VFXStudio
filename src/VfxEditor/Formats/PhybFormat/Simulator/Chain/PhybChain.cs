@@ -94,6 +94,11 @@ namespace VfxEditor.PhybFormat.Simulator.Chain {
             }
         }
 
+        /// <summary>standalone: every value of the file for this chain, for the physics page.</summary>
+        public void DrawValues() { foreach( var parsed in Parsed ) parsed.Draw(); }
+        public void DrawNodes() => NodeSplitView.Draw();
+        public void DrawCollisions() => CollisionSplitView.Draw();
+
         public override void Write( BinaryWriter writer ) { }
 
         public override void Write( SimulationWriter writer ) {

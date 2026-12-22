@@ -40,6 +40,8 @@ internal sealed unsafe partial class HostUi {
         Preview = preview;
         global::VfxEditor.Standalone.Editor.Pages.EffectPage = new InspectorWindow( preview.Selection ) { Adjust = file => MakeOutliner().DrawAdjust( file ), MakeTexture = OpenMaterials }.Draw;
         global::VfxEditor.Standalone.Editor.Pages.MaterialPage = new MaterialPage( file => Shared?.Documents.Where( d => ReferenceEquals( d.File, file ) ).Select( d => EditorSession.MaterialPath( d.Target, d.Source ) ).FirstOrDefault() ).Draw;
+        global::VfxEditor.Standalone.Editor.Pages.PhysicsPage = preview.Physics.Page;
+        global::VfxEditor.Standalone.Editor.Pages.SkeletonPage = preview.Skeletons.Page;
         global::VfxEditor.Standalone.Editor.PapMotionPanel.Preview = preview.PlayClip;
         global::VfxEditor.Standalone.Editor.PapMotionPanel.PlaySkill = preview.PlaySkill;
         global::VfxEditor.Standalone.Editor.PapMotionPanel.SendToBlender = SendToBlender;
