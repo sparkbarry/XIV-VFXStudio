@@ -18,6 +18,7 @@ public sealed class GameTestCommand {
                            [--cube x.pmp] [--slotfx x.pmp]      (use tools/game-test/make.ps1)
         vfx game-test play <folder>       puts the ruler at the character's feet
         vfx game-test record <folder>     saves what the game says about itself
+        vfx game-test collect <folder>    packs the copied answers, the screenshots and the records into one zip
         """;
 
     private static readonly Version NeededPlugin = new( 1, 2, 1, 0 ); // the first that shows an effect at the character's feet
@@ -32,6 +33,7 @@ public sealed class GameTestCommand {
                 case ("make", { } to): return new GameTestCommand( option, to ).Make();
                 case ("play", { } at): return Play( GameTestFolder.Open( at ) );
                 case ("record", { } at): return Record( GameTestFolder.Open( at ), "手动" );
+                case ("collect", { } at): return Collect( GameTestFolder.Open( at ) );
                 default: Console.WriteLine( Usage ); return 1;
             }
         }
@@ -58,11 +60,18 @@ public sealed class GameTestCommand {
             try { record[key] = ask(); }
             catch( Exception e ) { record[key] = e.Message; }
         var file = Path.Combine( folder.Records, $"{DateTime.Now:HHmmss}-{name}.json" );
-        File.WriteAllText( file, record.ToJsonString( Pretty ) );
+        File.WriteAllText( file, GameTestResults.WithoutPrivate( record ).ToJsonString( Pretty ) );
         if( record["status"] is JsonObject status ) Console.WriteLine( $"插件 {status["plugin"]}，特效状态：{( status["effect"]?.ToString() is { Length: > 0 } e ? e : "没有在播放" )}" );
         else Console.WriteLine( record["status"] );
         Console.WriteLine( $"已存到 {file}" );
         return record["status"] is JsonObject ? 0 : 2;
+    }
+
+    private static int Collect( GameTestFolder folder ) {
+        var zip = GameTestResults.Pack( folder, Clipboard.Text(), out var pictures );
+        Console.WriteLine( pictures == 0 ? "注意：“截图”文件夹是空的。有截图的话，放进去再双击一次“打包结果”。" : $"放进了 {pictures} 个截图或录像。" );
+        Console.WriteLine( $"打包好了，请把这个文件发给找你测试的人：\n{zip}" );
+        return 0;
     }
 
     // ===== Making a round =====
@@ -95,6 +104,7 @@ public sealed class GameTestCommand {
         Facts.Add( ("游戏版本", GameLocator.GameVersion( game ) ?? "?") );
         Worn = AskGame();
         Worn.Race = race ?? ( Worn.Race.Length > 0 ? Worn.Race : throw new ArgumentException( "不知道角色是什么种族：没有连上游戏时，请加上 -Race，例如 -Race c0201（人族女）" ) );
+        Facts.Add( ("种族代码", Worn.Race) );
         foreach( var (kind, name) in named ) Worn.Use( kind, name, Worn.Race );
         CharacterSetup.Set( new CharacterSetup { Race = Worn.Race } );
         Maker = new( Folder, Worn.Race );
@@ -128,11 +138,14 @@ public sealed class GameTestCommand {
         else mod = "";
         Launchers( mod );
         foreach( var piece in Worn.Pieces.Where( p => p.Modded ) ) Facts.Add( ("已被别的模组改过", piece.Thing.Name) );
+        var name = Pack.Name;
+        string[] always = ["每项选“通过”“有问题”或“没测”。答案会自动保存，可以随时停下，下次接着填。", "测试模组装进 Penumbra 后，把它的优先级调到最高（例如 99），免得被你平时的模组盖住。", "截图前按 Scroll Lock 隐藏游戏界面，就不会拍到角色名和聊天。"];
         string[] before = Round == 1
-            ? ["关掉 HDR 和 ReShade / GShade 一类的滤镜，否则截图的颜色不能用。", "这一轮只需要登录一次。先在室内做第 1～8 项，最后去室外截图。", "测试模组装进 Penumbra 后，把它的优先级调到最高（例如 99），免得被你平时的模组盖住。", "测完在 Penumbra 里删掉“VFX实测-第一轮”，再在 /vfxstudio 里点“撤回改动”，游戏就恢复原样。"]
-            : ["先在 Penumbra 里停用或删除“VFX实测-第一轮”。", "这一轮测不完也没关系，没测的留空就行。", "测试模组装进 Penumbra 后，把优先级调到最高（例如 99）。"];
+            ? ["关掉 HDR 和 ReShade / GShade 一类的滤镜，否则截图的颜色不能用。", "登录一次就能测完。先在室内做第 1～8 项，最后去室外截图。", .. always]
+            : ["先在 Penumbra 里停用或删除“VFX实测-第一轮”。", "测不完也没关系，没测的留空就行。", .. always];
+        string[] after = ["在游戏里输入 /vfxstudio，点“撤回改动”。", $"在 Penumbra 里删掉“{name}”。你自己的模组没有被改过。", "不想留着插件的话，在 /xlplugins 里停用 VFX Studio，再到 /xlsettings 的“开发版插件位置”里删掉那一行。", "退出编辑器，删掉这个测试文件夹和解压出来的 XIV-VFXStudio 文件夹。"];
         if( PluginNote.Length > 0 ) before = [PluginNote, .. before];
-        File.WriteAllText( Folder.At( "勾选表.html" ), GameTestSheet.Html( Path.GetFileName( Folder.Root ), $"游戏实测 第{( Round == 1 ? "一" : "二" )}轮", before, Facts, Steps ) );
+        File.WriteAllText( Folder.At( "勾选表.html" ), GameTestSheet.Html( Path.GetFileName( Folder.Root ), $"游戏实测 第{( Round == 1 ? "一" : "二" )}轮", before, after, Facts, Steps ) );
         Console.WriteLine( Failed == 0 ? $"\n全部做好了：{Folder.Root}" : $"\n做好了，但有 {Failed} 项没能生成，原因写在勾选表里：{Folder.Root}" );
         return Failed == 0 ? 0 : 3;
     }
@@ -145,9 +158,12 @@ public sealed class GameTestCommand {
         // The pack is remembered once it has been opened; opening the mod again would put everything in twice
         var open = $"start \"\" \"{Path.GetFullPath( App )}\" {settings}";
         if( mod.Length > 0 ) Folder.Launcher( "打开编辑器-打包", $"if exist \"%~dp0程序数据\\缓存\\pack\\pack.json\" ( {open} --workspace 4 ) else ( {open} --pack \"%~dp0{mod}\" )" );
-        if( Round == 1 ) Folder.Launcher( "脚下播放标尺", $"{cli} game-test play \"%~dp0.\"", "pause" );
+        if( Round == 1 ) {
+            Folder.Launcher( "脚下播放标尺", $"{cli} game-test play \"%~dp0.\"", "pause" );
+            Folder.Launcher( "可选-统计材质", $"{cli} material collect --out \"%~dp0记录\\vfx-materials.json.gz\"", "pause" );
+        }
         else Folder.Launcher( "打开编辑器-摆姿势", $"{open} --skill chara/action/emote/bow.tmb --pose" );
-        Folder.Launcher( "收集记录", $"{cli} game-test record \"%~dp0.\"", "pause" );
+        Folder.Launcher( "打包结果", $"{cli} game-test collect \"%~dp0.\"", "if not errorlevel 1 start \"\" \"%~dp0.\"", "pause" );
     }
 
     /// <summary>The checks the pack window runs before it installs; errors here would stop the tester there.</summary>
@@ -207,14 +223,14 @@ public sealed class GameTestCommand {
         var errors = made.StandardError.ReadToEndAsync();
         var output = made.StandardOutput.ReadToEnd() + errors.Result;
         made.WaitForExit();
-        File.WriteAllText( Path.Combine( Folder.Records, name + ".txt" ), output );
+        File.WriteAllText( Path.Combine( Folder.Records, name + ".txt" ), GameTestResults.WithoutPaths( output ) );
         if( made.ExitCode != 0 || !File.Exists( file ) ) throw new InvalidOperationException( $"没有做出来。要用包含 PR 4（0.6 的新装备模型）的 XIV-VFXStudio 生成第二轮；如果已经是了，把“记录”里的“{name}.txt”发回来" );
         return Gear( Add( file ) );
     }
 
     private static string Gear( ModPack mod ) => Regex.Match( mod.Description, "穿上：(.+?)（" ) is { Success: true } m ? $"“{m.Groups[1].Value}”" : "模组说明里写的装备";
 
-    private const string NotShown = "双击“收集记录”，再写下：完全没变、变成别的样子，还是报错（原话）。";
+    private const string NotShown = "写下：完全没变、变成别的样子，还是报错（原话）。";
 
     // ===== The first round =====
 
@@ -281,7 +297,7 @@ public sealed class GameTestCommand {
             foreach( var line in ShaderEffect.Write( sample ) ) if( line.StartsWith( "ERROR" ) ) throw new InvalidOperationException( line );
             Add( sample );
             var necklace = ModelSwap.All().Find( t => t is { Kind: "neck", Model: 53 } )?.Name ?? "皇帝的新项链";
-            return Step( [$"戴上“{necklace}”（用 Glamourer 换上也行），确认没有隐藏饰品，转到背后看。", "在 Penumbra 里把这个模组的“步骤”依次选成 1、2、3，每次选完输入 /penumbra redraw。", "选到 3 时，做一次 /joy。"],
+            return Step( [$"戴上“{necklace}”（用 Glamourer 换上也行；两样都没有就选“没测”），确认没有隐藏饰品，转到背后看。", "在 Penumbra 里把这个模组的“步骤”依次选成 1、2、3，每次选完输入 /penumbra redraw。", "选到 3 时，做一次 /joy。"],
                 "步骤 1：背后有一块约 1.2 米的半透明蓝色方块。步骤 2：一圈一直在流动的火焰光环。步骤 3：平时很暗，做 /joy 时从正上方开始顺时针亮起，动作结束时亮满。拉拉菲尔的光环会扁一些，算正常。",
                 "写下角色种族，三步分别是“有 / 没有”，附截图。步骤 2 写明是不动还是没有花纹；步骤 3 写明是一直全亮、全暗还是乱闪。前一步没有，后面的就不用测了。游戏崩溃的话，先在 Penumbra 里关掉这个模组。" );
         } );
@@ -298,6 +314,9 @@ public sealed class GameTestCommand {
             : throw new InvalidOperationException( "标尺没有做出来" );
         Test( "11", "标尺截图：室内", () => Shot( "在旅馆房间或自己的房子里，灯光正常的地方。" ) );
         Test( "12", "标尺截图：白天室外", () => Shot( "到室外没有遮挡的地方，天气是晴朗或碧空，艾欧泽亚时间在 9 点到 16 点之间（勾选表顶部有当前时间）。" ) );
+
+        Test( "13", "可选：统计材质", () => Step( ["可以关掉游戏。双击“可选-统计材质”，等黑色窗口显示“wrote”。要多久还不清楚，不想等就关掉窗口，选“没测”。"],
+            "窗口最后一行以 wrote 开头。结果会自动放进“记录”，打包时一起带上。它只读游戏文件，记下材质的设置数字，用来做以后的材质预设。", "抄下窗口最后几行。" ) );
     }
 
     private ModPack.Group Checks() => Pack.Groups.Find( g => g.Name == "测试项" ) ?? Pack.AddGroup( "测试项", true );

@@ -25,16 +25,21 @@ internal sealed unsafe class Workbench {
         public bool Seconds { get; set; }
         public bool ShowStartPage { get; set; } = true;
         public bool LanguageChosen { get; set; }
+        /// <summary>0: not chosen yet, 1: the layout from before 0.5, 2: the new one.</summary>
+        public int Layout { get; set; }
+        public uint LeftLow { get; set; }
+        /// <summary>What the user moved, by workspace (its place in <see cref="Workspace.All"/>).</summary>
+        public Dictionary<string, Kept> Kept { get; set; } = [];
     }
 
-    /// <summary>5 AE-style task workspaces matching the Figma redesign. Each workspace has its own layout & panels.</summary>
-    public static readonly (FontAwesomeIcon Icon, string Name, string Tip, float Editors, float Left, float Bottom, string Front, bool FullBottom)[] Workspaces = [
-        (FontAwesomeIcon.Magic, "特效 VFX¦VFX", "AE 全宽图层合成时间轴 + 左侧大纲 + 右侧特效/贴图编辑器¦Full-width AE layer timeline, Outliner, 3D preview and AVFX/TEX editors", 0.28f, 0.19f, 0.35f, TimelineWindow.Title, true),
-        (FontAwesomeIcon.Bone, "动作与骨骼¦Pose & Rig", "左侧完整骨骼与动作属性 + 中间 3D 视口与动作时间轴 + 右侧 PAP/SKLB/PHYB¦Full-height Pose & IK/Physics studio, center 3D + Pose Timeline, PAP/SKLB/PHYB editors", 0.27f, 0.24f, 0.31f, PoseTimeline.Title, false),
-        (FontAwesomeIcon.Palette, "材质与着色器¦Material & Shader", "宽屏全高 3D 装备/材质实时预览 + 右侧 MTRL/SHPK/MDL/TEX 检查器¦Widescreen full-height 3D equipment/material LookDev preview and MTRL/SHPK/MDL/TEX editors", 0.43f, 0f, 0f, "", false),
-        (FontAwesomeIcon.Film, "技能与模组¦Skill & Mod", "宽屏 3D 技能预览 + 全宽多轨技能排布 + 右侧 TMB/SCD/ULD/替换/导出¦Wide 3D skill preview, full-width skill arrangement, and TMB/SCD/ULD/Mod tools", 0.35f, 0f, 0.36f, ArrangeWindow.Title, true),
-        (FontAwesomeIcon.BoxOpen, "打包与 SlotFX¦Pack & SlotFX", "做 Penumbra 模组：选项组、选项和文件，打包成 .pmp；右侧用 SlotFX 做穿上装备才出现的特效¦Make a Penumbra mod: groups, options and files, packed as a .pmp; on the right, gear effects with SlotFX", 0.36f, 0f, 0f, PackWindow.Title, false),
-    ];
+    /// <summary>A workspace as it was left: how much each place took, and the panels moved to another place.</summary>
+    private sealed class Kept {
+        public float Left { get; set; }
+        public float LeftLow { get; set; }
+        public float Right { get; set; }
+        public float Bottom { get; set; }
+        public Dictionary<string, Place> Places { get; set; } = [];
+    }
 
     /// <summary>Brings a window's tab forward (set by the host).</summary>
     public Action<string> Front = _ => { };
@@ -64,10 +69,12 @@ internal sealed unsafe class Workbench {
     public Workbench( float scale, bool? modern = null ) {
         Scale = scale;
         if( modern is { } asked ) Now.Modern = asked;
+        // Whoever has arranged the panels before the layout changed is asked once; everyone else starts with the new one
+        if( Now.Layout == 0 && Now.Center == 0 ) Now.Layout = 2;
         // Editor windows sit beside the preview; pickers and dialogs stay free.
-        DalamudWindow.DockTo = window => window is FileManagerBase or global::VfxEditor.Formats.TextureFormat.TextureManager ? Place( Now.Right ) : null;
+        DalamudWindow.DockTo = window => window is FileManagerBase or global::VfxEditor.Formats.TextureFormat.TextureManager ? Exists( Now.Right ) : null;
         Gui.DockOf = DockOf;
-        Gui.Docks = () => [.. new[] { ("左侧¦On the left", Now.Left), ("中间¦In the middle", Now.Center), ("右侧¦On the right", Now.Right), ("下方¦Below", Now.Bottom) }.Where( d => Place( d.Item2 ) != 0 )];
+        Gui.Docks = () => [.. new[] { ("左侧¦On the left", Now.Left), ("左下¦At the lower left", Now.LeftLow), ("中间¦In the middle", Now.Center), ("右侧¦On the right", Now.Right), ("下方¦Below", Now.Bottom) }.Where( d => Exists( d.Item2 ) != 0 )];
         Apply();
     }
 
@@ -111,33 +118,68 @@ internal sealed unsafe class Workbench {
     /// <summary>Takes effect before the next frame is drawn.</summary>
     public void Switch( bool modern ) => Next = modern;
     public void ResetLayout() {
+        Now.Kept.Remove( $"{Now.Workspace}" );
         Rebuild = true;
         Restored();
     }
 
-    /// <summary>Where a window goes the first time it is seen; wherever the user puts it, it stays.</summary>
-    private static uint Place( uint node ) => node != 0 && ImGuiP.DockBuilderGetNode( node ).Handle != null ? node : 0;
+    // ===== The layout of before =====
 
-    private uint DockOf( string title ) => Place( title switch {
-        OutlinerWindow.Title or PoseWindow.Title => Now.Left,
-        PreviewWindow.Title or TexViewer.Title or PackWindow.Title => Now.Center,
-        NodeGraphWindow.Title or TimelineWindow.Title or ArrangeWindow.Title => Now.Bottom,
-        CurvesWindow.Title or PresetsWindow.Title => Now.Bottom,
+    /// <summary>The panels were arranged before the layout changed, and which layout to use has not been chosen.</summary>
+    public bool AsksLayout => Now.Modern && Now.Layout == 0;
+    public bool NewLayout => Now.Layout != 1;
+
+    /// <summary>The new layout, or the one of before with everything where the user put it. Can be changed at any time.</summary>
+    public void UseLayout( bool fresh ) {
+        var first = Now.Layout == 0;
+        Now.Layout = fresh ? 2 : 1;
+        // Keeping what is on screen changes nothing
+        if( fresh || !first ) {
+            Now.Kept.Clear();
+            Rebuild = true;
+            Restored();
+        }
+        Save();
+    }
+
+    /// <summary>Where a window goes the first time it is seen; wherever the user puts it, it stays.</summary>
+    private static uint Exists( uint node ) => node != 0 && ImGuiP.DockBuilderGetNode( node ).Handle != null ? node : 0;
+
+    /// <summary>The workspace's own wish first, then where the panel usually is; null for windows that stay free.</summary>
+    private Place? PlaceOf( string title ) => Workspace.At( Now.Workspace ).PlaceOf( title ) ?? title switch {
+        OutlinerWindow.Title or PoseWindow.Title => Place.Left,
+        EffectShelf.Title => Place.LeftLow,
+        PreviewWindow.Title or TexViewer.Title or PackWindow.Title => Place.Center,
+        NodeGraphWindow.Title or TimelineWindow.Title or ArrangeWindow.Title or CurvesWindow.Title or PoseTimeline.Title => Place.Bottom,
+        SlotFxWindow.Title => Place.Right,
+        _ when Beside.Any( id => title.EndsWith( "###" + id ) ) => Place.Right,
+        _ => null,
+    };
+
+    /// <summary>Tools that open as a tab beside the editors.</summary>
+    private static readonly string[] Beside = ["Lights", "ExportMod", "EffectMod", "Motions", "ReplaceSkill", "ModelSwap"];
+
+    /// <summary>The dock at a place; a workspace without that place has the nearest one instead.</summary>
+    private uint NodeAt( Place place ) => place switch {
+        Place.Left => Now.Left != 0 ? Now.Left : Now.Right,
+        Place.LeftLow => Now.LeftLow != 0 ? Now.LeftLow : NodeAt( Place.Bottom ),
+        Place.Right => Now.Right,
+        Place.Bottom => Now.Bottom != 0 ? Now.Bottom : Now.Center,
+        _ => Now.Center,
+    };
+
+    private uint DockOf( string title ) {
         // The pose timeline under the preview; when that panel has gone (nothing left in it), it is made again
-        PoseTimeline.Title => Gui.Redock.Contains( title ) ? Below() : Now.Bottom,
-        SlotFxWindow.Title => Now.Right,
-        _ when title.EndsWith( "###Lights" ) => Now.Workspace == 2 && Now.Left != 0 ? Now.Left : Now.Right,
-        _ when title.EndsWith( "###ExportMod" ) || title.EndsWith( "###EffectMod" ) || title.EndsWith( "###Motions" ) || title.EndsWith( "###ReplaceSkill" ) || title.EndsWith( "###ModelSwap" ) => Now.Right,
-        _ => 0,
-    } );
+        if( title == PoseTimeline.Title && Gui.Redock.Contains( title ) ) return Below();
+        return PlaceOf( title ) is { } place ? Exists( NodeAt( place ) ) : 0;
+    }
 
     /// <summary>The panel under the preview, split off the preview again if it closed.</summary>
     private uint Below() {
-        if( Place( Now.Bottom ) != 0 ) return Now.Bottom;
-        if( Place( Now.Center ) == 0 ) return 0;
+        if( Exists( Now.Bottom ) != 0 ) return Now.Bottom;
+        if( Exists( Now.Center ) == 0 ) return 0;
         uint below, above;
-        var space = Workspaces[Math.Clamp( Now.Workspace, 0, Workspaces.Length - 1 )];
-        ImGuiP.DockBuilderSplitNode( Now.Center, ImGuiDir.Down, Math.Max( 0.3f, space.Bottom * 0.7f ), &below, &above );
+        ImGuiP.DockBuilderSplitNode( Now.Center, ImGuiDir.Down, Math.Max( 0.3f, SharesNow.Bottom * 0.7f ), &below, &above );
         ImGuiP.DockBuilderGetNode( below ).LocalFlags |= ( ImGuiDockNodeFlags )( 1 << 14 | 1 << 15 );
         (Now.Bottom, Now.Center) = (below, above);
         ImGuiP.DockBuilderFinish( below );
@@ -163,6 +205,7 @@ internal sealed unsafe class Workbench {
 
         var viewport = ImGui.GetMainViewport();
         var size = viewport.WorkSize - new Vector2( 0, statusBar );
+        Size = size;
         ImGui.SetNextWindowViewport( viewport.ID );
         ImGui.SetNextWindowPos( viewport.WorkPos );
         ImGui.SetNextWindowSize( size );
@@ -179,71 +222,112 @@ internal sealed unsafe class Workbench {
         if( !string.IsNullOrEmpty( FrontNext ) ) { Front( FrontNext ); FrontNext = null; }
     }
 
+    private Vector2 Size;
+    private Shares SharesNow {
+        get {
+            var space = Workspace.At( Now.Workspace );
+            var usual = NewLayout ? space.Layout : space.OldLayout;
+            return Now.Kept.GetValueOrDefault( $"{Now.Workspace}" ) is { } kept ? new( usual.Left > 0 ? kept.Left : 0, usual.LeftLow > 0 ? kept.LeftLow : 0, kept.Right, usual.Bottom > 0 ? kept.Bottom : 0, usual.WideBottom ) : usual;
+        }
+    }
+
+    /// <summary>Every panel that has a place, as it is named.</summary>
+    private static IEnumerable<string> Panels() => new[] { OutlinerWindow.Title, PoseWindow.Title, EffectShelf.Title, PreviewWindow.Title, TexViewer.Title, PackWindow.Title, SlotFxWindow.Title, NodeGraphWindow.Title, TimelineWindow.Title, CurvesWindow.Title, ArrangeWindow.Title, PoseTimeline.Title }
+        .Concat( Beside.Select( id => "###" + id ) );
+    private static IEnumerable<string> Editors() => HostUi.Managers().Select( m => m.WindowName ).Concat( Plugin.TextureManager is { } textures ? [textures.WindowName] : [] );
+
     private void Build( uint root, Vector2 size ) {
         ImGuiP.DockBuilderRemoveNode( root );
         ImGuiP.DockBuilderAddNode( root, ( ImGuiDockNodeFlags )( 1 << 10 ) ); // a dock space
         ImGuiP.DockBuilderSetNodeSize( root, size );
-        uint left = 0, right = 0, bottom = 0, rest = root;
-        var space = Workspaces[Math.Clamp( Now.Workspace, 0, Workspaces.Length - 1 )];
-        var editors = space.Editors > 0 ? space.Editors : Math.Clamp( 520 * Scale / size.X, 0.27f, 0.38f );
-        if( space.FullBottom ) {
-            // True After Effects layout: full-width bottom timeline across the entire window width.
-            if( space.Bottom > 0 ) ImGuiP.DockBuilderSplitNode( rest, ImGuiDir.Down, space.Bottom, &bottom, &rest );
-            ImGuiP.DockBuilderSplitNode( rest, ImGuiDir.Right, editors, &right, &rest );
-            if( space.Left > 0 ) ImGuiP.DockBuilderSplitNode( rest, ImGuiDir.Left, space.Left / ( 1 - editors ), &left, &rest );
-        }
-        else {
-            ImGuiP.DockBuilderSplitNode( rest, ImGuiDir.Right, editors, &right, &rest );
-            if( space.Left > 0 ) ImGuiP.DockBuilderSplitNode( rest, ImGuiDir.Left, space.Left / ( 1 - editors ), &left, &rest );
-            if( space.Bottom > 0 ) ImGuiP.DockBuilderSplitNode( rest, ImGuiDir.Down, space.Bottom, &bottom, &rest );
-        }
-        FrontNext = space.Front;
-        (Now.Left, Now.Center, Now.Right, Now.Bottom) = (left, rest, right, bottom);
-        // Windows that were open before go back to their places too.
-        var leftOrRight = left != 0 ? left : right;
-        var bottomOrRest = bottom != 0 ? bottom : rest;
-        ImGuiP.DockBuilderDockWindow( Gui.Window( OutlinerWindow.Title ), leftOrRight );
-        ImGuiP.DockBuilderDockWindow( Gui.Window( PoseWindow.Title ), leftOrRight );
-        ImGuiP.DockBuilderDockWindow( Gui.Window( PreviewWindow.Title ), rest );
-        ImGuiP.DockBuilderDockWindow( Gui.Window( TexViewer.Title ), rest );
-        ImGuiP.DockBuilderDockWindow( Gui.Window( PackWindow.Title ), rest );
-        ImGuiP.DockBuilderDockWindow( Gui.Window( SlotFxWindow.Title ), right );
-        foreach( var title in new[] { NodeGraphWindow.Title, TimelineWindow.Title, CurvesWindow.Title, ArrangeWindow.Title, PresetsWindow.Title, PoseTimeline.Title } ) ImGuiP.DockBuilderDockWindow( Gui.Window( title ), bottomOrRest );
-        foreach( var manager in HostUi.Managers() ) ImGuiP.DockBuilderDockWindow( Gui.Window( manager.WindowName ), right );
-        if( Plugin.TextureManager != null ) ImGuiP.DockBuilderDockWindow( Gui.Window( Plugin.TextureManager.WindowName ), right );
-        ImGuiP.DockBuilderDockWindow( "###Lights@docked", Now.Workspace == 2 && left != 0 ? left : right );
-        foreach( var id in new[] { "ExportMod", "EffectMod", "Motions", "ReplaceSkill", "ModelSwap" } ) ImGuiP.DockBuilderDockWindow( $"###{id}@docked", right );
+        uint left = 0, low = 0, right = 0, bottom = 0, rest = root;
+        var shares = SharesNow;
+        // On a small screen the columns keep the width their contents need, and the preview gives way
+        float Column( float share, float least ) => share <= 0 ? 0 : Math.Clamp( share, Math.Min( least * Scale / size.X, 0.4f ), 0.6f );
+        var (leftShare, rightShare) = (Column( shares.Left, 240 ), Column( shares.Right, 370 ));
+        if( shares.WideBottom && shares.Bottom > 0 ) ImGuiP.DockBuilderSplitNode( rest, ImGuiDir.Down, shares.Bottom, &bottom, &rest );
+        ImGuiP.DockBuilderSplitNode( rest, ImGuiDir.Right, rightShare, &right, &rest );
+        if( leftShare > 0 ) ImGuiP.DockBuilderSplitNode( rest, ImGuiDir.Left, leftShare / ( 1 - rightShare ), &left, &rest );
+        if( leftShare > 0 && shares.LeftLow > 0 ) ImGuiP.DockBuilderSplitNode( left, ImGuiDir.Down, shares.LeftLow, &low, &left );
+        if( !shares.WideBottom && shares.Bottom > 0 ) ImGuiP.DockBuilderSplitNode( rest, ImGuiDir.Down, shares.Bottom, &bottom, &rest );
+        Built = new( leftShare, shares.LeftLow, rightShare, shares.Bottom );
+        FrontNext = Workspace.At( Now.Workspace ).Front;
+        (Now.Left, Now.LeftLow, Now.Center, Now.Right, Now.Bottom) = (left, low, rest, right, bottom);
+        // Windows that were open before go back to their places too, or to where the user has them in this workspace
+        var moved = Now.Kept.GetValueOrDefault( $"{Now.Workspace}" )?.Places ?? [];
+        foreach( var title in Panels() ) ImGuiP.DockBuilderDockWindow( Gui.Window( title ), NodeAt( moved.TryGetValue( IdOf( title ), out var place ) ? place : PlaceOf( title )!.Value ) );
+        foreach( var title in Editors() ) ImGuiP.DockBuilderDockWindow( Gui.Window( title ), NodeAt( moved.GetValueOrDefault( IdOf( title ), Place.Right ) ) );
         ImGuiP.DockBuilderFinish( root );
         // Tabs have their own close buttons.
-        foreach( var id in new[] { left, rest, right, bottom } ) if( id != 0 ) ImGuiP.DockBuilderGetNode( id ).LocalFlags |= ( ImGuiDockNodeFlags )( 1 << 14 | 1 << 15 );
+        foreach( var id in new[] { left, low, rest, right, bottom } ) if( id != 0 ) ImGuiP.DockBuilderGetNode( id ).LocalFlags |= ( ImGuiDockNodeFlags )( 1 << 14 | 1 << 15 );
         Save();
     }
 
-    public int Workspace => Now.Workspace;
+    private static string IdOf( string title ) => title[( title.LastIndexOf( "###" ) is var at and >= 0 ? at + 3 : 0 )..];
+
+    private Shares Built; // as the panels were last laid out
+    /// <summary>Remembers how the user has arranged the workspace that is being left: how wide each place is, and panels put elsewhere.</summary>
+    private void Keep() {
+        if( Size.X <= 0 || Rebuild || Exists( Now.Center ) == 0 || Exists( Now.Right ) == 0 ) return;
+        Vector2 SizeOf( uint node ) => Exists( node ) != 0 ? ImGuiP.DockBuilderGetNode( node ).Size : Vector2.Zero;
+        var usual = SharesNow;
+        // Only what was dragged: dividers and least widths make a panel a little different from its share, and that must not add up
+        float Share( uint node, float size, float whole, float before, float built ) => Exists( node ) != 0 && size > 0 && whole > 0 && MathF.Abs( size / whole - built ) > 0.01f ? Math.Clamp( size / whole, 0.05f, 0.8f ) : before;
+        var (left, low, right, bottom) = (SizeOf( Now.Left ), SizeOf( Now.LeftLow ), SizeOf( Now.Right ), SizeOf( Now.Bottom ));
+        var kept = new Kept {
+            Left = Share( Now.Left, left.X, Size.X, usual.Left, Built.Left ),
+            LeftLow = Share( Now.LeftLow, low.Y, left.Y + low.Y, usual.LeftLow, Built.LeftLow ),
+            Right = Share( Now.Right, right.X, Size.X, usual.Right, Built.Right ),
+            Bottom = Share( Now.Bottom, bottom.Y, Size.Y, usual.Bottom, Built.Bottom ),
+        };
+        foreach( var (title, home) in Panels().Select( t => (t, PlaceOf( t )!.Value) ).Concat( Editors().Select( t => (t, Place.Right) ) ) ) {
+            var window = ImGuiP.FindWindowByName( Gui.Window( title ) );
+            if( window.Handle == null || window.DockId == 0 || window.DockId == NodeAt( home ) ) continue;
+            foreach( var place in Enum.GetValues<Place>() ) if( NodeAt( place ) == window.DockId ) { kept.Places[IdOf( title )] = place; break; }
+        }
+        Now.Kept[$"{Now.Workspace}"] = kept;
+    }
+
+    public int Current => Now.Workspace;
+
+    /// <summary>Called with the workspace being left and the one that is coming.</summary>
+    public Action<int, int> Leaving = ( _, _ ) => { };
 
     /// <summary>Lays the panels out for another workspace and switches to its dedicated UI panel set.</summary>
     public void UseWorkspace( int index ) {
-        Now.Workspace = Math.Clamp( index, 0, Workspaces.Length - 1 );
-        Rebuild = true;
+        index = Math.Clamp( index, 0, Workspace.All.Length - 1 );
+        if( index != Now.Workspace ) {
+            Leaving( Now.Workspace, index );
+            Keep();
+            Now.Workspace = index;
+            Rebuild = true;
+        }
         Save();
         OnModeChanged( Now.Workspace );
     }
 
-    /// <summary>The AE-style task mode pills in the top menu bar.</summary>
-    public void DrawSwitcher() {
+    // ===== The switcher in the top bar =====
+
+    /// <summary>Names in full, short names, or only the name of the one in use.</summary>
+    public enum Words { Full, Short, Icons }
+
+    private string Text( int i, Words words ) => $"{Workspace.All[i].Icon.ToIconString()}" + ( words == Words.Full ? " " + Gui.T( Workspace.All[i].Name ) : words == Words.Short || i == Now.Workspace ? " " + Gui.T( Workspace.All[i].Short ) : "" );
+    public float SwitcherWidth( Words words ) => Enumerable.Range( 0, Workspace.All.Length ).Sum( i => ImGui.CalcTextSize( Text( i, words ) ).X + 18 * Scale ) + 3 * Scale * ( Workspace.All.Length - 1 );
+
+    public void DrawSwitcher( Words words = Words.Full ) {
         if( !Now.Modern ) return;
         ImGui.PushStyleVar( ImGuiStyleVar.FrameRounding, 4 * Scale );
         ImGui.PushStyleVar( ImGuiStyleVar.FramePadding, new Vector2( 9, 2 ) * Scale );
-        for( var i = 0; i < Workspaces.Length; i++ ) {
+        for( var i = 0; i < Workspace.All.Length; i++ ) {
             var on = i == Now.Workspace;
             ImGui.PushStyleColor( ImGuiCol.Button, on ? Gui.Accent : Gui.AeViewportBg );
             ImGui.PushStyleColor( ImGuiCol.ButtonHovered, on ? Gui.AeBlueActive : Gui.AeCardBg );
             ImGui.PushStyleColor( ImGuiCol.ButtonActive, Gui.AeBlueActive );
             ImGui.PushStyleColor( ImGuiCol.Text, on ? new Vector4( 1, 1, 1, 1 ) : new Vector4( 0.70f, 0.70f, 0.70f, 1 ) );
-            if( ImGui.Button( $"{Workspaces[i].Icon.ToIconString()} {Gui.T( Workspaces[i].Name )}###space{i}" ) ) UseWorkspace( i );
+            if( ImGui.Button( $"{Text( i, words )}###space{i}" ) ) UseWorkspace( i );
             ImGui.PopStyleColor( 4 );
-            if( ImGui.IsItemHovered() ) Gui.SetTooltip( Workspaces[i].Tip );
-            if( i + 1 < Workspaces.Length ) ImGui.SameLine( 0, 3 * Scale );
+            if( ImGui.IsItemHovered() ) Gui.SetTooltip( Gui.T( Workspace.All[i].Name ) + "\n" + Gui.T( Workspace.All[i].Tip ) );
+            if( i + 1 < Workspace.All.Length ) ImGui.SameLine( 0, 3 * Scale );
         }
         ImGui.PopStyleVar( 2 );
     }
@@ -252,8 +336,13 @@ internal sealed unsafe class Workbench {
         if( Gui.MenuItem( "停靠界面（新）¦Docked interface (new)", "", Now.Modern ) ) Switch( true );
         if( Gui.MenuItem( "经典界面¦Classic interface", "", !Now.Modern ) ) Switch( false );
         if( Now.Modern && Gui.MenuItem( "恢复默认布局¦Reset layout" ) ) ResetLayout();
+        if( Now.Modern && Gui.BeginMenu( "布局¦Layout" ) ) {
+            if( Gui.MenuItem( "新布局¦New layout", "", NewLayout ) && !NewLayout ) UseLayout( true );
+            if( Gui.MenuItem( "原来的布局¦Layout of before", "", !NewLayout ) && NewLayout ) UseLayout( false );
+            ImGui.EndMenu();
+        }
         if( Now.Modern && Gui.BeginMenu( "工作区¦Workspace" ) ) {
-            for( var i = 0; i < Workspaces.Length; i++ ) if( Gui.MenuItem( Workspaces[i].Name, "", i == Now.Workspace ) ) UseWorkspace( i );
+            for( var i = 0; i < Workspace.All.Length; i++ ) if( Gui.MenuItem( Workspace.All[i].Name, "", i == Now.Workspace ) ) UseWorkspace( i );
             ImGui.EndMenu();
         }
         if( Now.Modern && Gui.MenuItem( "弹出窗口用独立窗口¦Separate windows for pickers", "", Now.Separate ) ) {

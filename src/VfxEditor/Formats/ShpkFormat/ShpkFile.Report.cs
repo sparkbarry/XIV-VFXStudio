@@ -18,6 +18,57 @@ namespace VfxEditor.Formats.ShpkFormat {
             return [.. Encoding.UTF8.GetString( data ).Split( '\0' ).Where( s => s.Length > 0 ).Distinct()];
         }
 
+        /// <summary>For each material key, the values its programs are for.</summary>
+        public List<uint>[] MaterialKeyValues() {
+            var from = SystemKeys.Count + SceneKeys.Count;
+            var found = MaterialKeys.Select( _ => new HashSet<uint>() ).ToArray();
+            foreach( var node in Nodes ) {
+                var values = node.KeyValues;
+                for( var i = 0; i < found.Length; i++ ) found[i].Add( values[from + i] );
+            }
+            return [.. found.Select( f => f.ToList() )];
+        }
+
+        /// <summary>
+        /// The vertex data that whatever is drawn of a skinned model with these material keys reads, such as TEXCOORD0: what every
+        /// node for the keys has in common. Empty when the package has no such node.
+        /// </summary>
+        public HashSet<string> VertexInputs( IReadOnlyDictionary<uint, uint> material ) {
+            var from = SystemKeys.Count + SceneKeys.Count;
+            var wanted = MaterialKeys.Select( k => material.TryGetValue( k.Id.Value, out var v ) ? v : k.DefaultValue.Value ).ToArray();
+            var read = new Dictionary<uint, HashSet<string>>();
+            HashSet<string> common = null;
+            foreach( var node in Nodes ) {
+                if( !node.KeyValues.Skip( from ).Take( wanted.Length ).SequenceEqual( wanted ) ) continue;
+                var all = new HashSet<string>();
+                foreach( var at in node.Passes.Select( p => p.VertexShaderIdx.Value ).Distinct() ) {
+                    if( at >= VertexShaders.Count || VertexShaders[( int )at] is var shader && ( !shader.Uses( "g_JointMatrixArray" ) || shader.Uses( "g_InstancingMatrix" ) ) ) continue;
+                    if( !read.TryGetValue( at, out var inputs ) ) read[at] = inputs = [.. Inputs( VertexShaders[( int )at].Program )];
+                    all.UnionWith( inputs );
+                }
+                if( all.Count == 0 ) continue;
+                if( common == null ) common = all;
+                else common.IntersectWith( all );
+            }
+            return common ?? [];
+        }
+
+        /// <summary>What a compiled program reads, from its input signature.</summary>
+        public static IEnumerable<string> Inputs( byte[] program ) {
+            if( program.Length < 32 || BitConverter.ToUInt32( program, 0 ) != 0x43425844 ) yield break; // DXBC
+            for( var i = 0; i < BitConverter.ToInt32( program, 28 ); i++ ) {
+                var chunk = BitConverter.ToInt32( program, 32 + i * 4 );
+                if( BitConverter.ToUInt32( program, chunk ) != 0x4E475349 ) continue; // ISGN
+                var start = chunk + 8;
+                for( var e = 0; e < BitConverter.ToInt32( program, start ); e++ ) {
+                    var at = start + 8 + e * 24;
+                    if( program[at + 21] == 0 || BitConverter.ToInt32( program, at + 8 ) != 0 ) continue; // not read, or made by the graphics card
+                    var name = start + BitConverter.ToInt32( program, at );
+                    yield return Encoding.ASCII.GetString( program, name, Array.IndexOf( program, ( byte )0, name ) - name ).ToUpperInvariant() + BitConverter.ToInt32( program, at + 4 );
+                }
+            }
+        }
+
         private const uint Blended = 0xC885BBD3, Blended2 = 0xF21A038F;
 
         /// <summary>

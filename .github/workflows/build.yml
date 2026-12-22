@@ -69,6 +69,7 @@ jobs:
           Check "compare with game screenshots" { & $vfx --game "$env:RUNNER_TEMP\no-game" game-compare $set } '(?s)new +default_weapon.*report\.html'
           Check "compare again, nothing changed" { & $vfx --game "$env:RUNNER_TEMP\no-game" game-compare $set } 'same +default_weapon'
           Check "problem report" { & $vfx --game "$env:RUNNER_TEMP\no-game" report --out "$env:RUNNER_TEMP\report.zip" } 'files\)'
+          Check "material settings and presets" { & $vfx --game "$env:RUNNER_TEMP\no-game" material check } 'presets: 0 problems'
           Check "new models from glTF" { & $vfx --game "$env:RUNNER_TEMP\no-game" model-check } 'models from glTF: 0 problems'
           Check "SlotFX mods are not damaged" { & $vfx --game "$env:RUNNER_TEMP\no-game" slotfx-check } 'stay whole: 0 problems'
           if ($failed -gt 0) { throw "$failed check(s) failed" }

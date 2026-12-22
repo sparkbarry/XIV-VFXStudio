@@ -16,6 +16,14 @@ internal static class Body {
             ($"j_asi_a_{side}", "j_kosi", new( 0.09f * x, 0.92f, 0 )), ($"j_asi_c_{side}", $"j_asi_a_{side}", new( 0.1f * x, 0.5f, 0.02f )),
             ($"j_asi_d_{side}", $"j_asi_c_{side}", new( 0.1f * x, 0.09f, -0.02f )), ($"j_asi_e_{side}", $"j_asi_d_{side}", new( 0.11f * x, 0.02f, 0.11f )),
         ] );
+        // Fingers along the lowered hand, the index in front, a little curled as the game's are; the thumb in front of them
+        foreach( var (side, x) in new[] { ("l", 1f), ("r", -1f) } ) {
+            var wrist = new Vector3( 0.5f * x, 1.04f, 0.02f );
+            foreach( var (finger, z) in new[] { ("hito", 0.03f), ("naka", 0.01f), ("kusu", -0.01f), ("ko", -0.03f) } ) bones.AddRange( [
+                ($"j_{finger}_a_{side}", $"j_te_{side}", wrist + new Vector3( 0.06f * x, -0.06f, z )), ($"j_{finger}_b_{side}", $"j_{finger}_a_{side}", wrist + new Vector3( 0.08f * x, -0.09f, z )),
+            ] );
+            bones.AddRange( [($"j_oya_a_{side}", $"j_te_{side}", wrist + new Vector3( 0.01f * x, -0.03f, 0.03f )), ($"j_oya_b_{side}", $"j_oya_a_{side}", wrist + new Vector3( 0.02f * x, -0.06f, 0.05f ))] );
+        }
         var names = bones.Select( b => b.Name ).ToArray();
         var parents = bones.Select( b => Array.IndexOf( names, b.Parent ) ).ToArray();
         // A turn of its own for every bone but the root

@@ -11,6 +11,7 @@ namespace VfxEditor.Standalone.Preview {
     /// Reads a BVH motion (what mocap tools such as RGBMoCap, Rokoko or Mixamo give) and puts it on the game skeleton as
     /// keys of the pose layer: each body bone turns as the matching joint does, the hips also move. The rest poses may
     /// differ (a T pose against the game's A pose): a limb's turn is measured from its own rest, then laid over the game's.
+    /// Bodies of other proportions are fitted by <see cref="MotionFit"/>, so the feet stay on the ground.
     /// </summary>
     public static class BvhImport {
         public sealed class Joint {
@@ -131,6 +132,16 @@ namespace VfxEditor.Standalone.Preview {
             return (turns, places);
         }
 
+        /// <summary>The same between two frames: files of another rate than the game's 30 a second go on evenly.</summary>
+        private static (Quaternion[] Turns, Vector3[] Places) Between( Motion motion, float at ) {
+            at = Math.Clamp( at, 0, motion.Frames.Count - 1 );
+            var (from, part) = (( int )at, at - ( int )at);
+            // As good as on a frame (BVH rounds its frame time)
+            if( part < 0.01f || part > 0.99f ) return World( motion, motion.Frames[( int )MathF.Round( at )] );
+            var (a, b) = (World( motion, motion.Frames[from] ), World( motion, motion.Frames[from + 1] ));
+            return ([.. a.Turns.Zip( b.Turns, ( x, y ) => Quaternion.Slerp( x, y, part ) )], [.. a.Places.Zip( b.Places, ( x, y ) => Vector3.Lerp( x, y, part ) )]);
+        }
+
         // ===== Names =====
 
         /// <summary>The game's body bones and the joint names mocap tools give them (lower case, without separators).</summary>
@@ -181,20 +192,15 @@ namespace VfxEditor.Standalone.Preview {
                     if( found >= 0 && !result.ContainsValue( found ) ) result[side] = found;
                 }
             }
+            // Three spine joints counted from nothing (Mixamo: Spine, Spine1, Spine2) are the game's three
+            if( !result.ContainsKey( "j_sebo_c" ) && names.IndexOf( "spine" ) is >= 0 and var low && names.IndexOf( "spine1" ) is >= 0 and var middle && names.IndexOf( "spine2" ) is >= 0 and var high )
+                (result["j_sebo_a"], result["j_sebo_b"], result["j_sebo_c"]) = (low, middle, high);
             // The hips are the first joint when no name says so
             if( !result.ContainsKey( "j_kosi" ) && motion.Joints.Count > 0 ) result["j_kosi"] = 0;
             return result;
         }
 
         // ===== Onto the game skeleton =====
-
-        /// <summary>The game bone a limb's direction is measured to, for matching rest poses.</summary>
-        private static readonly Dictionary<string, string> Towards = new() {
-            ["j_sako_l"] = "j_ude_a_l", ["j_ude_a_l"] = "j_ude_b_l", ["j_ude_b_l"] = "j_te_l",
-            ["j_sako_r"] = "j_ude_a_r", ["j_ude_a_r"] = "j_ude_b_r", ["j_ude_b_r"] = "j_te_r",
-            ["j_asi_a_l"] = "j_asi_c_l", ["j_asi_c_l"] = "j_asi_d_l", ["j_asi_d_l"] = "j_asi_e_l",
-            ["j_asi_a_r"] = "j_asi_c_r", ["j_asi_c_r"] = "j_asi_d_r", ["j_asi_d_r"] = "j_asi_e_r",
-        };
 
         private static Quaternion Rot( Matrix4x4 m ) {
             Matrix4x4.Decompose( m, out _, out var r, out _ );
@@ -236,16 +242,9 @@ namespace VfxEditor.Standalone.Preview {
             var back = Quaternion.Inverse( space );
             Vector3 ToGame( Vector3 v ) => Vector3.Transform( v, space );
 
-            // Where the rests differ (T pose against A pose): the turn taking the game's limb onto the file's
-            var fix = new Dictionary<string, Quaternion>();
-            foreach( var (bone, joint) in match ) {
-                fix[bone] = Quaternion.Identity;
-                if( !Towards.TryGetValue( bone, out var next ) || !match.TryGetValue( next, out var nextJoint ) ) continue;
-                var fileDirection = ToGame( restPlaces[nextJoint] - restPlaces[joint] );
-                var gameDirection = game[skeleton.IndexOf( next )].Translation - game[skeleton.IndexOf( bone )].Translation;
-                fix[bone] = PoseIk.FromTo( gameDirection, fileDirection );
-            }
-            // How big the file's people are against the game's: hip height
+            var fix = MotionFit.RestFixes( match, skeleton, [.. restPlaces.Select( ToGame )] );
+            var fit = MotionFit.For( motion, match, skeleton, f => [.. ( f is { } n ? World( motion, motion.Frames[n] ).Places : restPlaces ).Select( ToGame )] );
+            // Without legs to go by: how big the file's people are against the game's, by hip height
             var hipsJoint = match["j_kosi"];
             var fileHips = MathF.Abs( ToGame( restPlaces[hipsJoint] ).Y );
             var gameHips = game[skeleton.IndexOf( "j_kosi" )].Translation.Y;
@@ -261,32 +260,28 @@ namespace VfxEditor.Standalone.Preview {
             foreach( var bone in order ) driven[skeleton.IndexOf( bone )] = bone;
             var worldTurn = new Quaternion[skeleton.Count];
             for( var f = 0; f < frames; f++ ) {
-                // The file's frame nearest this game frame
-                var at = Math.Min( motion.Frames.Count - 1, ( int )MathF.Round( f / 30f / Math.Max( motion.FrameTime, 1e-4f ) ) );
-                var (turns, places) = World( motion, motion.Frames[at] );
+                var (turns, places) = Between( motion, f / 30f / Math.Max( motion.FrameTime, 1e-4f ) );
                 // Bones come after their parents: each one's world turn from its parent's, as the frame is put together
                 for( var i = 0; i < skeleton.Count; i++ ) {
                     var parent = skeleton.Parents[i] >= 0 ? worldTurn[skeleton.Parents[i]] : Quaternion.Identity;
                     if( driven[i] is not { } bone ) { worldTurn[i] = Quaternion.Normalize( parent * restLocal[i].Rotation ); continue; }
-                    var joint = match[bone];
                     // How far the joint has turned from its rest, in the game's space
+                    var joint = match[bone];
                     var turned = Quaternion.Normalize( space * ( turns[joint] * Quaternion.Inverse( restTurns[joint] ) ) * back );
-                    var wanted = Quaternion.Normalize( turned * fix[bone] * Rot( game[i] ) );
-                    var rotation = Quaternion.Normalize( Quaternion.Inverse( parent ) * wanted );
-                    worldTurn[i] = Quaternion.Normalize( parent * rotation );
-                    var hipsMove = bone == "j_kosi" && moveHips && carrier == hipsAt;
-                    var move = Vector3.Zero;
-                    if( hipsMove ) move = Vector3.Transform( ToGame( places[joint] - firstFrame.Places[joint] ) * scale, Quaternion.Inverse( parent ) );
-                    var change = PoseTools.ChangeFor( restLocal[i], rotation, restLocal[i].Translation + move, Vector3.Zero );
+                    worldTurn[i] = Quaternion.Normalize( turned * fix[bone] * Rot( game[i] ) );
+                }
+                // The legs bent so the feet are where the file's are, and how far the whole body goes
+                var travel = fit?.Fit( [.. places.Select( ToGame )], worldTurn, moveHips ) ?? ToGame( places[hipsJoint] - firstFrame.Places[hipsJoint] ) * scale;
+                var move = Vector3.Transform( travel, Quaternion.Inverse( skeleton.Parents[carrier] >= 0 ? worldTurn[skeleton.Parents[carrier]] : Quaternion.Identity ) );
+                for( var i = 0; i < skeleton.Count; i++ ) {
+                    var parent = skeleton.Parents[i] >= 0 ? worldTurn[skeleton.Parents[i]] : Quaternion.Identity;
+                    if( driven[i] is not { } bone ) { worldTurn[i] = Quaternion.Normalize( parent * restLocal[i].Rotation ); continue; } // hangs off a leg that was bent
+                    var hipsMove = moveHips && i == carrier;
+                    var change = PoseTools.ChangeFor( restLocal[i], Quaternion.Normalize( Quaternion.Inverse( parent ) * worldTurn[i] ), restLocal[i].Translation + ( hipsMove ? move : Vector3.Zero ), Vector3.Zero );
                     PoseLayer.Set( bone, start + f, change, true, PoseLayer.TurnKey | ( hipsMove ? PoseLayer.MoveKey : 0 ) );
                 }
-                if( moveHips && carrier != hipsAt ) {
-                    // The whole body moves (the spine hangs off n_hara, beside the hips, in the game): as the file's hips do, scaled
-                    var joint = match["j_kosi"];
-                    var parent = skeleton.Parents[carrier] >= 0 ? Rot( game[skeleton.Parents[carrier]] ) : Quaternion.Identity;
-                    var move = Vector3.Transform( ToGame( places[joint] - firstFrame.Places[joint] ) * scale, Quaternion.Inverse( parent ) );
-                    PoseLayer.Set( skeleton.Names[carrier], start + f, new PoseLayer.Change( Vector3.Zero, move, Vector3.Zero ), true, PoseLayer.MoveKey );
-                }
+                // The whole body moves by n_hara when the spine hangs off it, beside the hips
+                if( moveHips && carrier != hipsAt ) PoseLayer.Set( skeleton.Names[carrier], start + f, new PoseLayer.Change( Vector3.Zero, move, Vector3.Zero ), true, PoseLayer.MoveKey );
             }
             if( moveHips && carrier != hipsAt ) order.Add( skeleton.Names[carrier] );
             // Straight lines between every frame's keys

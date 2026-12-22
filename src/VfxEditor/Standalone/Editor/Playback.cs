@@ -171,6 +171,9 @@ namespace VfxEditor.Standalone {
             if( ImGui.IsItemHovered() ) Gui.SetTooltip( Seconds ? "时间按秒显示，点一下改成帧（文件里存的是帧，1 秒 = 30 帧）¦Times in seconds; click for frames (30 frames to a second)" : "时间按帧显示，点一下改成秒（1 秒 = 30 帧）¦Times in frames; click for seconds (30 frames to a second)" );
         }
 
+        /// <summary>The host's own controls beside the play button (speed, sound, triggers), each ending with SameLine.</summary>
+        public static Action Tools { get; set; }
+
         /// <summary>The preview's controls and time, for use beside what is being edited.</summary>
         public static void DrawBar() {
             if( Wide || Host is not { } host ) return; // a panel has it at its top
@@ -189,6 +192,7 @@ namespace VfxEditor.Standalone {
             ImGui.SameLine();
             DrawUnitSwitch();
             ImGui.SameLine();
+            Tools?.Invoke();
             var frame = host.Frame;
             ImGui.SetNextItemWidth( -1 );
             var shown = Seconds ? $"{frame / PerSecond:0.00} 秒（帧 %d）¦{frame / PerSecond:0.00} s (frame %d)" : "帧 %d¦frame %d";

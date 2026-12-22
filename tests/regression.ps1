@@ -1,11 +1,11 @@
 # Regression check: builds everything, round-trips the bundled game path lists through the parsers,
 # and runs the MCP end-to-end smoke test. Needs the game install (auto-detected from XIVLauncher/XIVLauncherCN).
 # Everything runs by default. -Only runs the named parts, so that they can run side by side after one build (-NoBuild):
-# common_vfx common_tmb common_shpk common_uld circle pose solo ring template fields pack swap local shader model mcp
+# common_vfx common_tmb common_shpk common_uld circle pose solo ring template preset fields pack swap local shader model material mcp
 param([string[]]$Only = @(), [switch]$NoBuild)
 $ErrorActionPreference = 'Stop'
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
-$parts = 'common_vfx', 'common_tmb', 'common_shpk', 'common_uld', 'circle', 'pose', 'solo', 'ring', 'template', 'preset', 'fields', 'pack', 'swap', 'local', 'shader', 'model', 'mcp'
+$parts = 'common_vfx', 'common_tmb', 'common_shpk', 'common_uld', 'circle', 'pose', 'solo', 'ring', 'template', 'preset', 'fields', 'pack', 'swap', 'local', 'shader', 'model', 'material', 'mcp'
 foreach ($name in $Only) { if ($parts -notcontains $name) { throw "no such part: $name" } }
 function Test-Part([string]$name) { $Only.Count -eq 0 -or $Only -contains $name }
 $root = Split-Path $PSScriptRoot -Parent
@@ -98,6 +98,15 @@ if (Test-Part 'local') {
     Write-Host '== files of one''s own'
     & $vfx local-check body,head,ring,weapon,minion,mount 2 | Select-Object -Last 3
     if ($LASTEXITCODE -ne 0) { throw 'local-check failed' }
+}
+if (Test-Part 'material') {
+    Write-Host '== material settings and presets'
+    & $vfx material check | Select-String '^FAIL|problems$'
+    if ($LASTEXITCODE -ne 0) { throw 'material check failed' }
+    # The game's own packages: every constant is listed, and a material opens with them
+    $out = & $vfx material 'chara/equipment/e0100/material/v0001/mt_c0101e0100_top_a.mtrl' --show all
+    if ($LASTEXITCODE -ne 0 -or -not ($out | Select-String '^constants: ([1-9]\d*) of \1$')) { $out | Select-Object -First 5; throw 'a material of the game does not list its constants' }
+    $out | Select-Object -First 2
 }
 if (Test-Part 'model') {
     Write-Host '== new models from glTF'

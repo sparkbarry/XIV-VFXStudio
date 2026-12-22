@@ -150,8 +150,8 @@ public sealed class McpTools( EditorSession session ) {
     public string ExportAnimation( [Description( ".pap: game path or file" )] string path, [Description( ".glb or .gltf to write" )] string output, [Description( "Default: the first body clip" )] string clip = "", bool overwrite = false ) => Out( session.ExportAnimation( path, clip, output, overwrite ) );
 
     [McpServerTool( Name = "vfx_import_animation", Destructive = true, OpenWorld = false )]
-    [Description( "Replace an animation with one from a glTF file (bones matched by name). Without output it stands in for the game's file: previews show it and vfx_export_mod includes it / 从 glTF 导入动作" )]
-    public string ImportAnimation( [Description( ".pap whose clip is replaced" )] string path, [Description( "glTF file" )] string file, string clip = "", [Description( "Animation in the file; default: one named like the clip, or the first" )] string animation = "",
+    [Description( "Replace an animation with one from a glTF file (bones matched by name), or a BVH / VMD / FBX from another skeleton (Mixamo, Unity humanoid, MMD names; retargeted). Without output it stands in for the game's file: previews show it and vfx_export_mod includes it / 从 glTF 导入动作" )]
+    public string ImportAnimation( [Description( ".pap whose clip is replaced" )] string path, [Description( "glTF, BVH, VMD or FBX file" )] string file, string clip = "", [Description( "Animation in the file; default: one named like the clip, or the first" )] string animation = "",
         [Description( "Write a .pap here instead" )] string output = "", [Description( "Also adapt it for the other races that have their own file" )] bool otherRaces = true, bool overwrite = false ) => Out( session.ImportAnimation( path, clip, file, animation, output, otherRaces, overwrite ) );
 
     [McpServerTool( Name = "vfx_export_skeleton", Destructive = true, OpenWorld = false )]
@@ -183,6 +183,37 @@ public sealed class McpTools( EditorSession session ) {
         catch( ArgumentException e ) { return Out( VfxEditor.Automation.Wire.Error( "invalid_argument", e.Message ) ); }
         return Out( session.MakeTemplate( template, options ) );
     }
+
+    // ----- materials -----
+
+    [McpServerTool( Name = "vfx_material", ReadOnly = true, Idempotent = true, OpenWorld = false )]
+    [Description( "Read an open .mtrl: its shader, every constant the shader takes with its value and default, shader keys with the values they allow, and textures with missing ones marked. Constants without a confirmed meaning only have a number / 读取材质：着色器支持的全部常量（含默认值）、着色器键的可选值、贴图和缺少的贴图；用途没确认的常量只有编号" )]
+    public string Material( string documentId,
+        [Description( "Constants to list: changed, file (written in the material), common, all" )] string show = "file",
+        [Description( "Only constants whose number, name or place has this text" )] string query = "" ) => Out( session.MaterialInfo( documentId, show, query ) );
+
+    [McpServerTool( Name = "vfx_material_set", Destructive = false, Idempotent = true, OpenWorld = false )]
+    [Description( "Change settings of an open .mtrl as one undo step. Constants are added when the file does not have them; reset takes them out again, back to the shader's default. Ids are as vfx_material lists them / 修改材质设置，合为一步撤销；reset 恢复着色器默认值" )]
+    public string MaterialSet( string documentId,
+        [Description( "Constant id -> numbers, e.g. {\"0x29AC0223\": [0.5]}" )] Dictionary<string, float[]>? constants = null,
+        [Description( "Shader key id -> value id" )] Dictionary<string, string>? keys = null,
+        [Description( "Sampler name or id -> game path of a texture" )] Dictionary<string, string>? textures = null,
+        [Description( "Constant or key ids to put back to the default, or \"all\"" )] string[]? reset = null,
+        [Description( "Another shader package, e.g. characterlegacy.shpk; the settings stay" )] string shader = "" ) => Out( session.MaterialSet( documentId, shader, constants, keys, textures, reset ) );
+
+    [McpServerTool( Name = "vfx_material_presets", ReadOnly = true, Idempotent = true, OpenWorld = false )]
+    [Description( "Material presets: cloth, leather, metal, glowing, see-through, glass, stockings, skin, hair, each taken from one of the game's own materials, and the user's own / 材质着色器预设：内置（取自游戏材质）和“我的”" )]
+    public string MaterialPresets() => Out( session.MaterialPresets() );
+
+    [McpServerTool( Name = "vfx_material_apply_preset", Destructive = false, Idempotent = true, OpenWorld = false )]
+    [Description( "Put a preset on an open .mtrl as one undo step: shader, keys, constants and sampling; texture paths and the colour table stay. Returns what changed, warnings, and textures the shader takes that the material has none for / 把预设写入材质（一步撤销），保留贴图和颜色表，并列出缺少的贴图" )]
+    public string ApplyMaterialPreset( string documentId, [Description( "Id or name from vfx_material_presets" )] string preset,
+        [Description( "Use the game's shared textures for missing ones where there are such / 用默认贴图补上" )] bool fill = false,
+        [Description( "Only say what would change / 只预览，不写入" )] bool checkOnly = false ) => Out( session.ApplyMaterialPreset( documentId, preset, fill, checkOnly ) );
+
+    [McpServerTool( Name = "vfx_material_save_preset", Destructive = false, OpenWorld = false )]
+    [Description( "Keep how an open .mtrl is set up as one of the user's own presets / 把当前材质的设置存为“我的预设”" )]
+    public string SaveMaterialPreset( string documentId, string name, [Description( "Write over a preset of the same name" )] bool replace = false ) => Out( session.SaveMaterialPreset( documentId, name, replace ) );
 
     // ----- my presets -----
 

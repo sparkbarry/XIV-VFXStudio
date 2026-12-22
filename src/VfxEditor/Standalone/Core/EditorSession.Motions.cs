@@ -64,13 +64,22 @@ namespace VfxEditor.Standalone.Core {
             return Wire.Success( new JsonObject { ["written"] = Path.GetFullPath( output ), ["clip"] = chosen.Name, ["race"] = race } );
         } );
 
-        /// <summary>Puts an animation made elsewhere in place of a clip, for every race that has its own file.</summary>
+        /// <summary>Puts an animation made elsewhere in place of a clip, for every race that has its own file: glTF with the game's bone names, or BVH / VMD / FBX from another skeleton, retargeted.</summary>
         public JsonObject ImportAnimation( string path, string clip, string file, string animation, string output, bool otherRaces, bool overwrite ) => Run( () => {
             var (pap, race) = OpenAnimation( path );
             var index = ClipOf( pap, clip );
-            var (frames, missing) = MotionGltf.Import( file, animation, race, pap, index );
+            JsonObject result;
+            if( MotionRetarget.Handles( file ) ) {
+                // Another skeleton's motion (BVH, VMD, FBX): retargeted onto the game's by joint names
+                var (count, driven, kept) = MotionRetarget.Import( file, race, pap, index );
+                result = new JsonObject { ["clip"] = pap.Clips[index].Name, ["frames"] = count, ["seconds"] = Math.Round( ( count - 1 ) / 30f, 2 ), ["retargeted"] = true,
+                    ["bonesDriven"] = driven.Count, ["drivenBones"] = new JsonArray( driven.Select( b => ( JsonNode )b ).ToArray() ), ["bonesKeptFromClip"] = kept.Count };
+            }
+            else {
+                var (frames, missing) = MotionGltf.Import( file, animation, race, pap, index );
+                result = new JsonObject { ["clip"] = pap.Clips[index].Name, ["frames"] = frames, ["seconds"] = Math.Round( ( frames - 1 ) / 30f, 2 ), ["bonesNotInFile"] = new JsonArray( missing.Take( 20 ).Select( m => ( JsonNode )m ).ToArray() ) };
+            }
             var data = pap.ToBytes();
-            var result = new JsonObject { ["clip"] = pap.Clips[index].Name, ["frames"] = frames, ["seconds"] = Math.Round( ( frames - 1 ) / 30f, 2 ), ["bonesNotInFile"] = new JsonArray( missing.Take( 20 ).Select( m => ( JsonNode )m ).ToArray() ) };
             if( !string.IsNullOrEmpty( output ) ) {
                 if( File.Exists( output ) && !overwrite ) throw new ArgumentException( $"{output} 已存在 / exists" );
                 SlotFxMod.BeforeWrite( output );

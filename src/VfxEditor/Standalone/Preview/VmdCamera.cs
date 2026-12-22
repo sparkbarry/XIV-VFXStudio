@@ -9,17 +9,17 @@ namespace VfxEditor.Standalone.Preview {
     /// <summary>
     /// Reads the camera animation of an MMD motion (.vmd) as a <see cref="CameraTrack"/>. It is in the same units and
     /// space as the dance, so it is turned over and scaled as <see cref="VmdImport"/> and <see cref="BvhImport.Apply"/> do
-    /// the body: the front (-Z) becomes +Z, and the model's hips come to the height of the character's.
+    /// the body: the front (-Z) becomes +Z, and the model's legs come to the length of the character's.
     /// </summary>
     public static class VmdCamera {
-        /// <summary>How high the hips (下半身) of <see cref="VmdImport"/>'s standard model are, in its units.</summary>
-        public const float ModelHips = 11.5f;
+        /// <summary>How long the legs (左足 to 左足首) of <see cref="VmdImport"/>'s standard model are, in its units.</summary>
+        public const float ModelLegs = 9.61f;
 
         private const int BoneKey = 111, FaceKey = 23, CameraKey = 61;
 
         /// <summary>What an MMD unit is in the game's metres on this skeleton (about 8 cm).</summary>
         public static float ScaleFor( HavokSkeleton skeleton ) =>
-            skeleton.IndexOf( "j_kosi" ) is >= 0 and var hips && skeleton.WorldMatrices()[hips].Translation.Y is > 0.01f and var height ? height / ModelHips : 0.08f;
+            MotionFit.LegLength( skeleton ) is > 0.01f and var legs ? legs / ModelLegs : 0.08f;
 
         /// <summary>Whether the file has bone keys, and camera keys (camera files usually hold no bones, dances no camera).</summary>
         public static (bool Bones, bool Camera) Holds( byte[] file ) => Sections( file ) is var (bones, _, cameras) ? (bones > 0, cameras > 0) : default;
