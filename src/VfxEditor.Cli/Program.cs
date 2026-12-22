@@ -280,7 +280,7 @@ switch( command ) {
         builder.Logging.SetMinimumLevel( LogLevel.Warning );
         builder.Services.AddSingleton<EditorSession>();
         builder.Services
-            .AddMcpServer( o => o.ServerInfo = new() { Name = "vfx-editor-standalone", Version = UpdateService.CurrentVersion } )
+            .AddMcpServer( o => (o.ServerInfo, o.ServerInstructions) = (new() { Name = "vfx-editor-standalone", Version = UpdateService.CurrentVersion }, EffectGuide.Instructions) )
             .WithStdioServerTransport()
             .WithTools<VfxEditor.Cli.McpTools>();
         await builder.Build().RunAsync();
@@ -1574,6 +1574,9 @@ switch( command ) {
         return bad == 0 && looked > 0 ? 0 : 1;
     }
     case "material": return VfxEditor.Cli.MaterialCommands.Run( argList, json );
+    case "effect-guide": return EffectCommands.Guide( rest.FirstOrDefault() ?? "" );
+    case "adjust": return EffectCommands.Adjust( rest.FirstOrDefault() ?? throw new ArgumentException( "vfx adjust <effect.avfx>" ), Option, Flag( "--overwrite" ) );
+    case "ai-check": return EffectCommands.Check( Option( "--out" ) );
     case "template-check": {
         // vfx template-check: every template, as it is and at both ends of size and length, builds without warnings, shows something, and ends
         var (checker, wrong) = (new EditorSession(), 0);

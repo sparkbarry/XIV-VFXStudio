@@ -18,18 +18,54 @@ using VFXEditor.Formats.AvfxFormat.Curve;
 namespace VfxEditor.Standalone.Core {
     /// <summary>
     /// Builds an effect from a description: a JSON file that lists meshes (glTF) with their textures, colours, movement and
-    /// timing in the game's terms. The Blender add-on writes it; so can an AI client. See blender/README.md for the format.
+    /// timing in the game's terms. The Blender add-on writes it; so can an AI client. See Files/effect-format.md for the format.
     /// </summary>
     public sealed partial class EditorSession {
         // A small game effect with one bound emitter and one mesh particle: every setting the description leaves out stays as the game has it.
-        private const string SpecTemplate = "vfx/monster/c0101/eff/c0101sp181c1w.avfx";
+        public const string SpecTemplate = "vfx/monster/c0101/eff/c0101sp181c1w.avfx";
+
+        /// <summary>A local .avfx to build on where there is no game, for the checks (see EffectStandIn); null everywhere else.</summary>
+        public static string SpecStandIn { get; set; }
+
+        private string LoadTemplate() => Data( Load( SpecStandIn != null && EffectMod.Resolve( SpecTemplate ) == null && !Dalamud.GameFileExists( SpecTemplate ) ? SpecStandIn : SpecTemplate ) )["id"]!.GetValue<string>();
 
         /// <summary>The result stands in for the path it replaces (previews and exports use it) and is opened as a document.</summary>
         public JsonObject ImportSpec( string path ) => Run( () => {
             var folder = Path.GetDirectoryName( Path.GetFullPath( path ) )!;
             var spec = JsonNode.Parse( File.ReadAllText( path ) ) as JsonObject ?? throw new ArgumentException( "特效描述应是 JSON 对象 / not a JSON object" );
-            return BuildSpec( spec, folder, Path.GetFileNameWithoutExtension( path ) );
+            return BuildRecipe( spec, folder, Path.GetFileNameWithoutExtension( path ), false, false );
         } );
+
+        /// <summary>
+        /// Builds an effect from a description given directly. Files it names are looked for in <paramref name="folder"/> and among the
+        /// templates' parts. A name used before replaces what was made with it.
+        /// </summary>
+        public JsonObject MakeEffect( JsonObject spec, string name = null, string replaces = null, string folder = null, bool checkOnly = false ) => Run( () => {
+            spec = ( JsonObject )spec.DeepClone();
+            if( !string.IsNullOrWhiteSpace( name ) ) spec["name"] = name;
+            if( !string.IsNullOrWhiteSpace( replaces ) ) spec["replaces"] = replaces;
+            return BuildRecipe( spec, string.IsNullOrWhiteSpace( folder ) ? null : Path.GetFullPath( folder ), "effect", checkOnly, true );
+        } );
+
+        private JsonObject BuildRecipe( JsonObject given, string folder, string fallbackName, bool checkOnly, bool strict ) {
+            EffectRecipe.Maker = recipe => MakeTexture( recipe, out _ );
+            var (spec, read) = EffectRecipe.Read( given, folder, strict );
+            JsonArray Said( IEnumerable<string> lines ) => new( [.. lines.Select( l => ( JsonNode )l )] );
+            if( read.Errors.Count > 0 ) {
+                var failed = Wire.Error( "invalid_argument", $"特效描述有 {read.Errors.Count} 处错误，没有生成 / {read.Errors.Count} mistakes in the description, nothing was made: {string.Join( "; ", read.Errors.Take( 3 ) )}" );
+                failed["data"] = new JsonObject { ["errors"] = Said( read.Errors ), ["warnings"] = Said( read.Warnings ) };
+                return failed;
+            }
+            if( checkOnly ) return Wire.Success( new JsonObject { ["elements"] = spec["elements"]!.AsArray().Count, ["errors"] = new JsonArray(), ["warnings"] = Said( read.Warnings ) } );
+            var earlier = Documents.Values.Where( d => !d.Private && d.Made ).ToList();
+            var made = BuildSpec( spec, folder ?? EffectTemplates.Folder, fallbackName );
+            if( made["data"] is not JsonObject data || made["ok"]?.GetValue<bool>() != true ) return made;
+            foreach( var warning in read.Warnings ) data["warnings"]!.AsArray().Add( warning );
+            var opened = Get( data["document"]!["id"]!.GetValue<string>() );
+            opened.Made = true;
+            foreach( var old in earlier.Where( d => d != opened && d.SourcePath == opened.SourcePath ) ) Data( Close( old.Id ) );
+            return made;
+        }
 
         private JsonObject BuildSpec( JsonObject spec, string folder, string fallbackName ) {
             if( spec["format"]?.ToString() != "ffxiv-vfx-spec" || spec["version"]?.GetValue<int>() != 1 ) throw new ArgumentException( "不认识的特效描述格式 / expected format ffxiv-vfx-spec, version 1" );
@@ -40,8 +76,8 @@ namespace VfxEditor.Standalone.Core {
             var elements = spec["elements"]?.AsArray().OfType<JsonObject>().ToList();
             if( elements is not { Count: > 0 } ) throw new ArgumentException( "没有任何元素 / no elements" );
 
-            var id = Data( Load( SpecTemplate ) )["id"]!.GetValue<string>();
-            var donor = Data( Load( SpecTemplate ) )["id"]!.GetValue<string>();
+            var id = LoadTemplate();
+            var donor = LoadTemplate();
             var textures = new Dictionary<string, string>();
             var parts = new Dictionary<string, AvfxNode>(); // models and textures that are in already
             var looks = new Dictionary<string, string>(); // effects whose materials are used, and their documents
@@ -71,6 +107,7 @@ namespace VfxEditor.Standalone.Core {
                 var main = Effect( opened["id"]!.GetValue<string>() ).Main;
                 for( var i = 0; i < elements.Count; i++ ) if( elements[i]["name"]?.ToString() is { Length: > 0 } called )
                     foreach( var node in new AvfxNode[] { main.Particles.ElementAtOrDefault( i ), main.Emitters.ElementAtOrDefault( i ) } ) if( node != null ) node.Renamed = called;
+                Begin( opened["id"]!.GetValue<string>() );
                 return Wire.Success( new JsonObject {
                     ["document"] = opened.DeepClone(), ["effect"] = target, ["elements"] = elements.Count,
                     ["textures"] = new JsonArray( textures.Values.Select( t => ( JsonNode )t ).ToArray() ), ["warnings"] = new JsonArray( issues.Select( i => ( JsonNode )i.Message ).ToArray() ),

@@ -10,9 +10,11 @@ namespace VfxEditor.Standalone.Core {
     /// </summary>
     public static class EffectRepair {
         /// <summary>Raises the child limits that would cut emitters short. One undo step; returns how many were.</summary>
-        public static int RaiseLimits( AvfxFile file ) {
+        /// <param name="write">Straight into the file, for changes that keep an undo step of their own (<see cref="EffectState"/>).</param>
+        public static int RaiseLimits( AvfxFile file, bool write = false ) {
             var low = Standalone.Preview.AvfxRuntime.Needs( file ).Where( n => n.Key.ChildLimit.IsAssigned() && n.Key.ChildLimit.Value > 0 && n.Key.ChildLimit.Value < n.Value ).ToList();
-            if( low.Count > 0 ) file.Command.ExecuteAutomation( () => { foreach( var (emitter, needed) in low ) CommandManager.Add( new VfxEditor.Parsing.ParsedSimpleCommand<int>( emitter.ChildLimit.Parsed, needed + needed / 10 + 1 ) ); } );
+            if( write ) foreach( var (emitter, needed) in low ) emitter.ChildLimit.Value = needed + needed / 10 + 1;
+            else if( low.Count > 0 ) file.Command.ExecuteAutomation( () => { foreach( var (emitter, needed) in low ) CommandManager.Add( new VfxEditor.Parsing.ParsedSimpleCommand<int>( emitter.ChildLimit.Parsed, needed + needed / 10 + 1 ) ); } );
             return low.Count;
         }
 

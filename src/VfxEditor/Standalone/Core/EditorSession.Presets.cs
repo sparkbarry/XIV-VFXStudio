@@ -289,6 +289,7 @@ namespace VfxEditor.Standalone.Core {
                     SkillReplace.Put( path, data );
                     var opened = Data( Open( path ) );
                     Effect( opened["id"]!.GetValue<string>() ).ReadRenamingMap( file.GetRenamingMap() );
+                    Begin( opened["id"]!.GetValue<string>() );
                     (result["name"], result["effect"], result["document"]) = (name, path, opened.DeepClone());
                 }
                 result["warnings"] = new JsonArray( [.. adjust.Warnings.Concat( issues.Select( i => i.Message ) ).Select( w => ( JsonNode )w )] );

@@ -171,7 +171,7 @@ public sealed class McpTools( EditorSession session ) {
     public string ImportSpec( string path ) => Out( session.ImportSpec( path ) );
 
     [McpServerTool( Name = "vfx_list_templates", ReadOnly = true, Idempotent = true, OpenWorld = false )]
-    [Description( "List the ready-made effects to start from: slash, magic circle, hit, pillar of light, flying trail, orbiting orbs / 列出特效模板" )]
+    [Description( "List the ready-made effects to start from, with what each is for / 列出特效模板和用途" )]
     public string ListTemplates() => Out( session.ListTemplates() );
 
     [McpServerTool( Name = "vfx_make_template", Destructive = false, OpenWorld = false )]
@@ -183,6 +183,53 @@ public sealed class McpTools( EditorSession session ) {
         catch( ArgumentException e ) { return Out( VfxEditor.Automation.Wire.Error( "invalid_argument", e.Message ) ); }
         return Out( session.MakeTemplate( template, options ) );
     }
+
+    // ----- make, look, change, look again -----
+
+    [McpServerTool( Name = "vfx_effect_guide", ReadOnly = true, Idempotent = true, OpenWorld = false )]
+    [Description( "How to write an effect description for vfx_make_effect: every field, the meshes and textures that need no files, and an example. Read it once before writing one / 特效描述的写法：全部字段、不需要文件的网格和贴图、例子；写之前先读一次" )]
+    public string EffectGuide( [Description( "Empty for all of it, or textures: every generator with its settings / 留空是全文，textures 是全部贴图生成器和参数" )] string topic = "" ) => Out( session.Guide( topic ) );
+
+    [McpServerTool( Name = "vfx_template_spec", ReadOnly = true, Idempotent = true, OpenWorld = false )]
+    [Description( "The description a ready-made effect is built from, in chosen colours, size and length: change it and give it to vfx_make_effect. Good to learn from / 取模板的特效描述，改完交给 vfx_make_effect" )]
+    public string TemplateSpec( [Description( "Template id from vfx_list_templates" )] string template, [Description( "Main colour: #rrggbb" )] string main = "", [Description( "Second colour" )] string accent = "",
+        [Description( "Times as large, 0.2 to 5" )] float size = 1, [Description( "Times as long, 0.25 to 4" )] float length = 1 ) {
+        try { return Out( session.TemplateSpec( template, new( EffectTemplates.ParseColour( main ), EffectTemplates.ParseColour( accent ), size, length, null, null ) ) ); }
+        catch( ArgumentException e ) { return Out( VfxEditor.Automation.Wire.Error( "invalid_argument", e.Message ) ); }
+    }
+
+    [McpServerTool( Name = "vfx_make_effect", Destructive = false, OpenWorld = false )]
+    [Description( "Build an effect from a description (see vfx_effect_guide) and open it. All mistakes are listed at once and nothing is made until there are none. Building again under the same name replaces the earlier one / 按特效描述生成特效并打开；一次列出全部错误；同名再生成会替换之前的" )]
+    public string MakeEffect(
+        [Description( "The description, a JSON object with elements" )] JsonElement spec,
+        [Description( "Name in a-z, 0-9 and _; empty takes the one in the description" )] string name = "",
+        [Description( "Game path of the .avfx it stands in for" )] string replaces = "",
+        [Description( "Folder of .glb and .png files it names, if any" )] string folder = "",
+        [Description( "Only look for mistakes / 只检查" )] bool checkOnly = false ) {
+        JsonNode? given;
+        try { given = JsonNode.Parse( spec.ValueKind == JsonValueKind.String ? spec.GetString()! : spec.GetRawText() ); }
+        catch( JsonException e ) { return Out( VfxEditor.Automation.Wire.Error( "invalid_argument", $"spec 不是有效的 JSON / is not valid JSON: {e.Message}" ) ); }
+        return Out( given is JsonObject description ? session.MakeEffect( description, name, replaces, folder, checkOnly ) : VfxEditor.Automation.Wire.Error( "invalid_argument", "spec 应是 JSON 对象 / should be a JSON object" ) );
+    }
+
+    [McpServerTool( Name = "vfx_adjust", Destructive = false, OpenWorld = false )]
+    [Description( "Change an open effect as a whole: colour, size, length, brightness, together one undo step. Shades follow their colour; white and what is left out stay. Use it before editing single parameters / 整体改特效的颜色、大小、时长、亮度，合为一步撤销；没写的不变" )]
+    public string Adjust( string documentId,
+        [Description( "New main colour: #rrggbb / 新的主色" )] string main = "", [Description( "New second colour / 新的第二色" )] string accent = "",
+        [Description( "Times as large now, 0.2 to 5" )] float size = 1, [Description( "Times as long now: 0.5 plays it in half the time" )] float length = 1, [Description( "Times as bright now, 0.05 to 10" )] float brightness = 1 ) {
+        try { return Out( session.Adjust( documentId, EffectTemplates.ParseColour( main ), EffectTemplates.ParseColour( accent ), size, length, brightness ) ); }
+        catch( ArgumentException e ) { return Out( VfxEditor.Automation.Wire.Error( "invalid_argument", e.Message ) ); }
+    }
+
+    [McpServerTool( Name = "vfx_look", ReadOnly = true, Idempotent = true, OpenWorld = false )]
+    [Description( "Look at an effect after a change: a picture row from its beginning to its end under one of how it was, the differences in length, size, colour, light and per particle, and what an export would complain about. Compare with what was asked for, and change again until it fits / 改完后看效果：前后对比图、长度大小颜色亮度的变化、每个粒子变了什么、导出检查；对照要求，不对就再改" )]
+    public CallToolResult Look( string documentId,
+        [Description( "begun: how it was when opened or made; last: at the last look; none" )] string compare = "begun",
+        [Description( "Camera: side, front, back, top, caster, target" )] string view = "side",
+        [Description( "Pictures a row, 2..10" )] int count = 6,
+        [Description( "Distance from caster to target in metres" )] float targetDistance = 6,
+        [Description( "List every particle with its colour, size, times and speed" )] bool parts = true ) =>
+        Image( () => session.Look( documentId, compare, count, view, targetDistance, null, parts ) );
 
     // ----- materials -----
 
