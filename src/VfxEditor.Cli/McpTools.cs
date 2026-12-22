@@ -150,8 +150,8 @@ public sealed class McpTools( EditorSession session ) {
     public string ExportAnimation( [Description( ".pap: game path or file" )] string path, [Description( ".glb or .gltf to write" )] string output, [Description( "Default: the first body clip" )] string clip = "", bool overwrite = false ) => Out( session.ExportAnimation( path, clip, output, overwrite ) );
 
     [McpServerTool( Name = "vfx_import_animation", Destructive = true, OpenWorld = false )]
-    [Description( "Replace an animation with one from a glTF file (bones matched by name). Without output it stands in for the game's file: previews show it and vfx_export_mod includes it / 从 glTF 导入动作" )]
-    public string ImportAnimation( [Description( ".pap whose clip is replaced" )] string path, [Description( "glTF file" )] string file, string clip = "", [Description( "Animation in the file; default: one named like the clip, or the first" )] string animation = "",
+    [Description( "Replace an animation with one from a glTF file (bones matched by name), or a BVH / VMD / FBX from another skeleton (Mixamo, Unity humanoid, MMD names; retargeted). Without output it stands in for the game's file: previews show it and vfx_export_mod includes it / 从 glTF 导入动作" )]
+    public string ImportAnimation( [Description( ".pap whose clip is replaced" )] string path, [Description( "glTF, BVH, VMD or FBX file" )] string file, string clip = "", [Description( "Animation in the file; default: one named like the clip, or the first" )] string animation = "",
         [Description( "Write a .pap here instead" )] string output = "", [Description( "Also adapt it for the other races that have their own file" )] bool otherRaces = true, bool overwrite = false ) => Out( session.ImportAnimation( path, clip, file, animation, output, otherRaces, overwrite ) );
 
     [McpServerTool( Name = "vfx_export_skeleton", Destructive = true, OpenWorld = false )]
