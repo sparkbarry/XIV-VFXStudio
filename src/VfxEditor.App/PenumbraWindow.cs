@@ -18,6 +18,7 @@ internal sealed class PenumbraWindow( nint owner, Action<string> openMod, Func<L
     private List<PenumbraLibrary.Mod> Mods = [];
     private PenumbraLibrary.Mod? Chosen;
     private ModFolder.Layout? Layout;
+    private SlotFxMod? Slot;
     private List<ModChecks.Issue>? Issues;
     private List<ModFolder.Backup> Backups = [];
     private string Query = "", Status = "", FileQuery = "";
@@ -64,9 +65,11 @@ internal sealed class PenumbraWindow( nint owner, Action<string> openMod, Func<L
         Chosen = mod;
         Issues = null;
         Layout = null;
+        Slot = null;
         Backups = [];
         if( mod == null ) return;
         try {
+            Slot = SlotFxMod.Of( mod.Folder );
             Layout = ModFolder.Read( mod.Folder );
             Backups = ModFolder.Backups( mod.Folder );
         }
@@ -241,7 +244,7 @@ internal sealed class PenumbraWindow( nint owner, Action<string> openMod, Func<L
                 ImGui.SameLine();
                 Modern.Chip( $"{layout.Entries.Count} 个文件¦{layout.Entries.Count} files", Modern.Grey, FontAwesomeIcon.File );
                 if( layout.Missing.Count > 0 ) { ImGui.SameLine(); Modern.Chip( $"缺 {layout.Missing.Count} 个文件¦{layout.Missing.Count} missing", Modern.Red, FontAwesomeIcon.TimesCircle ); }
-                if( layout.Unused.Count > 0 ) { ImGui.SameLine(); Modern.Chip( $"{layout.Unused.Count} 个没用到¦{layout.Unused.Count} unused", Modern.Amber, FontAwesomeIcon.Broom ); }
+                if( layout.Unused.Count > 0 && Slot == null ) { ImGui.SameLine(); Modern.Chip( $"{layout.Unused.Count} 个没用到¦{layout.Unused.Count} unused", Modern.Amber, FontAwesomeIcon.Broom ); }
                 if( Backups.Count > 0 ) { ImGui.SameLine(); Modern.Chip( $"{Backups.Count} 个备份¦{Backups.Count} backups", Modern.Green, FontAwesomeIcon.History ); }
             }
             ImGui.Spacing();
@@ -260,6 +263,7 @@ internal sealed class PenumbraWindow( nint owner, Action<string> openMod, Func<L
         } );
         ImGui.Spacing();
         if( layout == null ) return;
+        SlotFxMarks.Card( Slot );
 
         ImGui.PushStyleVar( ImGuiStyleVar.FramePadding, new Vector2( 14, 7 ) * S );
         if( ImGui.BeginTabBar( "##tabs" ) ) {
@@ -311,6 +315,8 @@ internal sealed class PenumbraWindow( nint owner, Action<string> openMod, Func<L
     private void FileRow( ModFolder.Layout layout, ModFolder.Entry entry ) {
         var (icon, colour) = Modern.Kind( entry.GamePath );
         var missing = layout.Missing.Contains( entry );
+        var locked = Slot?.Editable( entry.Relative ) == false;
+        if( Slot != null ) (icon, colour) = SlotFxMarks.Mark( !locked );
         var at = ImGui.GetCursorScreenPos();
         var height = ImGui.GetFrameHeight();
         ImGui.PushID( $"{entry.Option.Json}{entry.Option.Index}{entry.GamePath}" );
@@ -319,7 +325,7 @@ internal sealed class PenumbraWindow( nint owner, Action<string> openMod, Func<L
         var hovered = ImGui.IsItemHovered();
         if( hovered ) (Hovered, HoveredFrame) = (entry, ImGui.GetFrameCount());
         if( ImGui.IsItemClicked() && !missing ) Edit( entry );
-        var tip = $"{entry.GamePath}\n{entry.Relative}\n\n{Gui.T( missing ? "文件不在模组里¦The file is not in the mod" : "点击编辑；拖一个文件到这里替换它¦Click to edit; drop a file here to replace it" )}";
+        var tip = $"{entry.GamePath}\n{entry.Relative}\n\n{Gui.T( missing ? "文件不在模组里¦The file is not in the mod" : locked ? Slot!.Why( entry.Relative ) : "点击编辑；拖一个文件到这里替换它¦Click to edit; drop a file here to replace it" )}";
         if( hovered && !missing && TexThumbs.IsTexture( entry.GamePath ) ) TexThumbs.Tooltip( Path.Combine( Chosen!.Folder, entry.Relative ), tip );
         else if( hovered ) Gui.SetTooltip( tip );
         var draw = ImGui.GetWindowDrawList();
@@ -327,7 +333,7 @@ internal sealed class PenumbraWindow( nint owner, Action<string> openMod, Func<L
         var y = at.Y + ( height - ImGui.GetTextLineHeight() ) / 2;
         draw.AddText( new Vector2( at.X + 6 * S, y ), ImGui.GetColorU32( missing ? Modern.Red : colour ), icon.ToIconString() );
         var name = Path.GetFileName( entry.GamePath );
-        draw.AddText( new Vector2( at.X + 30 * S, y ), ImGui.GetColorU32( missing ? Modern.Red : new Vector4( 0.92f, 0.93f, 0.95f, 1 ) ), name );
+        draw.AddText( new Vector2( at.X + 30 * S, y ), ImGui.GetColorU32( missing ? Modern.Red : locked ? Modern.Grey : new Vector4( 0.92f, 0.93f, 0.95f, 1 ) ), name );
         var folder = Path.GetDirectoryName( entry.GamePath )?.Replace( '\\', '/' ) ?? "";
         draw.AddText( new Vector2( at.X + 40 * S + ImGui.CalcTextSize( name ).X, y ), ImGui.GetColorU32( ImGuiCol.TextDisabled ), folder );
         ImGui.SameLine();
@@ -338,13 +344,17 @@ internal sealed class PenumbraWindow( nint owner, Action<string> openMod, Func<L
         ImGui.SameLine();
         if( Modern.Icon( FontAwesomeIcon.Edit, "在编辑器里打开¦Open in its editor", "edit" ) && !missing ) Edit( entry );
         ImGui.SameLine();
+        ImGui.BeginDisabled( locked );
         if( Modern.Icon( FontAwesomeIcon.ExchangeAlt, "用别的文件替换…¦Replace with another file…", "swap" ) && NativeDialogs.OpenFile( owner, "替换用的文件¦A file to put in its place", "*" + Path.GetExtension( entry.GamePath ) + ";*.*" ) is { Length: > 0 } file )
             Run( () => {
                 ModFolder.Replace( Chosen!.Folder, entry, File.ReadAllBytes( file ) );
                 return $"已替换 {name}（已备份）¦Replaced {name} (backed up)";
             } );
+        ImGui.EndDisabled();
         ImGui.SameLine();
+        ImGui.BeginDisabled( Slot != null );
         if( Modern.Icon( FontAwesomeIcon.Trash, "从这个选项里移除…¦Take it out of this option…", "remove", Modern.Red ) ) ImGui.OpenPopup( "##sure" );
+        ImGui.EndDisabled();
         if( ImGui.BeginPopup( "##sure" ) ) {
             ImGui.TextUnformatted( Gui.T( $"从 {entry.Option.Label} 里移除 {name}？会先备份。¦Take {name} out of {entry.Option.Label}? It is backed up first." ) );
             if( Modern.Primary( FontAwesomeIcon.Trash, "移除¦Remove", Modern.Red ) ) {
@@ -405,7 +415,8 @@ internal sealed class PenumbraWindow( nint owner, Action<string> openMod, Func<L
                 ImGui.TextUnformatted( target );
                 var known = layout.Entries.Any( e => e.GamePath == target );
                 ImGui.SameLine();
-                Modern.Chip( known ? "替换¦Replaces" : "新文件¦New", known ? Modern.Blue : Modern.Green );
+                if( Slot != null && layout.Entries.Where( e => e.GamePath == target ).All( e => !Slot.Editable( e.Relative ) ) ) Modern.Chip( "只读，写不进去¦Read-only: cannot be written", Modern.Red, FontAwesomeIcon.Lock );
+                else Modern.Chip( known ? "替换¦Replaces" : "新文件¦New", known ? Modern.Blue : Modern.Green );
             }
         } );
         ImGui.Spacing();
@@ -426,7 +437,11 @@ internal sealed class PenumbraWindow( nint owner, Action<string> openMod, Func<L
                     ImGui.Unindent();
                 }
             }
-            if( Gui.RadioButton( "新选项¦A new option", TargetKind == 2 ) ) TargetKind = 2;
+            if( Slot != null ) {
+                if( TargetKind == 2 ) TargetKind = 0;
+                Modern.Hint( FontAwesomeIcon.Lock, "SlotFX 模组只能替换可改的特效，不能加文件或选项¦In a SlotFX mod only editable effects can be replaced; no files or options can be added", Modern.Orchid );
+            }
+            else if( Gui.RadioButton( "新选项¦A new option", TargetKind == 2 ) ) TargetKind = 2;
             if( TargetKind == 2 ) {
                 ImGui.Indent();
                 var groups = layout.Options.Where( o => !o.IsDefault && o.Writable ).Select( o => o.Group ).Distinct().ToList();
@@ -477,7 +492,7 @@ internal sealed class PenumbraWindow( nint owner, Action<string> openMod, Func<L
             catch( Exception e ) { Say( e.Message, true ); }
         }
         ImGui.SameLine();
-        if( Modern.Primary( FontAwesomeIcon.Broom, $"清理 {layout.Unused.Count} 个没用到的文件¦Clean {layout.Unused.Count} unused files", Modern.Amber, layout.Unused.Count > 0 ) )
+        if( Modern.Primary( FontAwesomeIcon.Broom, $"清理 {layout.Unused.Count} 个没用到的文件¦Clean {layout.Unused.Count} unused files", Modern.Amber, layout.Unused.Count > 0 && Slot == null ) )
             Run( () => $"已清理 {ModFolder.CleanUp( Chosen!.Folder )} 个文件（已备份）¦Cleaned {layout.Unused.Count} files (backed up)" );
         ImGui.Spacing();
         if( Issues == null ) {

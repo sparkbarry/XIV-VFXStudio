@@ -119,6 +119,10 @@ namespace VfxEditor.Standalone.Core {
 
         public bool IsArchive => Zip != null;
 
+        /// <summary>What may be edited when this is a SlotFX mod; null for any other.</summary>
+        public SlotFxMod Slot => ( slot ??= new( () => SlotFxMod.Of( Source ) ) ).Value;
+        private Lazy<SlotFxMod> slot;
+
         private byte[] TryRead( string relative ) {
             relative = relative.Replace( '\\', '/' );
             if( Zip != null ) {

@@ -256,6 +256,7 @@ namespace VfxEditor.Ui.Export {
 
                 File.WriteAllText( Path.Combine( tempDir, "meta.json" ), JsonConvert.SerializeObject( modMeta ) );
 
+                Standalone.Core.SlotFxMod.BeforeWrite( saveFile ); // standalone
                 if( File.Exists( saveFile ) ) File.Delete( saveFile );
                 ZipFile.CreateFromDirectory( tempDir, saveFile );
                 Directory.Delete( tempDir, true );

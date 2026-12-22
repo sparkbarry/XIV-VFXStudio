@@ -29,7 +29,7 @@ namespace VfxEditor.Standalone.Core {
                 ["settings"] = new JsonArray( generator.Settings.Select( s => ( JsonNode )new JsonObject { ["name"] = s.En, ["zh"] = s.Zh, ["min"] = s.Min, ["max"] = s.Max, ["value"] = values[s.Key] } ).ToArray() ),
             };
             if( !string.IsNullOrEmpty( output ) ) {
-                File.WriteAllBytes( output, png );
+                SlotFxMod.Write( output, png );
                 info["written"] = Path.GetFullPath( output );
             }
             if( !string.IsNullOrEmpty( id ) ) {
