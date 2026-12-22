@@ -28,7 +28,7 @@ namespace VfxEditor.Standalone.Core {
         private static readonly FieldInfo IndexDataField = typeof( MdlMeshDrawable ).GetField( "RawIndexData", BindingFlags.Instance | BindingFlags.NonPublic );
         private static T Field<T>( MdlMesh mesh, string name ) => ( T )typeof( MdlMesh ).GetField( name, BindingFlags.Instance | BindingFlags.NonPublic )!.GetValue( mesh );
 
-        private static List<MdlMesh> Meshes( MdlFile file ) {
+        internal static List<MdlMesh> Meshes( MdlFile file ) {
             var lod = file.UsedLods.FirstOrDefault() ?? file.AllLods.FirstOrDefault();
             return lod != null && MeshesField?.GetValue( lod ) is List<MdlMesh> meshes ? meshes : [];
         }

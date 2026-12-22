@@ -57,6 +57,9 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx spec <json> [--out x.pmp|x.avfx] [--render x.png]   build an effect described by Blender
           vfx spec <effect.avfx> --out x.json   take an effect's meshes and their movement to Blender
           vfx template [id] [--main #rrggbb --accent #rrggbb --size 1 --length 1] [--replaces path] [--out x.pmp|x.avfx] [--render x.png]   start from a ready-made effect; no id lists them
+          vfx material <mtrl> [--show all|common|changed|file] [--preset <name> [--fill]] [--set <id>=1,2,3] [--key <id>=<value>] [--texture <sampler>=<path>] [--reset <id>|all] [--out x.mtrl|x.pmp]   everything its shader takes, with defaults; change it or put it back
+          vfx material presets | save <mtrl> --name <name>   ready-made materials, and your own
+          vfx material survey [--out material-survey.json]   count the game's materials; the ready-made ones come from it
           vfx project <vfxproj> [--out x.pmp]   show a project, or make a mod from it
           vfx skills <name>                   find skills by name or job
           vfx swap [kind] [what changes] [what it becomes | model.mdl] [--from kind] [--out <pmp>]   replace the model of gear, a minion or a mount
@@ -1539,6 +1542,7 @@ switch( command ) {
         Console.WriteLine( $"{looked} particles, {settings.Count} different settings, {bad} problems" );
         return bad == 0 && looked > 0 ? 0 : 1;
     }
+    case "material": return VfxEditor.Cli.MaterialCommands.Run( argList, json );
     case "template-check": {
         // vfx template-check: every template, as it is and at both ends of size and length, builds without warnings, shows something, and ends
         var (checker, wrong) = (new EditorSession(), 0);
