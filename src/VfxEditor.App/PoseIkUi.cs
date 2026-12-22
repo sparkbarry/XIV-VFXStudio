@@ -299,6 +299,7 @@ internal sealed partial class PoseWindow {
             if( over ) (IkHovered, IkHoveredPole) = (track, false);
         }
 
+        if( preview.Passive ) return false;
         // Dragging in the view's plane
         if( IkDrag == null && hovered && IkHovered != null && !Gizmo.Over && ImGui.IsMouseClicked( ImGuiMouseButton.Left ) ) {
             Vector3 from;

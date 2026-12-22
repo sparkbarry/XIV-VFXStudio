@@ -233,6 +233,7 @@ namespace VfxEditor.Standalone.Core {
             if( doc.Origin == "local" && string.Equals( full, Path.GetFullPath( doc.SourcePath ), StringComparison.OrdinalIgnoreCase ) && !overwrite )
                 throw new ArgumentException( "Refusing to overwrite the source file without overwrite=true / 未指定 overwrite 时不覆盖源文件" );
 
+            SlotFxMod.BeforeWrite( full );
             var bytes = doc.File.ToBytes();
             var reparsed = FormatRegistry.Parse( bytes, doc.SourcePath, verify: true );
             var check = reparsed.Verified;

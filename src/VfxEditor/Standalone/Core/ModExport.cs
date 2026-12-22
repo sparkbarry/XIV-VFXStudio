@@ -66,7 +66,7 @@ namespace VfxEditor.Standalone.Core {
             if( items.Count == 0 ) throw new ArgumentException( "没有改动可以推送 / nothing to send" );
             var all = items.Concat( Dependencies( items ) ).ToList();
             var known = all.Select( i => i.GamePath ).ToHashSet();
-            return (all, [.. all.SelectMany( i => ModChecks.Check( i.GamePath, i.Data, p => known.Contains( p ) || InGame( p ) ) )]);
+            return (all, [.. SlotFxMod.Issues( items ), .. all.SelectMany( i => ModChecks.Check( i.GamePath, i.Data, p => known.Contains( p ) || InGame( p ) ) )]);
         }
 
         /// <summary>Checks the files, and unless only checking, writes the mod.</summary>
@@ -80,6 +80,12 @@ namespace VfxEditor.Standalone.Core {
             var source = intoOpenMod ? EffectMod.Current ?? throw new ArgumentException( "没有打开的模组 / no mod is open" ) : null;
 
             var result = new Result();
+            var slot = source?.Slot;
+            if( slot == null ) result.Issues.AddRange( SlotFxMod.Issues( items ) );
+            else for( var i = 0; i < items.Count; i++ ) {
+                (items[i], var issue) = slot.Place( source, items[i] );
+                if( issue != null ) result.Issues.Add( issue );
+            }
             var extra = intoOpenMod ? [] : Dependencies( items );
             result.Included = [.. extra.Select( i => i.GamePath )];
             var all = items.Concat( extra ).ToList();
@@ -104,6 +110,8 @@ namespace VfxEditor.Standalone.Core {
                 if( source != null ) WriteCopy( temp, source, info, items, first, settings );
                 else WriteNew( temp, info, all, first, settings );
                 Verify( temp, all, source == null, first );
+                slot?.DemandSame( temp, items.Select( i => i.Entry.FilePath ) );
+                SlotFxMod.BeforeReplace( full, temp );
                 File.Move( temp, full, overwrite );
             }
             finally { File.Delete( temp ); }

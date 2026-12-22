@@ -11,11 +11,12 @@ namespace VfxEditor.Cli {
     ///   vfx model build &lt;in.glb|in.fbx&gt; &lt;out.mdl&gt; [--for game path] [--like model.mdl|game path] [--bone name] [--race c0101] [--blender path]
     ///   vfx model compare &lt;a.mdl&gt; &lt;b.mdl&gt;
     ///   vfx model test-mod &lt;out.pmp&gt; [--item name|id] [--garment]   what to look at in the game; needs its files
+    ///   vfx gear-import-check [--keep folder]   putting one in place of gear: materials, pictures, bones, races, projects; needs no game. With a folder, the gear and models it made up stay there to try the window with
     ///   vfx model-check [--game-models]   with it, also models of the game taken out to glTF and made anew
     /// </summary>
     internal static class ModelCommands {
         private static readonly string[] Names = ["box", "build", "compare", "test-mod"];
-        public static bool Handles( List<string> args ) => args[0] == "model-check" || args[0] == "model" && args.Count > 1 && Names.Contains( args[1] ) && !File.Exists( args[1] );
+        public static bool Handles( List<string> args ) => args[0] is "model-check" or "gear-import-check" || args[0] == "model" && args.Count > 1 && Names.Contains( args[1] ) && !File.Exists( args[1] );
 
         public static int Run( List<string> args ) {
             args = [.. args];
@@ -26,6 +27,7 @@ namespace VfxEditor.Cli {
                 args.RemoveRange( i, 2 );
                 return value;
             }
+            if( args[0] == "gear-import-check" ) return GearImportCheck.Run( Option( "--keep" ) );
             if( args[0] == "model-check" ) return ModelCheck.Run( args.Contains( "--game-models" ) );
             var (bone, race, target, like, blender) = (Option( "--bone" ), Option( "--race" ), Option( "--for" ), Option( "--like" ), Option( "--blender" ));
             var item = Option( "--item" );
@@ -46,7 +48,7 @@ namespace VfxEditor.Cli {
                     case "build" when args.Count >= 4: {
                         var made = Build( args[2], target, like, bone, race, blender );
                         Folder( args[3] );
-                        File.WriteAllBytes( args[3], made.Data );
+                        SlotFxMod.Write( args[3], made.Data );
                         Console.WriteLine( $"wrote {args[3]}: {made.Meshes} meshes, {made.Vertices} vertices, {made.Triangles} triangles, {made.Bones.Count} bones, materials {string.Join( ", ", made.Materials )}" );
                         foreach( var note in made.Notes ) Console.WriteLine( "  ! " + note );
                         return 0;
@@ -80,23 +82,21 @@ namespace VfxEditor.Cli {
             finally { if( glb != file && File.Exists( glb ) ) File.Delete( glb ); }
         }
 
-        public static bool Makes( string file ) => Path.GetExtension( file ).ToLowerInvariant() is ".glb" or ".gltf" or ".fbx";
-
-        /// <summary>A model for a thing from a glTF or FBX file, made after the one the thing has. Its name, which says the race, stays; materials lying beside the file come along.</summary>
-        public static string ForSwap( ModelSwap.Thing target, string file, string blender ) {
-            var worn = target.Type is 'e' or 'a';
-            var race = worn ? NameRules.Race( Path.GetFileName( file ) ) ?? "c0101" : null;
-            var now = ModelSwap.ModelsFor( target, race ?? "c0101" );
-            var stem = Path.GetFileNameWithoutExtension( file );
-            var place = now.FirstOrDefault( p => stem.EndsWith( Path.GetFileNameWithoutExtension( p )[^4..], StringComparison.OrdinalIgnoreCase ), now.FirstOrDefault() );
-            var made = Build( file, place, null, null, race, blender );
-            var folder = Directory.CreateDirectory( Path.Combine( StudioPaths.WorkTempDir, $"model-{Guid.NewGuid():N}" ) ).FullName;
-            foreach( var beside in Directory.GetFiles( Path.GetDirectoryName( Path.GetFullPath( file ) )! ).Where( f => Path.GetExtension( f ).ToLowerInvariant() is ".mtrl" or ".tex" ) ) File.Copy( beside, Path.Combine( folder, Path.GetFileName( beside ) ) );
-            var model = Path.Combine( folder, stem + ".mdl" );
-            File.WriteAllBytes( model, made.Data );
-            Console.WriteLine( $"{Path.GetFileName( file )} after {place ?? "nothing"}: {made.Meshes} meshes, {made.Vertices} vertices, {made.Triangles} triangles, materials {string.Join( ", ", made.Materials )}" );
-            foreach( var note in made.Notes ) Console.WriteLine( "  ! " + note );
-            return model;
+        /// <summary>A glTF or FBX file in place of a thing, as the window for local files does it with what it can tell by itself. Pictures and materials go where their names say.</summary>
+        public static ModelSwap.Swap Swap( ModelSwap.Thing target, string file, string blender = null, IEnumerable<string> with = null, string race = null, string bone = null ) {
+            var import = new GearImport( target, file ) { Blender = blender == "auto" ? null : blender, Bone = bone };
+            if( race != null ) import.ChooseRace( race );
+            try {
+                import.Read();
+                if( import.Error != null ) throw new ArgumentException( import.Error );
+                foreach( var left in import.Take( with ?? [] ) ) Console.WriteLine( $"  ! {Path.GetFileName( left )} 的名字看不出用在哪里，没有用¦{Path.GetFileName( left )} does not say by its name where it goes; left out" );
+                var swap = ModelSwap.Add( import.Make() );
+                var made = import.Result;
+                Console.WriteLine( $"{Path.GetFileName( file )}: {made.Meshes} meshes, {made.Vertices} vertices, {made.Triangles} triangles, for {( import.Race is "" or null ? "everyone" : import.Race )}" );
+                foreach( var m in import.Materials ) Console.WriteLine( $"  {m.Name} -> {( m.Own ? $"{m.OwnName} (after {Path.GetFileName( m.Uses )})" : m.Uses )}{string.Concat( m.Pictures.Select( p => $"  {p.Key}={( p.Value == GearImport.Packed ? "in the file" : Path.GetFileName( p.Value ) )}" ) )}" );
+                return swap;
+            }
+            finally { import.Clean(); }
         }
 
         private static HavokSkeleton SkeletonOf( string race ) => global::VfxEditor.Dalamud.DataManager == null ? null : CharacterSetup.LoadSkeleton( race, vanilla: true );

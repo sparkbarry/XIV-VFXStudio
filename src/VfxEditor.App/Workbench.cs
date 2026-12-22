@@ -157,7 +157,7 @@ internal sealed unsafe class Workbench {
     };
 
     /// <summary>Tools that open as a tab beside the editors.</summary>
-    private static readonly string[] Beside = ["Lights", "ExportMod", "EffectMod", "Motions", "ReplaceSkill", "ModelSwap", "PoseProps", "SkillEvent"];
+    private static readonly string[] Beside = ["Lights", "ExportMod", "EffectMod", "Motions", "MotionWizard", "ReplaceSkill", "ModelSwap", "PoseProps", "SkillEvent"];
 
     /// <summary>The dock at a place; a workspace without that place has the nearest one instead.</summary>
     private uint NodeAt( Place place ) => place switch {

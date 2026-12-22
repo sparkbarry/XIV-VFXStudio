@@ -13,8 +13,8 @@ namespace VfxEditor.Standalone.Core {
         public static bool Is( string path ) => Patterns.Split( ';' ).Contains( "*" + Path.GetExtension( path ).ToLowerInvariant() );
         public static bool IsGame( string path ) => Path.GetExtension( path ).ToLowerInvariant() is ".tex" or ".atex";
 
-        private static ScratchImage Load( string file ) {
-            var data = File.ReadAllBytes( file );
+        private static ScratchImage Load( string file ) => Load( file, File.ReadAllBytes( file ) );
+        private static ScratchImage Load( string file, byte[] data ) {
             var extension = Path.GetExtension( file ).ToLowerInvariant();
             try {
                 return extension switch {
@@ -90,6 +90,19 @@ namespace VfxEditor.Standalone.Core {
             while( level + 1 < rgba.Meta.MipLevels && Math.Max( rgba.Meta.Width >> level, rgba.Meta.Height >> level ) > most ) level++;
             var one = rgba.GetImage( level, 0, 0 );
             return (one.Width, one.Height, one.Span[..( one.Width * one.Height * 4 )].ToArray());
+        }
+
+        /// <summary>A picture of any kind it can read, made smaller by leaving pixels out: enough to tell which it is.</summary>
+        public static (int Width, int Height, byte[] Rgba) Glance( string name, byte[] data, int most ) {
+            using var image = Load( name, data );
+            Check( image.GetRGBA( out var plain ), name );
+            using var rgba = plain;
+            var one = rgba.GetImage( 0, 0, 0 );
+            var step = Math.Max( 1, ( Math.Max( one.Width, one.Height ) + most - 1 ) / most );
+            int wide = Math.Max( 1, one.Width / step ), high = Math.Max( 1, one.Height / step );
+            var small = new byte[wide * high * 4];
+            for( var y = 0; y < high; y++ ) for( var x = 0; x < wide; x++ ) one.Span.Slice( ( y * step * one.Width + x * step ) * 4, 4 ).CopyTo( small.AsSpan( ( y * wide + x ) * 4 ) );
+            return (wide, high, small);
         }
 
         public static void SavePng( string gamePath, byte[] tex, string to ) => TextureDataFile.LoadFromLocal( SkillReplace.Store( gamePath, tex ) ).SaveAsPng( to );

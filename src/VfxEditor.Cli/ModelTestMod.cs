@@ -39,8 +39,7 @@ namespace VfxEditor.Cli {
                 ModelBuild.Box( glb, "j_kao", new( 0, 0.35f, 0 ), 0.2f, skeleton );
                 about = $"路线图 6.1：从 glTF 生成的方块，绑在头部骨骼 j_kao 上。\n穿上：{target.Name}（头部），不要隐藏头部装备。\n应看到：头顶上方浮着一个边长 20 厘米的方块，正面有一个小凸起，角色左手一侧有一个更小的凸起。做 /yes、/no，方块像粘在头上一样跟着动。表面的花纹来自原装备，不用管。\n不对时：没有方块，是文件没被游戏接受；方块在脚下或不跟着头动，是骨骼写错；凸起在背后或右手一侧，是方向反了；能看穿正面、只见到里面，是面的朝向反了；全黑，是法线或材质的问题。";
             }
-            var model = ModelCommands.ForSwap( target, glb, null );
-            foreach( var note in ModelSwap.Apply( target, model ).Notes ) Console.WriteLine( "  ! " + note );
+            foreach( var note in ModelCommands.Swap( target, glb ).Notes ) Console.WriteLine( "  ! " + note );
             var result = ModExport.Export( output, new( garment ? "实测：从 glTF 重新生成的衣服" : "实测：从 glTF 生成的方块", "XIV-VFXStudio", UpdateService.CurrentVersion, about ), SkillReplace.Items( [] ), false, true );
             foreach( var issue in result.Issues ) Console.WriteLine( $"  {issue}" );
             if( !result.Ok ) return 2;

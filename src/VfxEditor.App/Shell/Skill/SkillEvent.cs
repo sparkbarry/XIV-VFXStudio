@@ -192,7 +192,7 @@ internal sealed class SkillEvent( HostUi ui, PreviewWindow preview, Func<object?
                 Problem = ui.ReplaceFile( pap, file, m.Clip.Name ) ?? "";
                 if( Problem.Length == 0 ) ImGui.CloseCurrentPopup();
             }
-            if( Modern.Secondary( FontAwesomeIcon.FileImport, "导入 BVH、VMD、FBX…¦Import BVH, VMD, FBX…" ) ) { ui.EditMotionFromSkill( pap, m.Clip.Name, true ); ImGui.CloseCurrentPopup(); }
+            if( Modern.Secondary( FontAwesomeIcon.FileImport, "导入 BVH、VMD、FBX…¦Import BVH, VMD, FBX…" ) ) { ui.OpenImport(); ImGui.CloseCurrentPopup(); }
             Modern.Hint( "用另一个技能的动作：左边“替换整个技能”，选“只换动作”¦For another skill's motion: Replace whole skill on the left, with Animation" );
             if( Problem.Length > 0 ) ImGui.TextColored( Modern.Red, Gui.T( Problem ) );
             ImGui.EndPopup();

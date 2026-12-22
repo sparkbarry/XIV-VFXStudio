@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Numerics;
+using Dalamud.Interface;
 using Hexa.NET.ImGui;
 using VfxEditor.Automation;
 using VfxEditor.FileManager;
@@ -138,6 +139,7 @@ internal sealed class ExportWindow( nint owner ) {
             if( Gui.RadioButton( "新建模组¦New mod", !IntoMod ) ) { IntoMod = false; Result = null; }
         }
         else IntoMod = false;
+        if( IntoMod && EffectMod.Current?.Slot is { } slot ) Modern.Hint( FontAwesomeIcon.Lock, $"{slot.About}：只能更新 {slot.EditableCount} 个可改的特效，其他文件原样保留¦{slot.About}: only its {slot.EditableCount} editable effects can be updated; every other file stays as it is", Modern.Orchid );
         ImGui.SetNextItemWidth( width );
         Gui.InputTextWithHint( "##name", IntoMod ? "名称（留空沿用原名）¦Name (empty keeps it)" : "模组名称¦Mod name", ref Name, 128 );
         ImGui.SameLine();

@@ -16,6 +16,7 @@ namespace VfxEditor.AvfxFormat {
         public static void Export( AvfxNode node, string path, bool exportDependencies ) => Export( [node], path, exportDependencies );
 
         public static void Export( List<AvfxNode> nodes, string path, bool exportDependencies ) {
+            VfxEditor.Standalone.Core.SlotFxMod.BeforeWrite( path ); // standalone
             using var writer = new BinaryWriter( File.Open( path, FileMode.Create ) );
 
             writer.Write( 2 ); // Magic :)
@@ -44,7 +45,9 @@ namespace VfxEditor.AvfxFormat {
             var numberOfItems = finalNodes.Count;
 
             foreach( var renamed in renames ) {
-                FileUtils.WriteString( writer, string.IsNullOrEmpty( renamed ) ? "" : renamed, true );
+                // UTF-8, as names can be in any language (the same bytes as before for English ones)
+                writer.Write( System.Text.Encoding.UTF8.GetBytes( ( renamed ?? "" ).Trim().Trim( '\0' ) ) );
+                writer.Write( ( byte )0 );
             }
             var finalPos = writer.BaseStream.Position;
 

@@ -171,13 +171,19 @@ internal static unsafe class LocalFiles {
 
     /// <summary>Small pictures of textures, read beside the drawing.</summary>
     public sealed class Thumbs {
-        private readonly Dictionary<string, (byte[] Data, Task<(int W, int H, byte[] Rgba)> Read, IDalamudTextureWrap? Wrap)> Known = [];
+        private readonly Dictionary<string, (object Data, Task<(int W, int H, byte[] Rgba)> Read, IDalamudTextureWrap? Wrap)> Known = [];
 
-        public IDalamudTextureWrap? Of( string path, byte[] data ) {
-            if( !Known.TryGetValue( path, out var one ) || !ReferenceEquals( one.Data, data ) ) {
+        public IDalamudTextureWrap? Of( string path, byte[] data ) => Of( path, data, () => TexImport.Picture( data, 256 ) );
+
+        /// <summary>A picture on the disk, read again when it is saved.</summary>
+        public IDalamudTextureWrap? OfFile( string file ) => Of( file, ModelSwap.TimeOf( file ), () => TexImport.Glance( file, File.ReadAllBytes( file ), 256 ) );
+
+        /// <param name="data">What the picture is made from; another one is read anew.</param>
+        public IDalamudTextureWrap? Of( string path, object data, Func<(int Width, int Height, byte[] Rgba)> read ) {
+            if( !Known.TryGetValue( path, out var one ) || !Equals( one.Data, data ) ) {
                 one.Wrap?.Dispose();
                 Known[path] = one = (data, Task.Run( () => {
-                    var picture = TexImport.Picture( data, 256 );
+                    var picture = read();
                     // Its alpha is seldom opacity; shown it would hide the rest
                     for( var i = 3; i < picture.Rgba.Length; i += 4 ) picture.Rgba[i] = 255;
                     return picture;

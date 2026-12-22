@@ -67,6 +67,7 @@ internal sealed unsafe partial class HostUi {
             Gui.ToFront( editor.WindowName );
         },
         CharacterMenu = () => Preview.PickCharacter = true,
+        OpenImport = () => OpenImport(),
     };
 
     internal void ShowPoseStudio() {

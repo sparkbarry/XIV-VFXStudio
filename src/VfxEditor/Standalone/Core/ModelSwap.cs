@@ -37,6 +37,8 @@ namespace VfxEditor.Standalone.Core {
             public DateTime FileTime;
             /// <summary>Whose model the file is, when it was said rather than read off its name.</summary>
             public string FileRace;
+            /// <summary>How the file was turned into a model, when it was not one already; see <see cref="GearImport"/>.</summary>
+            public JObject Import;
             public bool OnlyLocal => Source == null && File.Length == 0;
             public string SourceName => File.Length > 0 ? Path.GetFileName( File ) : Source?.Name ?? ( Local.Count == 0 ? "" : Path.GetFileName( Local.First().Value.File ) + ( Local.Values.Select( l => l.File ).Distinct().Count() is > 1 and var count ? $" +{count - 1}" : "" ) );
         }
@@ -104,9 +106,14 @@ namespace VfxEditor.Standalone.Core {
 
         public static Thing Find( string kind, string name ) {
             var all = All().Where( t => t.Kind == kind ).ToList();
-            return all.Find( t => t.Name == name ) ?? all.Find( t => t.Id.ToString() == name ) ?? all.Find( t => t.Name.Contains( name, StringComparison.OrdinalIgnoreCase ) )
+            return all.Find( t => t.Name == name ) ?? all.Find( t => t.Id.ToString() == name ) ?? all.Find( t => t.Name.Contains( name, StringComparison.OrdinalIgnoreCase ) ) ?? Coded( kind, name )
                 ?? throw new ArgumentException( $"没有找到 {name} / not found" );
         }
+
+        // By the number in its paths (e6016, w0201b0001), for what no item has and for where there is no game to ask
+        private static Thing Coded( string kind, string code ) => Regex.Match( code, @"^([eaw])(\d{4})(?:b(\d{4}))?$" ) is { Success: true } m
+            && m.Groups[1].Value[0] == ( kind is "weapon" or "offHand" ? 'w' : kind is "ears" or "neck" or "wrists" or "ring" ? 'a' : 'e' ) && Slots.ContainsKey( kind ) | kind is "weapon" or "offHand"
+            ? new( kind, 0, code, m.Groups[1].Value[0], int.Parse( m.Groups[2].Value ), m.Groups[3].Success ? int.Parse( m.Groups[3].Value ) : kind is "weapon" or "offHand" ? 1 : 0, 1 ) : null;
 
         /// <summary>Whether one can stand in for the other, or why not.</summary>
         public static string Problem( Thing target, Thing source ) =>
@@ -513,8 +520,8 @@ namespace VfxEditor.Standalone.Core {
 
         // ===== A model of one's own =====
 
-        private static Swap FromFile( Thing target, string model, string race = null ) {
-            var mdl = System.IO.File.ReadAllBytes( model );
+        private static Swap FromFile( Thing target, string model, string race = null, byte[] mdl = null, Dictionary<string, byte[]> brought = null ) {
+            mdl ??= System.IO.File.ReadAllBytes( model );
             CheckModel( mdl );
             var swap = new Swap { Target = target, File = Path.GetFullPath( model ), FileTime = TimeOf( model ), FileRace = race };
             var worn = target.Type is 'e' or 'a';
@@ -539,9 +546,7 @@ namespace VfxEditor.Standalone.Core {
                     }
                     if( made is not null and not "c0101" ) swap.Notes.Add( $"模型是给 {made} 做的，只有这个种族和借用它的种族会变¦The model is for {made}; only that race and those that borrow from it change" );
                 }
-                var table = Table( target );
-                var folders = table == null ? [1] : Enumerable.Range( 0, table.Count + 1 ).Select( v => ( int )table[v, slot.Part].Material ).Append( table[target.Variant, slot.Part].Material ).Distinct().Where( f => f > 0 ).ToList();
-                OwnMaterials( swap, target, model, mdl, folders );
+                OwnMaterials( swap, target, model, mdl, Folders( target, slot ), brought );
             }
             if( target.Creature || target.Type == 'w' ) CheckBones( swap, target, [mdl] );
             Sharing( swap );
@@ -549,12 +554,15 @@ namespace VfxEditor.Standalone.Core {
         }
 
         /// <summary>Materials and textures lying beside a model come along; ones named after other gear are taken from there.</summary>
-        private static void OwnMaterials( Swap swap, Thing target, string model, byte[] mdl, List<int> folders ) {
-            var beside = Path.GetDirectoryName( Path.GetFullPath( model ) )!;
-            string Near( string name ) => new[] { "", "material", "materials", "texture", "textures", "../material/v0001", "../texture" }.Select( f => Path.GetFullPath( Path.Combine( beside, f, name ) ) ).FirstOrDefault( System.IO.File.Exists );
+        private static void OwnMaterials( Swap swap, Thing target, string model, byte[] mdl, List<int> folders, Dictionary<string, byte[]> brought = null ) {
+            string Near( string name ) => Beside( model, name );
             foreach( var name in Materials( mdl ).Distinct( StringComparer.OrdinalIgnoreCase ) ) {
                 var file = Path.GetFileName( name );
                 if( name.TrimStart( '/' ).Contains( '/' ) || Skin.IsMatch( file ) ) continue;
+                if( brought?.GetValueOrDefault( file.ToLowerInvariant() ) is { } given ) {
+                    foreach( var f in folders ) swap.Files[$"{Root( target )}/material/v{f:0000}/{file}".ToLowerInvariant()] = given;
+                    continue;
+                }
                 byte[] data = Near( file ) is { } local ? System.IO.File.ReadAllBytes( local ) : null;
                 if( data == null && folders.All( f => Read( $"{Root( target )}/material/v{f:0000}/{file}" ) != null ) ) continue; // the target's own
                 data ??= Borrowed( file );

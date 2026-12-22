@@ -8,7 +8,7 @@ namespace VfxEditor.App;
 
 /// <summary>
 /// Under the outline: what can be dragged into the effect. Each kind is a page; add one to <see cref="Pages"/> and, if it is
-/// dragged, to <see cref="EffectDrops.Kinds"/>. ("My presets" goes first, with Pages.Insert( 0, … ).)
+/// dragged, to <see cref="EffectDrops.Kinds"/>.
 /// </summary>
 internal sealed class EffectShelf {
     public const string Title = "预设和模板¦Presets & templates###EffectShelf";
@@ -23,15 +23,21 @@ internal sealed class EffectShelf {
     private EffectTemplates.Template? Dragged;
     private string Words = "";
 
-    public EffectShelf( HostUi ui, PresetsWindow motions ) {
-        Ui = ui;
+    public readonly MyPresets Mine;
+
+    public EffectShelf( HostUi ui, PresetsWindow motions, MyPresets mine ) {
+        (Ui, Mine) = (ui, mine);
+        Pages.Add( new( MyPresets.Title, mine.Draw ) );
         Pages.Add( new( "动效¦Motions", motions.Body ) );
         Pages.Add( new( "模板¦Templates", DrawTemplates ) );
         EffectDrops.Kinds.Add( new( "EffectPreset", true, ( file, nodes ) => { if( file != null && PresetsWindow.Dragging is { } preset ) motions.Use( preset, file, nodes ); } ) );
         EffectDrops.Kinds.Add( new( "EffectTemplate", false, ( _, _ ) => { if( Dragged is { } template ) Make( template ); } ) );
     }
 
+    public void Choose( string page ) => Chosen = page;
+
     public void Draw() {
+        Mine.DrawDialogs();
         if( !IsOpen ) return;
         ImGui.SetNextWindowSize( new Vector2( 420, 420 ) * ImGuiHelpers.GlobalScale, ImGuiCond.FirstUseEver );
         if( Gui.Begin( Title, ref IsOpen ) ) {

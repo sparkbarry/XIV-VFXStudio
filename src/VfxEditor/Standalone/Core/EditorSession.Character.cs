@@ -11,10 +11,18 @@ namespace VfxEditor.Standalone.Core {
         public JsonObject Mod( string path, string extension, string query ) => Run( () => {
             if( path != null ) EffectMod.Use( path is "" or "none" ? null : path );
             var files = EffectMod.Files( string.IsNullOrEmpty( extension ) ? null : extension.TrimStart( '.' ), query ).ToList();
+            var slot = EffectMod.Current?.Slot;
+            JsonObject File( ModPackage.Entry e ) {
+                var file = new JsonObject { ["path"] = e.GamePath, ["option"] = e.Option, ["installedByDefault"] = e.Default };
+                if( slot != null ) file["editable"] = slot.Editable( e.FilePath );
+                if( slot?.Editable( e.FilePath ) == false ) file["why"] = slot.Why( e.FilePath );
+                return file;
+            }
             return Wire.Success( new JsonObject {
                 ["mod"] = EffectMod.Current?.Name,
+                ["slotfx"] = slot?.Describe(),
                 ["total"] = files.Count,
-                ["files"] = new JsonArray( files.Take( 300 ).Select( e => ( JsonNode )new JsonObject { ["path"] = e.GamePath, ["option"] = e.Option, ["installedByDefault"] = e.Default } ).ToArray() ),
+                ["files"] = new JsonArray( files.Take( 300 ).Select( e => ( JsonNode )File( e ) ).ToArray() ),
             } );
         } );
 

@@ -8,11 +8,13 @@ using VfxEditor.Standalone.Preview;
 namespace VfxEditor.App;
 
 /// <summary>Selecting and transforming nodes in the preview, with Blender's mouse and keys.</summary>
-internal sealed class ViewportTools( EffectSelection selection, OrbitCamera camera ) {
+internal sealed class ViewportTools( EffectSelection selection, Func<OrbitCamera> looking ) {
     private enum Mode { None, Move, Rotate, Scale }
 
     private const uint Orange = 0xFF2C9CFF, Bright = 0xFF9CD4FF, Shade = 0xB0000000;
     private static readonly uint[] AxisColors = [0xFF4040F0, 0xFF40D060, 0xFFF08040];
+
+    private OrbitCamera Camera => looking();
 
     // Where things are on screen this frame.
     private Vector2 Corner, Size;
@@ -53,24 +55,9 @@ internal sealed class ViewportTools( EffectSelection selection, OrbitCamera came
     }
 
     public void Update( AvfxRuntime runtime, Vector2 corner, Vector2 size, bool hovered, bool focused ) {
-        (Corner, Size) = (corner, size);
-        ViewProjection = camera.View * camera.Projection( size.X / size.Y );
-        Points.Clear();
-        foreach( var p in runtime.Particles ) if( p.Node != null ) Points.Add( (p.Node, p.Position, runtime.FrameOf( p )) );
-        foreach( var e in runtime.Emitters ) if( e.Node != null && !e.Dead ) Points.Add( (e.Node, e.Position, runtime.FrameOf( e )) );
-
-        foreach( var (node, at, frame) in runtime.LightPlaces() ) Points.Add( (node, at, frame) );
-
         var draw = ImGui.GetWindowDrawList();
         draw.PushClipRect( corner, corner + size, true );
-        foreach( var (node, world, _) in Points ) if( node is AvfxEffector && Screen( world ) is { } lamp ) {
-            // A little sun where each light is.
-            draw.AddCircleFilled( lamp, 4, 0xFF60D8FF );
-            for( var i = 0; i < 8; i++ ) if( new Vector2( MathF.Cos( i * MathF.PI / 4 ), MathF.Sin( i * MathF.PI / 4 ) ) is var ray ) draw.AddLine( lamp + ray * 6, lamp + ray * 9, 0xFF60D8FF, 1.5f );
-        }
-        Overlay?.Invoke( draw );
-        foreach( var (node, world, _) in Points ) if( selection.Has( node ) && Screen( world ) is { } at ) draw.AddCircle( at, node is AvfxParticle ? 6 : node is AvfxEmitter ? 9 : 12, node == selection.Active ? Bright : Orange, 0, 2 );
-
+        Marks( draw, runtime, Camera, corner, size );
         Menu.Draw( Everything, () => {
             ImGui.Separator();
             var any = selection.Nodes.Count > 0;
@@ -91,10 +78,39 @@ internal sealed class ViewportTools( EffectSelection selection, OrbitCamera came
         draw.PopClipRect();
     }
 
+    /// <summary>Draws where things are and what is selected over another picture of the same scene; the mouse is not in it.</summary>
+    public void Show( AvfxRuntime runtime, OrbitCamera from, Vector2 corner, Vector2 size ) {
+        var draw = ImGui.GetWindowDrawList();
+        draw.PushClipRect( corner, corner + size, true );
+        Marks( draw, runtime, from, corner, size );
+        draw.PopClipRect();
+    }
+
+    private void Marks( ImDrawListPtr draw, AvfxRuntime runtime, OrbitCamera from, Vector2 corner, Vector2 size ) {
+        (Corner, Size) = (corner, size);
+        ViewProjection = from.View * from.Projection( size.X / size.Y );
+        Points.Clear();
+        foreach( var p in runtime.Particles ) if( p.Node != null ) Points.Add( (p.Node, p.Position, runtime.FrameOf( p )) );
+        foreach( var e in runtime.Emitters ) if( e.Node != null && !e.Dead ) Points.Add( (e.Node, e.Position, runtime.FrameOf( e )) );
+
+        foreach( var (node, at, frame) in runtime.LightPlaces() ) Points.Add( (node, at, frame) );
+
+        foreach( var (node, world, _) in Points ) if( node is AvfxEffector && Screen( world ) is { } lamp ) {
+            // A little sun where each light is.
+            draw.AddCircleFilled( lamp, 4, 0xFF60D8FF );
+            for( var i = 0; i < 8; i++ ) if( new Vector2( MathF.Cos( i * MathF.PI / 4 ), MathF.Sin( i * MathF.PI / 4 ) ) is var ray ) draw.AddLine( lamp + ray * 6, lamp + ray * 9, 0xFF60D8FF, 1.5f );
+        }
+        Overlay?.Invoke( draw );
+        foreach( var (node, world, _) in Points ) if( selection.Has( node ) && Screen( world ) is { } at ) draw.AddCircle( at, node is AvfxParticle ? 6 : node is AvfxEmitter ? 9 : 12, node == selection.Active ? Bright : Orange, 0, 2 );
+    }
+
+    /// <summary>How far under the top left corner messages start, where a picture has its name there.</summary>
+    public float Below;
+
     private void Caption( ImDrawListPtr draw, string text ) {
         var size = Gui.CalcTextSize( text );
-        draw.AddRectFilled( Corner + new Vector2( 6, 6 ), Corner + new Vector2( 18, 12 ) + size, Shade, 4 );
-        draw.AddText( Corner + new Vector2( 12, 9 ), 0xFFFFFFFF, Gui.T( text ) );
+        draw.AddRectFilled( Corner + new Vector2( 6, 6 + Below ), Corner + new Vector2( 18, 12 + Below ) + size, Shade, 4 );
+        draw.AddText( Corner + new Vector2( 12, 9 + Below ), 0xFFFFFFFF, Gui.T( text ) );
     }
 
     // ===== Selecting =====
@@ -118,8 +134,8 @@ internal sealed class ViewportTools( EffectSelection selection, OrbitCamera came
     public void Focus() {
         var at = Points.Where( p => selection.Has( p.Node ) ).Select( p => p.World ).ToList();
         if( at.Count == 0 ) return;
-        camera.Target = at.Aggregate( Vector3.Zero, ( a, b ) => a + b ) / at.Count;
-        camera.Distance = Math.Clamp( at.Max( p => Vector3.Distance( p, camera.Target ) ) * 3, 2, 50 );
+        Camera.Target = at.Aggregate( Vector3.Zero, ( a, b ) => a + b ) / at.Count;
+        Camera.Distance = Math.Clamp( at.Max( p => Vector3.Distance( p, Camera.Target ) ) * 3, 2, 50 );
     }
 
     private void Mouse( ImDrawListPtr draw, bool hovered ) {
@@ -155,7 +171,7 @@ internal sealed class ViewportTools( EffectSelection selection, OrbitCamera came
         if( !hovered || Vector2.Distance( mouse, Down ) > 4 ) return; // that was a drag
         if( Place != null ) {
             var flat = new Vector2( ( mouse.X - Corner.X ) / Size.X * 2 - 1, 1 - ( mouse.Y - Corner.Y ) / Size.Y * 2 );
-            var (from, direction) = camera.Ray( flat, ViewProjection );
+            var (from, direction) = Camera.Ray( flat, ViewProjection );
             Place( from, direction, mouse );
             return;
         }
@@ -249,7 +265,7 @@ internal sealed class ViewportTools( EffectSelection selection, OrbitCamera came
                 break;
             }
             case Mode.Rotate: {
-                var view = camera.View;
+                var view = Camera.View;
                 var toEye = new Vector3( view.M13, view.M23, view.M33 );
                 var axis = Axis >= 0 ? Axis : Enumerable.Range( 0, 3 ).MaxBy( i => MathF.Abs( toEye[i] ) );
                 Vector2 a = Start - centre, b = mouse - centre;
@@ -296,8 +312,8 @@ internal sealed class ViewportTools( EffectSelection selection, OrbitCamera came
             by = along.LengthSquared() < 0.01f ? default : Units[Axis] * ( Vector2.Dot( drag, along ) / along.LengthSquared() * 0.1f );
         }
         else {
-            var view = camera.View;
-            var perPixel = camera.PerPixel( Pivot, Size.Y );
+            var view = Camera.View;
+            var perPixel = Camera.PerPixel( Pivot, Size.Y );
             by = ( new Vector3( view.M11, view.M21, view.M31 ) * drag.X - new Vector3( view.M12, view.M22, view.M32 ) * drag.Y ) * perPixel;
             if( Plane ) by[Axis] = 0;
         }

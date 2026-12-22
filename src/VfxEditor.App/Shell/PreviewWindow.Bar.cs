@@ -39,8 +39,11 @@ internal sealed unsafe partial class PreviewWindow {
             ImGui.SameLine( 0, 4 * s );
         }
         Menu( FontAwesomeIcon.Video, "视角¦View", "透视/正交、前后左右顶底、镜头书签、重置（Home）¦Perspective or flat, the six sides, saved views, reset (Home)", "##views", () => {
-            if( Modern.Primary( FontAwesomeIcon.Home, "重置视角¦Reset view", Modern.Grey ) ) Camera.Reset();
+            PickPicture();
+            ImGui.BeginDisabled( Split.Frozen( Split.Active ) );
+            if( Modern.Primary( FontAwesomeIcon.Home, "重置视角¦Reset view", Modern.Grey ) ) ResetView();
             DrawViews();
+            ImGui.EndDisabled();
         } );
         if( SplitMenu != null ) Menu( FontAwesomeIcon.ThLarge, "分屏¦Split", "同时从几个方向看¦Look from several sides at once", "##split", SplitMenu );
         if( ImGui.Button( $"{FontAwesomeIcon.User.ToIconString()} {Gui.T( "角色¦Character" )} {FontAwesomeIcon.CaretDown.ToIconString()}##characterbutton" ) ) Gui.OpenPopup( "##character" );
@@ -58,6 +61,9 @@ internal sealed unsafe partial class PreviewWindow {
         Menu( FontAwesomeIcon.Eye, "显示¦Show", "预览里显示什么：角色、地面、网格、描边、整段技能¦What the preview shows: actors, ground, grid, outlines, a whole skill", "##show", DrawShow );
         if( ImGui.Button( $"{( Full ? FontAwesomeIcon.Compress : FontAwesomeIcon.Expand ).ToIconString()} {Gui.T( Full ? "退出全屏¦Leave full screen" : "全屏¦Full screen" )}##full" ) ) ToggleFull();
         if( ImGui.IsItemHovered() ) Gui.SetTooltip( "F11，Esc 退出¦F11; Esc leaves" );
+        if( ModelShown == null ) return;
+        ImGui.SameLine( 0, 4 * s );
+        Material.DrawButtons();
     }
 
     private void DrawShow() {
@@ -158,11 +164,12 @@ internal sealed unsafe partial class PreviewWindow {
     public Action? Corner;
 
     private void DrawCorner( Vector2 corner ) {
-        ImGui.SetCursorScreenPos( corner + new Vector2( 8, 8 ) * ImGuiHelpers.GlobalScale );
+        var after = ImGui.GetCursorScreenPos();
+        ImGui.SetCursorScreenPos( corner + new Vector2( 8, 8 ) * ImGuiHelpers.GlobalScale + new Vector2( 0, LabelHeight ) );
         // A window of its own over the picture, so that a click on it is not a click on what is behind
         if( ImGui.BeginChild( "##corner", Vector2.Zero, ImGuiChildFlags.AutoResizeX | ImGuiChildFlags.AutoResizeY, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoBackground ) ) Corner?.Invoke();
         ImGui.EndChild();
-        ImGui.SetCursorScreenPos( corner + new Vector2( 0, LastSize.Y ) );
+        ImGui.SetCursorScreenPos( after );
         ImGui.Dummy( Vector2.Zero );
     }
 
@@ -240,16 +247,19 @@ internal sealed unsafe partial class PreviewWindow {
 
     // ===== Coming back to a workspace =====
 
-    /// <summary>The camera, and what was playing at which frame.</summary>
-    public sealed record Moment( OrbitCamera.Bookmark Camera, object? Playing, int Frame, bool Running );
+    /// <summary>The cameras of the pictures, and what was playing at which frame.</summary>
+    public sealed record Moment( OrbitCamera.Shot[] Cameras, object? Playing, int Frame, bool Running );
 
     private object? PlayingNow => Skill != null ? SkillPath : CurrentFile;
-    public Moment Now => new( Camera.Mark( "" ), PlayingNow, ( int )( Skill?.Time ?? Runtime?.Time ?? 0 ), Playing );
+    public Moment Now => new( [.. Split.Cells.Select( c => c.Camera.Now )], PlayingNow, ( int )( Skill?.Time ?? Runtime?.Time ?? 0 ), Playing );
 
     private (Moment To, int Frames)? Returning;
 
     public void Return( Moment moment ) {
-        Camera.GoTo( moment.Camera );
+        foreach( var (cell, shot) in Split.Cells.Zip( moment.Cameras ) ) {
+            cell.Camera.GoTo( new( "", shot.Target, shot.Yaw, shot.Pitch, shot.Distance, shot.Orthographic ) );
+            cell.Camera.FlatByView = shot.FlatByView;
+        }
         Returning = (moment, 120);
     }
 

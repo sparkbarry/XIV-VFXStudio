@@ -14,11 +14,8 @@ namespace VfxEditor.App;
 /// whose skeleton it is, the bone panel, and the animation's layers and clips under it.
 /// </summary>
 internal sealed partial class PoseWindow {
-    /// <summary>What "import a motion" opens. Until something sets it, the import card opens in a popup.</summary>
+    /// <summary>Opens the import wizard. The arrow beside its button has the ways to bring something straight onto the character.</summary>
     public Action? OpenImport;
-    private bool Importing;
-    /// <summary>Opens the import as its button does.</summary>
-    public void AskImport() => Importing = true;
     /// <summary>Brings an editor forward on the right; set by the host.</summary>
     public Action<FileManagerGroupBase?> ShowEditor = _ => { };
     /// <summary>The character's settings, from the skeleton's button.</summary>
@@ -50,14 +47,20 @@ internal sealed partial class PoseWindow {
         ImGui.PushStyleColor( ImGuiCol.Button, Gui.Accent );
         ImGui.PushStyleColor( ImGuiCol.ButtonHovered, Gui.AeBlueActive );
         ImGui.PushStyleColor( ImGuiCol.Text, new Vector4( 1, 1, 1, 1 ) );
-        var asked = Importing;
-        Importing = false;
-        if( ImGui.Button( $"{FontAwesomeIcon.FileImport.ToIconString()}  {Gui.T( "导入动作¦Import motion" )}###importmotion", new Vector2( width, 30 * s ) ) || asked ) {
+        var arrow = OpenImport == null ? 0 : 30 * s;
+        var others = false;
+        if( ImGui.Button( $"{FontAwesomeIcon.FileImport.ToIconString()}  {Gui.T( "导入动作¦Import motion" )}###importmotion", new Vector2( width - arrow, 30 * s ) ) ) {
             if( OpenImport != null ) OpenImport();
-            else ImGui.OpenPopup( "##importmotion" );
+            else others = true;
         }
+        if( ImGui.IsItemHovered() ) Gui.SetTooltip( "把 Mixamo、MMD 或动捕的动作换到一个表情或技能上，直接做成模组¦Puts a Mixamo, MMD or mocap motion in place of an emote or a skill and makes a mod of it" );
+        if( arrow > 0 ) {
+            ImGui.SameLine( 0, 1 );
+            others |= ImGui.Button( $"{FontAwesomeIcon.CaretDown.ToIconString()}###importothers", new Vector2( arrow - 1, 30 * s ) );
+            if( ImGui.IsItemHovered() ) Gui.SetTooltip( "只放到预览的角色上：BVH、VMD、FBX、视频动捕、姿势文件¦Only onto the character here: BVH, VMD, FBX, video capture, pose files" );
+        }
+        if( others ) ImGui.OpenPopup( "##importmotion" );
         ImGui.PopStyleColor( 3 );
-        if( ImGui.IsItemHovered() ) Gui.SetTooltip( "BVH、VMD、FBX 和视频动捕¦BVH, VMD, FBX and video capture" );
         if( skeleton != null ) {
             FinishLoading( skeleton ); // a file Blender is turning over goes on with the popup closed
             if( ShowCard == "mocap" ) ImGui.OpenPopup( "##importmotion" );

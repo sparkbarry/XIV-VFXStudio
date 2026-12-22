@@ -192,6 +192,7 @@ internal static unsafe class Program {
         if( GetArg( args, "--replace" ) is { } pair ) Ui.OpenReplace( pair );
         if( GetArg( args, "--swap" ) is { } swap ) Ui.OpenSwap( swap, true );
         if( GetArg( args, "--spec" ) is { } specs ) foreach( var spec in specs.Split( ';' ) ) Ui.OpenSpec( spec );
+        if( args.Contains( "--blender" ) ) Ui.OpenBlender();
         if( GetArg( args, "--templates" ) is { } template ) Ui.OpenTemplates( template );
         if( GetArg( args, "--lights" ) is { } stage ) Ui.OpenLights( stage );
         if( GetArg( args, "--camera" ) is { } cameraArg && cameraArg.Split( ',' ).Select( v => float.Parse( v, System.Globalization.CultureInfo.InvariantCulture ) ).ToArray() is { Length: 6 } cam )
@@ -227,7 +228,7 @@ internal static unsafe class Program {
 
         var hasStartupTarget = droppedAny || opening > 0
             || args.Contains( "--workspace" ) || args.Contains( "--show-source" ) || args.Contains( "--materials" )
-            || args.Contains( "--templates" ) || args.Contains( "--skill" ) || args.Contains( "--replace" ) || args.Contains( "--swap" ) || args.Contains( "--spec" )
+            || args.Contains( "--templates" ) || args.Contains( "--skill" ) || args.Contains( "--replace" ) || args.Contains( "--swap" ) || args.Contains( "--blender" ) || args.Contains( "--spec" )
             || args.Contains( "--lights" ) || args.Contains( "--pose" ) || args.Contains( "--arrange" )
             || args.Contains( "--library" ) || args.Contains( "--export" ) || args.Contains( "--input" )
             || args.Contains( "--pack" ) || args.Contains( "--slotfx" ) || args.Contains( "--outliner" ) || args.Contains( "--graph" ) || args.Contains( "--curves" );

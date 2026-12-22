@@ -10,7 +10,7 @@ namespace VfxEditor.Standalone.Preview {
     /// Finds the colour texture of a model's material: where the .mtrl is (a model names character materials by file name
     /// only), and which of its textures holds the colour.
     /// </summary>
-    public static class MdlMaterials {
+    public static partial class MdlMaterials {
         private static readonly Dictionary<string, string> Known = new( StringComparer.OrdinalIgnoreCase );
         private static readonly Regex Name = new( @"^mt_([cdmw])(\d{4})([abefhtwzd])(\d{4})", RegexOptions.IgnoreCase );
         /// <summary>Live bytes of a .mtrl currently open in the material editor, so edits show immediately on 3D models.</summary>
@@ -55,15 +55,12 @@ namespace VfxEditor.Standalone.Preview {
             if( Known.TryGetValue( key, out var known ) ) return known;
             string found = null;
             try {
-                // A model often names a variant of its material (_b, _e) that only the game's variant table points elsewhere
-                // for; the first one (_a) has the textures
-                var places = Places( material, model ).ToList();
-                if( Regex.Match( material, @"_[b-z]\.mtrl$", RegexOptions.IgnoreCase ).Success ) places.AddRange( Places( material[..^6] + "a.mtrl", model ) );
-                foreach( var path in places ) {
+                foreach( var path in Candidates( material, model ) ) {
                     if( Read( path ) is not { } data ) continue;
                     var textures = Textures( data );
                     if( Opacity( data ).Veil && OwnPackage( data ) != null ) { found = "shader:" + path; break; }
                     if( Special( data, textures ) is { } paint ) { found = paint; break; }
+                    if( Tinted( data, textures ) is { } tinted ) { found = tinted; break; }
                     // Dawntrail materials colour their texture (or nothing) by the table rows the id texture picks
                     found = BakeFromTable( data, textures, Colour( textures ) ) ?? Colour( textures ) ?? Flat( data );
                     found = Sheer( data, textures, found ) ?? found;
@@ -72,6 +69,16 @@ namespace VfxEditor.Standalone.Preview {
             }
             catch( Exception e ) { Dalamud.Error( e, $"Could not read material {material}" ); }
             return Known[key] = found;
+        }
+
+        /// <summary>
+        /// Where a material may be. A model often names a variant of it (_b, _e) that only the game's variant table points elsewhere
+        /// for; the first one (_a) has the textures.
+        /// </summary>
+        private static List<string> Candidates( string material, string model ) {
+            var places = Places( material, model ).ToList();
+            if( Regex.IsMatch( material, @"_[b-z]\.mtrl$", RegexOptions.IgnoreCase ) ) places.AddRange( Places( material[..^6] + "a.mtrl", model ) );
+            return places;
         }
 
         /// <summary>For looking into a material: where it was found, its shader and its textures.</summary>
@@ -102,7 +109,6 @@ namespace VfxEditor.Standalone.Preview {
             if( colour == null || !Shader( data ).StartsWith( "character", StringComparison.OrdinalIgnoreCase ) ) return null;
             if( textures.FirstOrDefault( t => Regex.IsMatch( t, @"_(n|norm)(_[^/]*)?\.tex$", RegexOptions.IgnoreCase ) && Exists( t ) ) is not { } normal ) return null;
             var (veil, threshold) = Opacity( data );
-            static string Stamp( string p ) => ( Core.EffectMod.Resolve( p ) ?? Core.GameOverlay.Resolve( p ) ) is { } local && File.Exists( local ) ? $"{p}:{local}:{new FileInfo( local ).Length}:{File.GetLastWriteTimeUtc( local ).Ticks}" : p;
             var hash = Convert.ToHexString( System.Security.Cryptography.SHA1.HashData( Encoding.UTF8.GetBytes( $"sheer1|{Stamp( normal )}|{Stamp( colour )}|{veil}|{threshold}" ) ) )[..20];
             var folder = Core.StudioPaths.BakedCacheDir;
             var (local, solid, gamePath) = (Path.Combine( folder, hash + ".tex" ), Path.Combine( folder, hash + ".solid" ), $"vfxstudio/baked/{hash}.tex");
@@ -286,7 +292,7 @@ namespace VfxEditor.Standalone.Preview {
 
         /// <summary>
         /// A material whose colour is not in a texture, as "#rrggbb": hair takes the character's hair colour (a dark brown here),
-        /// gear the first row of its colour table (dyes and the id map pick other rows in the game).
+        /// gear that does not say which rows of its colour table it uses, the first of them.
         /// </summary>
         public static string Flat( byte[] data ) {
             try {
@@ -303,6 +309,7 @@ namespace VfxEditor.Standalone.Preview {
                 if( shader.StartsWith( "iris", StringComparison.OrdinalIgnoreCase ) ) return "#3a5a7a";
                 reader.BaseStream.Position += additional;
                 if( dataSetSize < 32 ) return null;
+                if( PreviewDyes.Any && DyedTable( data ) is { } dyed ) return $"#{Gamma( dyed[0].X ):x2}{Gamma( dyed[0].Y ):x2}{Gamma( dyed[0].Z ):x2}";
                 // Row 0 begins with its diffuse colour as three halves, kept squared (linear)
                 var r = ( float )BitConverter.ToHalf( reader.ReadBytes( 2 ) );
                 var g = ( float )BitConverter.ToHalf( reader.ReadBytes( 2 ) );
@@ -314,40 +321,29 @@ namespace VfxEditor.Standalone.Preview {
         }
 
         /// <summary>
-        /// A colour texture for a material that keeps its colours in its colour table (Dawntrail gear, the scrolling
-        /// "characterscroll" shader): the id texture's red picks a pair of rows, its green blends between the two, as the
-        /// game does. Written once as a plain .tex in the cache and served under a made-up game path; null when the
-        /// material has no id texture or table.
+        /// A colour texture for a material that keeps its colours in its colour table: gear, and the scrolling "characterscroll"
+        /// shader. Each place has the colour of the rows it uses (<see cref="RowMap"/>), dyed, times the colour texture. Written once
+        /// as a plain .tex in the cache and served under a made-up game path; null when the material has no table or does not say
+        /// which rows it uses.
         /// </summary>
         public static string BakeFromTable( byte[] data, List<string> textures, string basePath = null ) {
             try {
-                if( textures.FirstOrDefault( t => t.EndsWith( "_id.tex", StringComparison.OrdinalIgnoreCase ) ) is not { } idPath ) return null;
-                if( TableOf( data ) is not { } table ) return null;
-                var idLocal = Core.EffectMod.Resolve( idPath ) ?? Core.GameOverlay.Resolve( idPath );
-                var baseLocal = basePath != null ? ( Core.EffectMod.Resolve( basePath ) ?? Core.GameOverlay.Resolve( basePath ) ) : null;
-                static string Stamp( string p ) => p != null && File.Exists( p ) ? $"{p}:{new FileInfo( p ).Length}:{File.GetLastWriteTimeUtc( p ).Ticks}" : "";
-                var hashKey = $"{idPath}|{basePath}|{Stamp( idLocal )}|{Stamp( baseLocal )}|v3";
-                var hash = Convert.ToHexString( System.Security.Cryptography.SHA1.HashData( [.. data, .. Encoding.UTF8.GetBytes( hashKey )] ) )[..20];
-                var gamePath = $"vfxstudio/baked/{hash}.tex";
-                var folder = VfxEditor.Standalone.Core.StudioPaths.BakedCacheDir;
-                var local = Path.Combine( folder, hash + ".tex" );
+                if( DyedTable( data ) is not { } table || RowTexture( textures, table.Length ) is not { } from ) return null;
+                var colours = string.Join( ",", table.Select( c => $"{BitConverter.SingleToInt32Bits( c.X ):x}{BitConverter.SingleToInt32Bits( c.Y ):x8}{BitConverter.SingleToInt32Bits( c.Z ):x8}" ) );
+                var (gamePath, local) = Baked( $"rows4|{Stamp( from.Path )}|{from.Old}|{Stamp( basePath )}|{colours}" );
                 if( !File.Exists( local ) ) {
-                    if( Load( idPath ) is not { } id ) return null;
+                    if( RowsOf( from.Path, from.Old, table.Length ) is not { } rows ) return null;
                     var under = basePath != null ? Load( basePath ) : null;
-                    // The picture's size: the colour texture's when there is one (the id is read at the same place)
-                    var (width, height) = under != null ? (under.Header.Width, under.Header.Height) : (id.Header.Width, id.Header.Height);
+                    // The picture's size: the colour texture's when there is one (the rows are read at the same place)
+                    var (width, height) = under != null ? (under.Header.Width, under.Header.Height) : (rows.Width, rows.Height);
                     var step = 1;
                     while( width / step > 1024 || height / step > 1024 ) step *= 2;
-                    var pixels = id.ImageData; // R G B A
-                    var basePixels = under?.ImageData;
-                    int w = width / step, h = height / step, idW = id.Header.Width, idH = id.Header.Height;
+                    var basePixels = under?.ImageData; // R G B A
+                    int w = width / step, h = height / step;
                     var bgra = new byte[w * h * 4];
                     for( var y = 0; y < h; y++ )
                         for( var x = 0; x < w; x++ ) {
-                            var at = ( Math.Min( idH - 1, y * idH / h ) * idW + Math.Min( idW - 1, x * idW / w ) ) * 4;
-                            var pair = Math.Clamp( ( int )MathF.Round( pixels[at] / 17f ), 0, table.Length / 2 - 1 );
-                            var blend = pixels[at + 1] / 255f;
-                            var colour = System.Numerics.Vector3.Lerp( table[pair * 2], table[pair * 2 + 1], blend );
+                            var colour = rows.Colour( table, Math.Min( rows.Width - 1, x * rows.Width / w ), Math.Min( rows.Height - 1, y * rows.Height / h ) );
                             byte alpha = 255;
                             if( basePixels != null ) {
                                 // The texture (kept as sRGB) times the row's colour (linear)
@@ -358,8 +354,7 @@ namespace VfxEditor.Standalone.Preview {
                             var o = ( y * w + x ) * 4;
                             (bgra[o], bgra[o + 1], bgra[o + 2], bgra[o + 3]) = (Gamma( colour.Z ), Gamma( colour.Y ), Gamma( colour.X ), alpha);
                         }
-                    Directory.CreateDirectory( folder );
-                    File.WriteAllBytes( local, PlainTex( w, h, bgra ) );
+                    WriteBaked( local, w, h, bgra );
                 }
                 Core.GameOverlay.AddMade( gamePath, local );
                 return gamePath;
@@ -403,7 +398,7 @@ namespace VfxEditor.Standalone.Preview {
         }
 
         /// <summary>An uncompressed 2D .tex (A8R8G8B8, one mip) from B G R A pixels.</summary>
-        private static byte[] PlainTex( int width, int height, byte[] bgra ) {
+        public static byte[] PlainTex( int width, int height, byte[] bgra ) {
             using var stream = new MemoryStream();
             using var w = new BinaryWriter( stream );
             w.Write( 0x00800000u ); // a 2D texture

@@ -18,8 +18,8 @@ namespace VfxEditor.Cli {
     internal static class ModelCheck {
         // ===== What a .mdl holds =====
 
-        private sealed record Vertex( Vector3 Position, Vector3 Normal, Vector4 Binormal, Vector4 Color, Vector4 Uv, Dictionary<string, float> Skin );
-        private sealed record Mesh( string Material, int Bones, List<Vertex> Vertices, int[] Indices, List<(int Start, int Count, List<string> Attributes)> Parts, string Layout );
+        internal sealed record Vertex( Vector3 Position, Vector3 Normal, Vector4 Binormal, Vector4 Color, Vector4 Uv, Dictionary<string, float> Skin );
+        internal sealed record Mesh( string Material, int Bones, List<Vertex> Vertices, int[] Indices, List<(int Start, int Count, List<string> Attributes)> Parts, string Layout );
 
         private static T Field<T>( object of, string name ) {
             for( var type = of.GetType(); type != null; type = type.BaseType )
@@ -29,7 +29,7 @@ namespace VfxEditor.Cli {
 
         private static MdlFile Open( byte[] data ) => new( new BinaryReader( new MemoryStream( data ) ), false );
 
-        private static List<Mesh> Read( byte[] data ) {
+        internal static List<Mesh> Read( byte[] data ) {
             var file = Open( data );
             var all = new List<Mesh>();
             foreach( var mesh in Field<List<MdlMesh>>( file.UsedLods[0], "Meshes" ) ) {
@@ -103,10 +103,10 @@ namespace VfxEditor.Cli {
 
         // ===== glTF files to try =====
 
-        private sealed record Joint( string Name, int Parent, Vector3 At );
-        private static readonly Joint[] Spine = [new( "n_root", -1, default ), new( "j_kosi", 0, new( 0, 1, 0 ) ), new( "j_sebo_a", 1, new( 0, 0.15f, 0 ) ), new( "j_sebo_b", 2, new( 0, 0.15f, 0.01f ) ), new( "j_sebo_c", 3, new( 0, 0.15f, 0 ) )];
+        internal sealed record Joint( string Name, int Parent, Vector3 At );
+        internal static readonly Joint[] Spine = [new( "n_root", -1, default ), new( "j_kosi", 0, new( 0, 1, 0 ) ), new( "j_sebo_a", 1, new( 0, 0.15f, 0 ) ), new( "j_sebo_b", 2, new( 0, 0.15f, 0.01f ) ), new( "j_sebo_c", 3, new( 0, 0.15f, 0 ) )];
 
-        private sealed class Scene {
+        internal sealed class Scene {
             public readonly ModelRoot Model = ModelRoot.CreateModel();
             public readonly SharpGLTF.Schema2.Scene Root;
             public readonly Node Armature;

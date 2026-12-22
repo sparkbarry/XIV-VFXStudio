@@ -54,6 +54,8 @@ Each patch is one line, marked with a `standalone:` comment.
 | FileManager/FileManager.Ui.cs, FileManagerDocument.cs, Interfaces/IFileManager.cs, Formats/AvfxFormat/AvfxDocument.cs | the docked interface has one line for the file, what it replaces, undo and the rest (`Standalone/Editor/DocumentLine.cs`); old pages and the classic interface keep the upstream rows | six rows of buttons over every editor |
 | Ui/Export/PenumbraDialog.cs | `new(…)` → `new System.Numerics.Vector2(…)` | target-typed `new` is ambiguous between Hexa overloads |
 | Formats/MtrlFormat/MtrlFile.cs | `partial`; another shader name reads its package again, also from the open mod; `Pages.MaterialPage` draws the page | every constant with its default, presets (`Standalone/Core/MaterialSettings.cs`, `MaterialPreset.cs`) |
+| Formats/MtrlFormat/Data/Table/MtrlTableBase.cs, Data/Color/MtrlColorRowSplitView.cs | the row chosen, the row under the mouse, rows no texture uses folded away, the chosen row marked and scrolled into view | the preview marks the row and goes to it (`VfxEditor.App/MaterialView.cs`) |
+| Formats/MtrlFormat/Stm/StmFile.cs | `GetDye` reads the dye colours (upstream returned null) | dyes in the preview (`Standalone/Preview/MaterialRows.cs`) |
 | Formats/MdlFormat/Mesh/MdlMesh.cs | `MaterialName` | whether a model has the vertex data a shader reads (`Standalone/Core/MaterialModel.cs`) |
 
 ## Merging a new upstream release
@@ -105,3 +107,7 @@ calls and need no change: `DragInt*` (upstream passes a float speed), `AddCircle
 ## Models without a device
 
 - `Formats/MdlFormat/MdlFile.cs`: `MeshInstance` is null when there is no `DirectXManager`, so that `vfx model-check` can read .mdl files on any machine.
+
+## Saving to a place the user chose
+
+- Save dialogs and "write back" (`FileManager/FileManagerDocument.cs`, `Utils/UiUtils.cs`, `Ui/Export`, and the export buttons under `Formats/`) go through `Standalone/Core/SlotFxMod.cs`, which refuses to overwrite SlotFX's own files.

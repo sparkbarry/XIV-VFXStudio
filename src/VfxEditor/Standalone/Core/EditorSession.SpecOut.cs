@@ -116,6 +116,7 @@ namespace VfxEditor.Standalone.Core {
             var spec = new JsonObject { ["format"] = "ffxiv-vfx-spec", ["version"] = 1, ["name"] = name };
             if( source.StartsWith( "vfx/", StringComparison.OrdinalIgnoreCase ) || source.StartsWith( "bg", StringComparison.OrdinalIgnoreCase ) ) spec["replaces"] = source;
             spec["elements"] = list;
+            SlotFxMod.BeforeWrite( output );
             File.WriteAllText( output, spec.ToJsonString( new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping } ) );
             return Wire.Success( new JsonObject {
                 ["written"] = Path.GetFullPath( output ), ["elements"] = elements.Count, ["models"] = models.Count, ["textures"] = images.Count,

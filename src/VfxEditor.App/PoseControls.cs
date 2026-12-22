@@ -114,6 +114,7 @@ internal sealed partial class PoseWindow {
             var thickness = ( over ? 3.2f : chosen ? 2.6f : 1.6f ) * s;
             foreach( var points in loops ) draw.AddPolyline( ref points[0], points.Length, over ? 0xFFFFFFFF : colour, ImDrawFlags.None, thickness );
         }
+        if( preview.Passive ) return false;
         // A right click (not a drag, which pans the camera) opens the controller's settings
         if( hovered && ControllerHovered != null && ImGui.IsMouseClicked( ImGuiMouseButton.Right ) && !Gizmo.Dragging ) RightPress = mouse;
         if( RightPress is { } right && ImGui.IsMouseReleased( ImGuiMouseButton.Right ) ) {

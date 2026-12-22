@@ -74,15 +74,14 @@ internal sealed class PhysicsView {
         return found;
     }
 
-    public void Show( SkillPlayer player, PhybFile file, OrbitCamera camera, bool look ) {
+    public void Show( SkillPlayer player, PhybFile file, SplitView view, bool look ) {
         (Player, File) = (player, file);
         player.Sway?.Add( Path, file );
         player.Pose( 0, true );
         // Looks at what moves.
         if( !look || player.Sway?.Shapes( Path ).Strands.SelectMany( s => s.Points ).ToList() is not { Count: > 0 } points ) return;
         Vector3 low = points.Aggregate( Vector3.Min ), high = points.Aggregate( Vector3.Max );
-        camera.Target = ( low + high ) / 2;
-        camera.Distance = Math.Clamp( Vector3.Distance( low, high ) * 2.2f, 0.7f, 30 );
+        foreach( var camera in view.Free ) (camera.Target, camera.Distance) = (( low + high ) / 2, Math.Clamp( Vector3.Distance( low, high ) * 2.2f, 0.7f, 30 ));
     }
 
     public void Close() {
@@ -160,7 +159,11 @@ internal sealed class PhysicsView {
     /// <summary>The mouse is moving something, not the camera.</summary>
     public bool Busy => Drag != null;
 
-    public void Draw( OrbitCamera camera, Vector2 corner, Vector2 size, bool hovered, bool focused ) {
+    /// <summary>How far under the top left corner messages start, where a picture has its name there.</summary>
+    public float Below;
+
+    /// <param name="passive">Another picture of the same scene: only draws, the mouse and keys are not for it.</param>
+    public void Draw( OrbitCamera camera, Vector2 corner, Vector2 size, bool hovered, bool focused, bool passive = false ) {
         if( Player?.Sway is not { } sway || File == null ) return;
         var view = camera.View * camera.Projection( size.X / size.Y );
         Vector2? At( Vector3 world ) {
@@ -176,7 +179,7 @@ internal sealed class PhysicsView {
         var mouse = ImGui.GetMousePos();
         var grips = new List<Grip>();
         var lit = Under;
-        Under = null;
+        if( !passive ) Under = null;
         draw.PushClipRect( corner, corner + size, true );
 
         var skeleton = Player.Scene.Caster.Skeleton!;
@@ -237,6 +240,7 @@ internal sealed class PhysicsView {
             }
         }
 
+        if( passive ) { draw.PopClipRect(); return; }
         var grab = Drag == null && hovered ? grips.Where( g => Vector2.Distance( g.Screen, mouse ) < 11 ).OrderBy( g => Vector2.Distance( g.Screen, mouse ) - ( g.Part == Chosen ? 5 : 0 ) ).FirstOrDefault() : null;
         if( grab != null ) Under = grab.Part;
         else if( hovered && Drag == null && bone >= 0 ) {
@@ -273,8 +277,8 @@ internal sealed class PhysicsView {
 
         var text = ImGui.GetTime() < NoteUntil ? Note : strands.Count == 0 ? "还没有骨链：右键骨骼创建，或点左侧的“自动创建骨链”¦No chains yet: right click a bone, or use the buttons on the left" : "";
         if( text.Length > 0 ) {
-            draw.AddRectFilled( corner + new Vector2( 6, 6 ), corner + new Vector2( 18, 12 ) + Gui.CalcTextSize( text ), 0xB0000000, 4 );
-            draw.AddText( corner + new Vector2( 12, 9 ), White, Gui.T( text ) );
+            draw.AddRectFilled( corner + new Vector2( 6, 6 + Below ), corner + new Vector2( 18, 12 + Below ) + Gui.CalcTextSize( text ), 0xB0000000, 4 );
+            draw.AddText( corner + new Vector2( 12, 9 + Below ), White, Gui.T( text ) );
         }
         draw.PopClipRect();
     }

@@ -65,6 +65,7 @@ internal sealed partial class PoseWindow {
         preview.PoseMode = posing;
         preview.Above = IsOpen && ( ShowBones || posing ) ? Overlay : null;
         preview.UnderPose = IsOpen && Gui.Modern ? Strip : null;
+        preview.ChosenBone = () => IsOpen && posing && Bone is { } bone && Skeleton is { } own && own.IndexOf( bone ) >= 0 ? preview.Caster?.Bone( bone ) : null;
         preview.Grabbing = () => IsOpen && ( Gizmo.Dragging || IkDrag != null || PointDrag != null || ControllerPress != null || ControllerHovered != null && ImGui.IsMouseDown( ImGuiMouseButton.Left ) );
         if( Skeleton is { } skeleton ) PoseTools.Skeleton = skeleton;
         ExportPending();
@@ -162,6 +163,7 @@ internal sealed partial class PoseWindow {
     // ===== The window =====
 
     private void Body() {
+        if( !Gui.Modern ) ImportButton(); // the column has its own
         if( Pending != null && preview.Caster is { Skeleton: { } ready } rig ) {
             Load( Pending, rig, ready );
             Pending = null;
@@ -759,7 +761,7 @@ internal sealed partial class PoseWindow {
             else if( EffectSelection.Key( ImGuiKey.G ) ) Gizmo.StartModal( PoseGizmo.Tool.Move );
             else if( EffectSelection.Key( ImGuiKey.S ) ) Gizmo.StartModal( PoseGizmo.Tool.Scale );
         }
-        if( PoseMode && Chosen.Count > 0 ) {
+        if( PoseMode && Chosen.Count > 0 && !preview.Passive ) { // the handles are where the mouse is
             var bones = Together ? Chosen : [Bone!];
             gizmo = Gizmo.Draw( draw, preview, caster, skeleton, bones, hovered, new( Frame, AutoKey, Follow, Ik, IkDepth, IkIterations, Changed ) );
         }
@@ -767,9 +769,11 @@ internal sealed partial class PoseWindow {
         if( PoseMode && IkHandles( draw, caster, skeleton, hovered ) ) gizmo = true;
         if( PoseMode && ConstraintHandles( draw, caster, hovered ) ) gizmo = true;
         if( Gui.Modern ) {
-            RightClickList( hovered );
             DrawPanelOver( draw, caster, skeleton );
-            PanelOver = [];
+            if( !preview.Passive ) { // once, for the picture the mouse is in, which is drawn last
+                PanelOver = [];
+                RightClickList( hovered );
+            }
             if( hovered ) ViewOver = ControllerHovered ?? nearest;
         }
         if( !hovered || gizmo || nearest == null ) return;

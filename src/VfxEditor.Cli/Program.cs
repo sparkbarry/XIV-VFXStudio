@@ -57,6 +57,7 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx animation <pap> [--clip name] [--out x.glb]   list animations, or take one to Blender
           vfx animation <pap> --from x.glb --out new.pap    and back; .sklb skeletons work the same way
           vfx animation <pap> --from x.bvh|x.vmd|x.fbx --out new.pap   retarget a motion of another skeleton (Mixamo, Unity humanoid, MMD; FBX needs Blender)
+          vfx motion-mod <x.bvh|x.vmd|x.fbx> --emote <name> | --skill <name> --out x.pmp   put a motion in place of an emote or skill, feet pinned, for every race
           vfx spec <json> [--out x.pmp|x.avfx] [--render x.png]   build an effect described by Blender
           vfx spec <effect.avfx> --out x.json   take an effect's meshes and their movement to Blender
           vfx template [id] [--main #rrggbb --accent #rrggbb --size 1 --length 1] [--replaces path] [--out x.pmp|x.avfx] [--render x.png]   start from a ready-made effect; no id lists them
@@ -69,8 +70,9 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx preset edit <preset> [--name x --category x --about x] | delete <preset> | export <x.vfxpreset> [preset…] | import <x.vfxpreset>
           vfx project <vfxproj> [--out x.pmp]   show a project, or make a mod from it
           vfx skills <name>                   find skills by name or job
-          vfx swap [kind] [what changes] [what it becomes | model.mdl|.glb|.fbx] [--from kind] [--out <pmp>]   replace the model of gear, a minion or a mount
+          vfx swap [kind] [what changes] [what it becomes | model.mdl|.glb|.fbx [pictures, .mtrl…]] [--race c0201] [--from kind] [--out <pmp>]   replace the model of gear, a minion or a mount
           vfx parts <kind> <name> [files or folder…] [--export <folder>] [--out <pmp>]   its models, materials and textures; put files of your own in their place by name
+          vfx blender [install | remove] [--blender <blender.exe>]   the Blender add-on: where it goes, putting it in, updating it
           vfx model build <in.glb|in.fbx> <out.mdl> [--for <game path>] [--like <model>] [--bone <bone>]   a new model from Blender: its own meshes, weights and materials
           vfx model box <out.glb> [--bone j_kao] [--size 0.2]   the smallest thing to try that with
           vfx model test-mod <out.pmp> [--item <gear>] [--garment]   a mod with that box, or with a garment made anew, to look at in the game
@@ -91,6 +93,7 @@ if( argList.Count == 0 || argList[0] is "-h" or "--help" or "help" ) {
           vfx render <avfx> ... [--ground] [--no-occlude] [--ground-height m]   the ground and what it hides
           vfx render ... [--light night|off]   effects in the colours the game shows, or as in the file
           vfx preview-check                   the preview's colours against those measured in the game, and its automatic quality
+          vfx material-row-check [--out <folder>] [--mod x.pmp]   colour rows on a made-up garment: what is marked, what a click finds, dyes (--mod: that garment as a mod)
           vfx preview-bench [avfx]... [--frames 40]   how long the graphics card needs at every preview quality
           vfx game-compare start <folder> <avfx>...   begin a set of game screenshots to compare the preview with
           vfx game-compare <folder> [--accept]     render the set, write report.html and say what came closer to the game (--accept: later runs compare with this one)
@@ -233,7 +236,8 @@ if( argList[0] == "update" ) {
 }
 
 // Without the game these need no graphics device either, so they run anywhere
-if( gamePath == null && ModelCommands.Handles( argList ) ) return ModelCommands.Run( argList );
+if( gamePath == null && argList[0] != "gear-import-check" && ModelCommands.Handles( argList ) ) return ModelCommands.Run( argList );
+if( BlenderCommands.Handles( argList ) ) return BlenderCommands.Run( argList );
 
 Plugin.Initialize( new StandaloneOptions {
     RootLocation = AppContext.BaseDirectory,
@@ -422,7 +426,7 @@ switch( command ) {
         for( var i = 0; i < px.Length; i += 4 ) { r += px[i]; g += px[i + 1]; b += px[i + 2]; a += px[i + 3]; }
         var n = Math.Max( 1, px.Length / 4 );
         Console.WriteLine( $"{rest[0]}: {tex.Header.Format} {tex.Header.Width}x{tex.Header.Height} mean RGBA = {r / n} {g / n} {b / n} {a / n}" );
-        if( Option( "--out" ) is { } png ) File.WriteAllBytes( png, VfxEditor.Standalone.Preview.FrameCapture.EncodePng( tex.Header.Width, tex.Header.Height, px ) );
+        if( Option( "--out" ) is { } png ) SlotFxMod.Write( png, VfxEditor.Standalone.Preview.FrameCapture.EncodePng( tex.Header.Width, tex.Header.Height, px ) );
         return 0;
     }
     case "texture": {
@@ -449,7 +453,7 @@ switch( command ) {
         Console.WriteLine( session.MakeTexture( Recipe( type, pixels ), target ?? type + ".png", "", [] ).Info.ToJsonString( new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping } ) );
         return 0;
     }
-    case "preview-check" or "preview-bench" or "game-compare": return VfxEditor.Cli.PreviewCommands.Run( command, rest, Option, Flag, json );
+    case "preview-check" or "material-row-check" or "preview-bench" or "game-compare": return VfxEditor.Cli.PreviewCommands.Run( command, rest, Option, Flag, json );
     case "render": {
         // vfx render <avfx> --out x.png [--frame N] [--view side] [--width W --height H] [--distance M] [--yaw R] [--sheet start:end:count]
         var outPath = Option( "--out" ) ?? "render.png";
@@ -477,7 +481,7 @@ switch( command ) {
         Console.WriteLine( $"wrote {outPath} ({result.Png.Length} bytes)" );
         return 0;
     }
-    case "model" or "model-check" when ModelCommands.Handles( argList ):
+    case "model" or "model-check" or "gear-import-check" when ModelCommands.Handles( argList ):
         return ModelCommands.Run( argList );
     case "model" when rest.Count >= 3 && rest[0] == "export": {
         // vfx model export <mdl path or game path> <out.glb>: the model for Blender, each vertex numbered
@@ -492,7 +496,7 @@ switch( command ) {
         var data = FormatRegistry.ReadBytes( rest[1], out _ );
         var result = ModelGltf.Import( rest[2], data );
         Directory.CreateDirectory( Path.GetDirectoryName( Path.GetFullPath( rest[3] ) )! );
-        File.WriteAllBytes( rest[3], result.Data );
+        SlotFxMod.Write( rest[3], result.Data );
         Console.WriteLine( $"wrote {rest[3]}: {result.Moved} vertices moved in {result.Meshes} meshes; {result.Ignored} vertices not from the model left out" + ( result.Skipped.Count > 0 ? $"; not written: {string.Join( ", ", result.Skipped )}" : "" ) );
         return 0;
     }
@@ -604,7 +608,7 @@ switch( command ) {
     case "extract": {
         var data = FormatRegistry.ReadBytes( rest[0], out _ );
         Directory.CreateDirectory( Path.GetDirectoryName( Path.GetFullPath( rest[1] ) )! );
-        File.WriteAllBytes( rest[1], data );
+        SlotFxMod.Write( rest[1], data );
         Console.WriteLine( $"wrote {data.Length} bytes to {rest[1]}" );
         return 0;
     }
@@ -638,9 +642,11 @@ switch( command ) {
                 case "show": {
                     var layout = ModFolder.Read( folder );
                     Console.WriteLine( $"{layout.Name}: {layout.Options.Count} options, {layout.Entries.Count} files, {layout.Unused.Count} unused, {layout.Missing.Count} missing" );
+                    var slot = SlotFxMod.Of( folder );
+                    if( slot != null ) Console.WriteLine( $"  {slot.About}: {slot.EditableCount} editable, {slot.Files.Count - slot.EditableCount} read-only" );
                     foreach( var option in layout.Options ) {
                         Console.WriteLine( $"  [{option.Type}] {( option.IsDefault ? "default" : $"{option.Group}/{option.Name}" )}" );
-                        foreach( var e in layout.In( option ) ) Console.WriteLine( $"      {e.GamePath} -> {e.Relative}" );
+                        foreach( var e in layout.In( option ) ) Console.WriteLine( $"      {e.GamePath} -> {e.Relative}{( slot == null ? "" : slot.Editable( e.Relative ) ? "  [可改 editable]" : "  [只读 read-only]" )}" );
                     }
                     foreach( var u in layout.Unused ) Console.WriteLine( $"  unused {u}" );
                     break;
@@ -792,6 +798,7 @@ switch( command ) {
         Console.WriteLine( $"  posed bone off by at most {worstTurned:0.00}°, other bones changed by at most {worstOther:0.00}°" );
         return worstTurned < 1 && worstOther < 1 ? 0 : 2;
     }
+    case "motion-mod": return MotionCommands.Run( rest, Option, Flag );
     case "animation": {
         // vfx animation <pap> [--clip name] [--out x.glb]   |   vfx animation <pap> --from x.glb|x.bvh|x.vmd|x.fbx [--clip name] --out new.pap
         var (clipName, motionOut, motionFrom, motionOver) = (Option( "--clip" ) ?? "", Option( "--out" ), Option( "--from" ), Flag( "--overwrite" ));
@@ -1714,7 +1721,7 @@ switch( command ) {
                 "timelines" when words.Count > 1 => GameBridge.Timelines( string.Join( " ", words.Skip( 1 ) ) ),
                 "play" when words.Count > 2 => GameBridge.Play( words[1], string.Join( " ", words.Skip( 2 ) ), staging ),
                 "push" when words.Count > 1 => GameBridge.Push( words.Skip( 1 ).Select( pair => pair.Split( '=', 2 ) is [var game, var local] && File.Exists( local )
-                    ? new ModExport.Item( game.Trim().Replace( '\\', '/' ).ToLowerInvariant(), File.ReadAllBytes( local ) )
+                    ? SlotFx.Is( game ) ? throw new ArgumentException( $"SlotFX 的容器文件只读 / SlotFX's own files are read-only: {game}" ) : new ModExport.Item( game.Trim().Replace( '\\', '/' ).ToLowerInvariant(), File.ReadAllBytes( local ) )
                     : throw new ArgumentException( $"expected <game path>=<local file>: {pair}" ) ).ToList(), playKind == null ? null : GameBridge.PlayRequest( playKind, playTarget ?? "", staging ) ),
                 _ => throw new ArgumentException( "vfx game status | recent | character | stop | pose <file.pose>|release | clear | timelines <text> | play <effect|timeline|emote> <target> | push <game path=file>…" ),
             };
@@ -1744,8 +1751,8 @@ switch( command ) {
             return 0;
         }
         var target = ModelSwap.Find( rest[0], rest[1] );
-        if( File.Exists( rest[2] ) && ModelCommands.Makes( rest[2] ) ) rest[2] = ModelCommands.ForSwap( target, rest[2], Option( "--blender" ) );
-        var made = File.Exists( rest[2] ) ? ModelSwap.Apply( target, rest[2] ) : ModelSwap.Apply( target, ModelSwap.Find( Option( "--from" ) ?? rest[0], rest[2] ) );
+        var made = File.Exists( rest[2] ) && GearImport.Is( rest[2] ) ? ModelCommands.Swap( target, rest[2], Option( "--blender" ), rest.Skip( 3 ).TakeWhile( f => !f.StartsWith( "--" ) ), Option( "--race" ), Option( "--bone" ) )
+            : File.Exists( rest[2] ) ? ModelSwap.Apply( target, rest[2] ) : ModelSwap.Apply( target, ModelSwap.Find( Option( "--from" ) ?? rest[0], rest[2] ) );
         Console.WriteLine( $"{made.Target.Name} -> {made.SourceName}: {made.Files.Count} files, {made.Settings.Count} settings" );
         foreach( var f in made.Files ) Console.WriteLine( $"  {f.Key}  {f.Value.Length}" );
         foreach( var s in made.Settings ) Console.WriteLine( "  " + s.ToString( Newtonsoft.Json.Formatting.None ) );
@@ -1946,6 +1953,9 @@ switch( command ) {
         return failures == 0 ? 0 : 1;
     }
 
+    case "slotfx-check":
+        return SlotFxCheck.Run( rest );
+
     case "pack-check": {
         // vfx pack-check [mod.pmp|folder]…: a mod with every kind of group is packed, read back and compared; mods named are read, packed and compared too (they are only read)
         var folder = Directory.CreateTempSubdirectory( "vfx-pack-" ).FullName;
@@ -1957,7 +1967,7 @@ switch( command ) {
             static string Text( ModPack p ) {
                 var json = p.ToJson();
                 foreach( var id in json.Descendants().OfType<Newtonsoft.Json.Linq.JProperty>().Where( x => x.Name is "Id" ).ToList() ) id.Remove();
-                foreach( var from in json.Descendants().OfType<Newtonsoft.Json.Linq.JProperty>().Where( x => x.Name is "FromMod" ).ToList() ) from.Remove();
+                foreach( var from in json.Descendants().OfType<Newtonsoft.Json.Linq.JProperty>().Where( x => x.Name is "FromMod" or "Slot" ).ToList() ) from.Remove();
                 if( json["Version"]!.ToString().Length == 0 ) json["Version"] = "1.0.0";
                 json["Name"] = json["Name"]!.ToString().Trim();
                 return json.ToString();
@@ -2143,9 +2153,11 @@ switch( command ) {
         var ext = Option( "--ext" );
         if( !Flag( "--check" ) ) {
             rest = argList.Skip( 1 ).ToList();
+            var slot = EffectMod.Current.Slot;
+            if( slot != null ) Console.WriteLine( $"{slot.About}: {slot.EditableCount} editable, {slot.Files.Count - slot.EditableCount} read-only. {slot.Advice}" );
             foreach( var group in EffectMod.Files( ext, rest.ElementAtOrDefault( 1 ) ).GroupBy( e => e.Option ) ) {
                 Console.WriteLine( $"{( group.First().Default ? "*" : " " )} {group.Key}" );
-                foreach( var e in group ) Console.WriteLine( $"      {e.GamePath}" );
+                foreach( var e in group ) Console.WriteLine( $"      {e.GamePath}{( slot == null ? "" : slot.Editable( e.FilePath ) ? "  [可改 editable]" : $"  [只读 read-only] {slot.Why( e.FilePath )}" )}" );
             }
             return 0;
         }

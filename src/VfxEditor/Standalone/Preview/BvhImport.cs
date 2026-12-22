@@ -200,6 +200,17 @@ namespace VfxEditor.Standalone.Preview {
             return result;
         }
 
+        /// <summary>The game's body bones the names above are for.</summary>
+        public static IEnumerable<string> GameBones => Map.SelectMany( m => m.Bone.EndsWith( "_l" ) ? new[] { m.Bone, m.Bone[..^1] + "r" } : [m.Bone] );
+
+        /// <summary>The game's bone a single bone's name stands for, out of those there are: the same name written otherwise (j_ude_a.L), or what other tools call it. Null when nothing says.</summary>
+        public static string GameBone( string name, IReadOnlyCollection<string> bones ) {
+            var plain = Plain( name );
+            if( bones.FirstOrDefault( b => Plain( b ) == plain ) is { } same ) return same;
+            // Without a motion around it the hips are only taken by name
+            return Match( new() { Joints = [new() { Name = "" }, new() { Name = name }] } ).Where( m => m.Value == 1 && bones.Contains( m.Key ) ).Select( m => m.Key ).FirstOrDefault();
+        }
+
         // ===== Onto the game skeleton =====
 
         private static Quaternion Rot( Matrix4x4 m ) {
@@ -229,11 +240,36 @@ namespace VfxEditor.Standalone.Preview {
             return first;
         }
 
+        /// <summary>A motion on the game's skeleton.</summary>
+        /// <param name="Poses">One pose a frame, 30 a second: every bone in its parent's space, the ones not driven at their reference pose.</param>
+        /// <param name="Bones">The game bones the motion drives; the last may be the one that only carries the body (<paramref name="Carrier"/>).</param>
+        /// <param name="Carrier">The bone that only moves, taking the hips and the spine along; null when the hips do it themselves.</param>
+        public sealed record Fitted( BoneTransform[][] Poses, List<string> Bones, string Carrier );
+
         /// <summary>
         /// Keys the motion on the pose layer from a frame on, at 30 frames a second. Returns the frames keyed and the game
         /// bones it found joints for.
         /// </summary>
         public static (int Frames, List<string> Bones) Apply( Motion motion, HavokSkeleton skeleton, int start = 0, bool moveHips = true ) {
+            var fitted = Retarget( motion, skeleton, moveHips );
+            var rest = skeleton.ReferencePose;
+            foreach( var bone in fitted.Bones ) {
+                var i = skeleton.IndexOf( bone );
+                var carries = bone == fitted.Carrier;
+                var channels = carries ? PoseLayer.MoveKey : PoseLayer.TurnKey | ( moveHips && bone == "j_kosi" && fitted.Carrier == null ? PoseLayer.MoveKey : 0 );
+                for( var f = 0; f < fitted.Poses.Length; f++ ) {
+                    var pose = fitted.Poses[f][i];
+                    var change = carries ? new PoseLayer.Change( Vector3.Zero, pose.Translation - rest[i].Translation, Vector3.Zero ) : PoseTools.ChangeFor( rest[i], pose.Rotation, pose.Translation, Vector3.Zero );
+                    PoseLayer.Set( bone, start + f, change, true, channels );
+                }
+            }
+            // Straight lines between every frame's keys
+            PoseLayer.SetEase( fitted.Bones.SelectMany( b => Enumerable.Range( start, fitted.Poses.Length ).Select( f => (b, f) ) ), PoseLayer.Linear );
+            return (fitted.Poses.Length, fitted.Bones);
+        }
+
+        /// <summary>Works out the motion on a skeleton of the game. Touches nothing else, so it can run beside the interface.</summary>
+        public static Fitted Retarget( Motion motion, HavokSkeleton skeleton, bool moveHips = true ) {
             var match = Match( motion ).Where( m => skeleton.IndexOf( m.Key ) >= 0 ).ToDictionary( m => m.Key, m => m.Value );
             var restLocal = skeleton.ReferencePose;
             var game = skeleton.WorldMatrices( restLocal );
@@ -259,6 +295,7 @@ namespace VfxEditor.Standalone.Preview {
             var driven = new string[skeleton.Count];
             foreach( var bone in order ) driven[skeleton.IndexOf( bone )] = bone;
             var worldTurn = new Quaternion[skeleton.Count];
+            var poses = new BoneTransform[frames][];
             for( var f = 0; f < frames; f++ ) {
                 var (turns, places) = Between( motion, f / 30f / Math.Max( motion.FrameTime, 1e-4f ) );
                 // Bones come after their parents: each one's world turn from its parent's, as the frame is put together
@@ -273,20 +310,18 @@ namespace VfxEditor.Standalone.Preview {
                 // The legs bent so the feet are where the file's are, and how far the whole body goes
                 var travel = fit?.Fit( [.. places.Select( ToGame )], worldTurn, moveHips ) ?? ToGame( places[hipsJoint] - firstFrame.Places[hipsJoint] ) * scale;
                 var move = Vector3.Transform( travel, Quaternion.Inverse( skeleton.Parents[carrier] >= 0 ? worldTurn[skeleton.Parents[carrier]] : Quaternion.Identity ) );
+                var pose = poses[f] = ( BoneTransform[] )restLocal.Clone();
                 for( var i = 0; i < skeleton.Count; i++ ) {
                     var parent = skeleton.Parents[i] >= 0 ? worldTurn[skeleton.Parents[i]] : Quaternion.Identity;
-                    if( driven[i] is not { } bone ) { worldTurn[i] = Quaternion.Normalize( parent * restLocal[i].Rotation ); continue; } // hangs off a leg that was bent
-                    var hipsMove = moveHips && i == carrier;
-                    var change = PoseTools.ChangeFor( restLocal[i], Quaternion.Normalize( Quaternion.Inverse( parent ) * worldTurn[i] ), restLocal[i].Translation + ( hipsMove ? move : Vector3.Zero ), Vector3.Zero );
-                    PoseLayer.Set( bone, start + f, change, true, PoseLayer.TurnKey | ( hipsMove ? PoseLayer.MoveKey : 0 ) );
+                    if( driven[i] == null ) { worldTurn[i] = Quaternion.Normalize( parent * restLocal[i].Rotation ); continue; } // hangs off a leg that was bent
+                    pose[i].Rotation = Quaternion.Normalize( Quaternion.Inverse( parent ) * worldTurn[i] );
                 }
-                // The whole body moves by n_hara when the spine hangs off it, beside the hips
-                if( moveHips && carrier != hipsAt ) PoseLayer.Set( skeleton.Names[carrier], start + f, new PoseLayer.Change( Vector3.Zero, move, Vector3.Zero ), true, PoseLayer.MoveKey );
+                if( moveHips ) pose[carrier].Translation += move;
             }
-            if( moveHips && carrier != hipsAt ) order.Add( skeleton.Names[carrier] );
-            // Straight lines between every frame's keys
-            PoseLayer.SetEase( order.SelectMany( b => Enumerable.Range( start, frames ).Select( f => (b, f) ) ), PoseLayer.Linear );
-            return (frames, order);
+            // The whole body moves by n_hara when the spine hangs off it, beside the hips
+            var carries = moveHips && carrier != hipsAt ? skeleton.Names[carrier] : null;
+            if( carries != null ) order.Add( carries );
+            return new Fitted( poses, order, carries );
         }
     }
 }

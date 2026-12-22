@@ -36,13 +36,31 @@ internal sealed class PreviewLookPanel {
         catch( Exception e ) when( e is IOException or UnauthorizedAccessException ) { Dalamud.Error( e, "Preview settings" ); }
     }
 
+    /// <summary>How often the other pictures of a split view are drawn.</summary>
+    public readonly SplitPace Pace = new();
+
     /// <summary>Draws the picture for a place of this size, smaller when the graphics card cannot keep up.</summary>
-    public void Render( Vector2 size, Action render ) {
-        while( Timer.Read() is { } ms ) Quality.Add( ms );
+    /// <param name="others">More pictures are shown beside it, so the time has to be enough for it and one of those.</param>
+    public void Render( Vector2 size, bool others, Action render ) {
+        var slowest = 0.0;
+        while( Timer.Read() is { } ms ) { Quality.Add( others ? ms * 2 : ms ); slowest = Math.Max( slowest, ms ); }
         Renderer.Resize( ( int )( size.X * Quality.Scale ), ( int )( size.Y * Quality.Scale ) );
         Timer.Begin();
+        var began = System.Diagnostics.Stopwatch.GetTimestamp();
         try { render(); }
         finally { Timer.End(); }
+        if( !others ) return;
+        Pace.Automatic = Quality.Automatic;
+        // Each picture costs the processor as well, which works out every particle again
+        Pace.Add( Math.Max( Graphics = slowest > 0 ? slowest : Graphics, System.Diagnostics.Stopwatch.GetElapsedTime( began ).TotalMilliseconds ) );
+    }
+
+    private double Graphics;
+
+    /// <summary>Draws one of the other pictures, at the same quality.</summary>
+    public void RenderBeside( Vector2 size, Action render ) {
+        Renderer.Resize( ( int )( size.X * Quality.Scale ), ( int )( size.Y * Quality.Scale ) );
+        render();
     }
 
     private const string AsInFile = "文件原色¦As in the file";
@@ -72,6 +90,11 @@ internal sealed class PreviewLookPanel {
 
     /// <summary>Says so in the status line when the picture is drawn smaller.</summary>
     public void DrawStatus() {
+        if( Pace.Slowed ) {
+            ImGui.SameLine();
+            Gui.TextDisabled( " · 其他格较慢¦ · other pictures slower" );
+            if( ImGui.IsItemHovered() ) Gui.SetTooltip( "电脑跟不上同时画几个画面，所以鼠标不在的那几格降低了刷新率，正在操作的一格保持流畅。可以在“环境”里关掉自动降低。¦The computer cannot keep up with several pictures, so those without the mouse are drawn less often and the one in use stays smooth. Switch this off under Surroundings." );
+        }
         if( Quality.Scale >= 1 ) return;
         ImGui.SameLine();
         Gui.TextDisabled( $" · 清晰度 {Quality.Scale * 100:0}%¦ · resolution {Quality.Scale * 100:0}%" );

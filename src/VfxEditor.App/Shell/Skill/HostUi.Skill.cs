@@ -164,10 +164,9 @@ internal sealed unsafe partial class HostUi {
         else OpenGameFile( path, newTab: true );
     }
 
-    internal void EditMotionFromSkill( string pap, string clip, bool import = false ) {
+    internal void EditMotionFromSkill( string pap, string clip ) {
         if( Gui.Modern && Bench.Current == SkillSpace ) LeaveSkill( PoseSpace );
         Preview.EditMotion( pap, clip );
-        if( import ) Pose?.AskImport();
     }
 
     internal void PoseFromSkill() {

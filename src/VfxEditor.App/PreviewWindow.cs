@@ -22,7 +22,8 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
 
     private readonly PreviewRenderer Renderer;
     private readonly PreviewLookPanel Look;
-    private readonly OrbitCamera Camera = new();
+    /// <summary>The camera of the picture in use; <see cref="SplitView.Main"/> is the first picture's.</summary>
+    private OrbitCamera Camera => Split.Camera;
     private AvfxRuntime Runtime;
     /// <summary>The other open effects, played with this one when asked.</summary>
     private readonly List<AvfxRuntime> Others = [];
@@ -70,6 +71,8 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     }
 
     private readonly CharacterPanel Characters;
+    /// <summary>The material editor's side of the preview: marks, clicks on gear, dyes.</summary>
+    public readonly MaterialView Material;
     public readonly EffectSelection Selection = new();
     internal readonly ViewportTools Tools;
     private int SeenVersion;
@@ -85,29 +88,35 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         Playback.Tools = DrawPlayTools;
         PoseTimeline.Sound = DrawSoundTools;
         Characters = new CharacterPanel( hwnd );
+        Material = new( Renderer ) { Changed = () => {
+            MtrlStamp++;
+            MdlMaterials.Forget();
+            CharacterSetup.Current.Apply();
+        } };
         Hwnd = hwnd;
-        Tools = new ViewportTools( Selection, Camera ) { Seen = place => Renderer.Pick( Runtime, Camera, place ) };
+        Tools = new ViewportTools( Selection, () => Camera ) { Seen = place => Renderer.Pick( Runtime, Camera, place ) };
         Transform = new TransformPanel( Selection, Tools );
         MdlMaterials.OpenMtrl = OpenMaterialBytes;
+        LoadSplit();
     }
 
     public nint Output => Renderer.Output;
     public PreviewRenderer RendererForCapture => Renderer;
 
     /// <summary>Puts the camera at a target, turn, tilt and distance (self-test).</summary>
-    public void SetCamera( Vector3 target, float yaw, float pitch, float distance ) => (Camera.Target, Camera.Yaw, Camera.Pitch, Camera.Distance) = (target, yaw, pitch, distance);
+    public void SetCamera( Vector3 target, float yaw, float pitch, float distance ) => (Split.Main.Target, Split.Main.Yaw, Split.Main.Pitch, Split.Main.Distance) = (target, yaw, pitch, distance);
 
     /// <summary>What is being looked at, for projects.</summary>
     public JsonObject View {
         get => new() {
-            ["camera"] = new JsonArray( Camera.Target.X, Camera.Target.Y, Camera.Target.Z, Camera.Yaw, Camera.Pitch, Camera.Distance ),
+            ["camera"] = new JsonArray( Split.Main.Target.X, Split.Main.Target.Y, Split.Main.Target.Z, Split.Main.Yaw, Split.Main.Pitch, Split.Main.Distance ),
             ["skill"] = Skill == null || !SkillPath.EndsWith( ".tmb", StringComparison.OrdinalIgnoreCase ) ? null : SkillPath, ["speed"] = Speed, ["loop"] = Loop, ["physics"] = PhysicsSway.Enabled,
             ["showOutlines"] = ShowOutlines, ["outlineColor"] = new JsonArray( OutlineColor.X, OutlineColor.Y, OutlineColor.Z, OutlineColor.W ),
         };
         set {
             if( value["camera"] is JsonArray { Count: 6 } c ) {
                 float At( int i ) => c[i]!.GetValue<float>();
-                (Camera.Target, Camera.Yaw, Camera.Pitch, Camera.Distance) = (new Vector3( At( 0 ), At( 1 ), At( 2 ) ), At( 3 ), At( 4 ), At( 5 ));
+                (Split.Main.Target, Split.Main.Yaw, Split.Main.Pitch, Split.Main.Distance) = (new Vector3( At( 0 ), At( 1 ), At( 2 ) ), At( 3 ), At( 4 ), At( 5 ));
             }
             Speed = value["speed"]?.GetValue<float>() ?? 1;
             Loop = value["loop"]?.GetValue<bool>() ?? true;
@@ -126,15 +135,15 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     /// <summary>Something over the image holds the mouse (a gizmo being dragged): the camera stays still.</summary>
     public Func<bool>? Grabbing;
     /// <summary>The camera's view matrix, and where it is.</summary>
-    public Matrix4x4 CameraView => Camera.View;
-    public Vector3 CameraPosition => Matrix4x4.Invert( Camera.View, out var inverse ) ? inverse.Translation : Vector3.Zero;
+    public Matrix4x4 CameraView => Eye.View;
+    public Vector3 CameraPosition => Matrix4x4.Invert( Eye.View, out var inverse ) ? inverse.Translation : Vector3.Zero;
     private Vector2 LastCorner, LastSize = Vector2.One;
     /// <summary>The top left of the picture on the screen (pixels of the render start there).</summary>
     public Vector2 ViewCorner => LastCorner;
 
     /// <summary>Where a point in the scene is on the screen.</summary>
     public Vector2? ScreenOf( Vector3 world ) {
-        var clip = Vector4.Transform( new Vector4( world, 1 ), Camera.View * Camera.Projection( LastSize.X / LastSize.Y ) );
+        var clip = Vector4.Transform( new Vector4( world, 1 ), Eye.View * Eye.Projection( LastSize.X / LastSize.Y ) );
         if( clip.W <= 0.01f ) return null;
         var ndc = new Vector2( clip.X, clip.Y ) / clip.W;
         return LastCorner + new Vector2( ( ndc.X + 1 ) / 2 * LastSize.X, ( 1 - ndc.Y ) / 2 * LastSize.Y );
@@ -239,7 +248,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     private string SeenSkeletons = "";
 
     public void Update( float deltaSeconds ) {
-        Camera.Update( deltaSeconds );
+        UpdateSplit( deltaSeconds );
         Selection.Follow( ActiveFile() );
         // A skeleton opened or closed in its editor: the character takes its bones, or drops them
         var skeletons = string.Join( "|", Plugin.SklbManager?.Managers.SelectMany( m => m.Documents ).Where( d => d.File != null ).Select( d => d.AutomationSummary()["source"]?.ToString() ) ?? [] );
@@ -328,45 +337,23 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         var rendering = FrameProfile.Now;
         FollowTrack();
         var outlined = OutlineSelection();
-        Look.Render( size, () => {
-            if( Skill != null ) Renderer.Render( Skill.Effects, Skill.Scene, Camera );
-            else if( Others.Count > 0 && Runtime != null ) Renderer.Render( [Runtime, .. Others], Runtime.Scene, Camera );
-            else Renderer.Render( Runtime, Camera );
-        } );
-        FrameProfile.Add( "    3D render (CPU)", rendering );
-
         var imagePos = ImGui.GetCursorScreenPos();
-        ImGui.Image( new ImTextureRef( null, new ImTextureID( Renderer.Output ) ), size );
+        Material.Update( ModelShown, MtrlStamp );
+        RenderPictures( imagePos, size );
+        FrameProfile.Add( "    3D render (CPU)", rendering );
+        DrawPictures( outlined );
         if( Playback.AutoKey ) { // auto key on: a red frame, and what it does
             var frame = ImGui.GetWindowDrawList();
             frame.AddRect( imagePos, imagePos + size, Playback.RecordColor, 0, 0, 3 );
             var note = Gui.T( "● 自动关键帧：移动、旋转、缩放会在当前帧 K 帧¦● Auto key: moving, turning and sizing key this frame" );
             frame.AddText( imagePos + new Vector2( size.X - ImGui.CalcTextSize( note ).X - 10, size.Y - ImGui.GetTextLineHeight() - 8 ), Playback.RecordColor, note );
         }
-        // An invisible button over the image owns the mouse, so dragging orbits the camera instead of moving the window.
-        ImGui.SetCursorScreenPos( imagePos );
-        ImGui.InvisibleButton( "##viewport", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight | ImGuiButtonFlags.MouseButtonMiddle );
-        HandleCameraInput( imagePos, size );
-        var hovered = ImGui.IsItemHovered();
-        if( Gui.Modern ) DropTarget( imagePos, size );
-        var focused = ImGui.IsWindowFocused( ImGuiFocusedFlags.RootAndChildWindows );
-        if( focused && !Tools.Busy && !ImGui.GetIO().WantTextInput ) HandleKeys();
-        if( Skill != null && Physics.Path.Length > 0 ) Physics.Draw( Camera, imagePos, size, hovered, focused );
-        if( Skill == null && Runtime != null && !PoseMode ) Tools.Update( Runtime, imagePos, size, hovered, focused );
-        (LastCorner, LastSize) = (imagePos, size);
-        DrawOutlines( imagePos, size, outlined );
-        {
-            var list = ImGui.GetWindowDrawList();
-            list.PushClipRect( imagePos, imagePos + size, true );
-            Above?.Invoke( list, hovered );
-            DrawSkeleton( list, hovered );
-            list.PopClipRect();
-        }
 
         if( Gui.Modern && Corner != null ) DrawCorner( imagePos );
         if( ModelShown != null || ModelNote.Length > 0 ) {
             var note = Gui.T( ModelNote ) + "\n" + Gui.T( "拖动旋转视角，滚轮缩放；切回其他编辑器时角色回来¦Drag to turn the view, wheel to zoom; the character comes back with another editor" );
-            ImGui.GetWindowDrawList().AddText( imagePos + new Vector2( 10, 10 ), 0xFFDDDDDD, note );
+            if( Material.Say( Gui.ShownEditor?.Group == ( object? )Plugin.MtrlManager ) is { Length: > 0 } about ) note += "\n" + about;
+            ImGui.GetWindowDrawList().AddText( imagePos + new Vector2( 10, 10 + LabelHeight ), 0xFFDDDDDD, note );
         }
         else if( CurrentFile == null && Skill == null ) {
             var front = Gui.Modern ? Gui.ShownEditor : null;
@@ -374,7 +361,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
                 : front.Group == ( object? )Plugin.PhybManager || front.Group == ( object? )Plugin.SklbManager || front.Group == ( object? )Plugin.PapManager || front.Group == ( object? )Plugin.TmbManager ? $"在右边打开一个 .{front.Extension} 文件，就会在这里显示¦Open a .{front.Extension} file on the right to see it here"
                 : $".{front.Extension} 文件没有 3D 预览¦.{front.Extension} files have no 3D preview";
             var textSize = Gui.CalcTextSize( text );
-            ImGui.GetWindowDrawList().AddText( imagePos + ( size - textSize ) / 2, 0xFFBBBBBB, Gui.T( text ) );
+            ImGui.GetWindowDrawList().AddText( Pictures[Split.Shown.First()].Corner + ( Pictures[Split.Shown.First()].Size - textSize ) / 2, 0xFFBBBBBB, Gui.T( text ) );
         }
 
         if( Gui.Modern ) DrawUnder();
@@ -449,15 +436,15 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     }
 
     /// <summary>Each outlined particle's hull, using the configured colour and opacity (#14).</summary>
-    private void DrawOutlines( Vector2 corner, Vector2 size, Dictionary<AvfxNode, bool> outlined ) {
-        if( !ShowOutlines || Renderer.Outlines.Count == 0 || OutlineColor.W <= 0.005f ) return;
+    private void DrawOutlines( Vector2 corner, Vector2 size, Dictionary<AvfxNode, bool> outlined, List<(AvfxNode Node, Vector2[] Hull)> outlines ) {
+        if( !ShowOutlines || outlines.Count == 0 || OutlineColor.W <= 0.005f ) return;
         var draw = ImGui.GetWindowDrawList();
         draw.PushClipRect( corner, corner + size, true );
         var baseCol = ImGui.ColorConvertFloat4ToU32( OutlineColor );
         var activeVec = new Vector4( MathF.Min( 1, OutlineColor.X + 0.25f ), MathF.Min( 1, OutlineColor.Y + 0.25f ), MathF.Min( 1, OutlineColor.Z + 0.25f ), OutlineColor.W );
         var activeCol = ImGui.ColorConvertFloat4ToU32( activeVec );
         var shadowCol = ImGui.ColorConvertFloat4ToU32( new Vector4( 0, 0, 0, OutlineColor.W * 0.56f ) );
-        foreach( var (node, hull) in Renderer.Outlines ) {
+        foreach( var (node, hull) in outlines ) {
             if( hull.Length == 0 ) continue;
             var colour = outlined.GetValueOrDefault( node ) ? activeCol : baseCol;
             var points = hull.Select( h => corner + new Vector2( h.X, h.Y ) * size ).ToArray();
@@ -515,6 +502,12 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             ImGui.EndPopup();
         }
         ImGui.SameLine();
+        if( Gui.Tool( FontAwesomeIcon.ThLarge, "分屏：同时从几个方向看¦Split: look from several sides at once" ) ) Gui.OpenPopup( "##split" );
+        if( ImGui.BeginPopup( "##split" ) ) {
+            SplitMenu?.Invoke();
+            ImGui.EndPopup();
+        }
+        ImGui.SameLine();
         if( Gui.Tool( FontAwesomeIcon.Eye, "显示…¦Show…" ) ) Gui.OpenPopup( "##show" );
         if( ImGui.BeginPopup( "##show" ) ) {
             Gui.Checkbox( "网格¦Grid", ref Renderer.ShowGrid );
@@ -545,9 +538,11 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             if( Gui.SliderFloat( "##target", ref distance, 1, 30, "目标 %.1fm¦target %.1fm" ) ) scene.TargetDistance = distance;
         }
         ImGui.SameLine();
-        if( Gui.Tool( FontAwesomeIcon.Home, "重置视角¦Reset view" ) ) Camera.Reset();
+        if( Gui.Tool( FontAwesomeIcon.Home, "重置视角¦Reset view" ) ) ResetView();
         ImGui.SameLine();
         Characters.DrawButton();
+        ImGui.SameLine();
+        Material.DrawButtons();
 
         ImGui.SameLine();
         if( Gui.Tool( FontAwesomeIcon.SlidersH, "校准¦Calibrate" ) ) Gui.OpenPopup( "##calibration" );
@@ -636,12 +631,12 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
 
     private void HandleCameraInput( Vector2 pos, Vector2 size ) {
         var io = ImGui.GetIO();
-        if( ImGui.IsItemHovered() && io.MouseWheel != 0 ) Camera.Zoom( io.MouseWheel );
+        if( ImGui.IsItemHovered() && io.MouseWheel != 0 ) Split.Zoom( io.MouseWheel );
         if( !ImGui.IsItemActive() || Tools.Busy || Physics.Busy || Grabbing?.Invoke() == true ) return;
         var middle = ImGui.IsMouseDragging( ImGuiMouseButton.Middle );
-        if( middle && io.KeyCtrl ) Camera.Zoom( -io.MouseDelta.Y * 0.05f );
-        else if( middle && io.KeyShift || ImGui.IsMouseDragging( ImGuiMouseButton.Right ) ) Camera.Pan( io.MouseDelta.X, io.MouseDelta.Y );
-        else if( middle || ImGui.IsMouseDragging( ImGuiMouseButton.Left, 4 ) ) Camera.Orbit( io.MouseDelta.X, io.MouseDelta.Y );
+        if( middle && io.KeyCtrl ) Split.Zoom( -io.MouseDelta.Y * 0.05f );
+        else if( middle && io.KeyShift || ImGui.IsMouseDragging( ImGuiMouseButton.Right ) ) Split.Pan( io.MouseDelta.X, io.MouseDelta.Y );
+        else if( middle || ImGui.IsMouseDragging( ImGuiMouseButton.Left, 4 ) ) Split.Turn( io.MouseDelta.X, io.MouseDelta.Y );
     }
 
     private void HandleKeys() {
@@ -654,7 +649,8 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         else if( Key( ImGuiKey.RightArrow ) ) Seek( now + 1 );
         else if( Key( ImGuiKey.LeftArrow, shift: true ) ) Seek( 0 );
         else if( Key( ImGuiKey.RightArrow, shift: true ) ) Seek( last );
-        else if( Key( ImGuiKey.Home ) ) Camera.Reset();
+        else if( Key( ImGuiKey.Home ) ) ResetView();
+        else if( ModelShown != null && Key( ImGuiKey.J ) ) Material.On = !Material.On;
         else if( Key( ImGuiKey.N ) ) ToggleOutliner?.Invoke();
         else if( Key( ImGuiKey.K, shift: true ) ) Playback.AutoKey = !Playback.AutoKey;
         else if( Key( ImGuiKey.Tab ) ) OpenGraph?.Invoke();
@@ -682,21 +678,21 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     /// <summary>While a motion plays with a camera animation, the view is the animation's; turning it by hand lets go and carries on from there.</summary>
     private void FollowTrack() {
         var motion = Physics.Path.Length == 0 && ModelShown == null && ( Skill != null || PoseMode );
-        if( BeforeTrack is { } taken && Camera.ByHand != taken.ByHand ) {
+        if( BeforeTrack is { } taken && Split.Main.ByHand != taken.ByHand ) {
             CameraTrack.Follow = false;
             BeforeTrack = null;
-            Camera.Fov = taken.Fov;
-            if( !Camera.FlatByView ) Camera.Orthographic = taken.View.Orthographic;
+            Split.Main.Fov = taken.Fov;
+            if( !Split.Main.FlatByView ) Split.Main.Orthographic = taken.View.Orthographic;
         }
-        if( motion && CameraTrack.Follow && CameraTrack.Current?.At( Skill?.Time ?? Runtime?.Time ?? 0 ) is { } shot ) {
-            BeforeTrack ??= (Camera.Mark( "" ), Camera.Fov, Camera.ByHand);
-            Camera.Show( Caster is { } caster ? shot.Placed( Matrix4x4.CreateFromQuaternion( caster.Rotation ) * Matrix4x4.CreateTranslation( caster.Position ) ) : shot );
+        if( motion && !Split.Frozen( 0 ) && CameraTrack.Follow && CameraTrack.Current?.At( Skill?.Time ?? Runtime?.Time ?? 0 ) is { } shot ) {
+            BeforeTrack ??= (Split.Main.Mark( "" ), Split.Main.Fov, Split.Main.ByHand);
+            Split.Main.Show( Caster is { } caster ? shot.Placed( Matrix4x4.CreateFromQuaternion( caster.Rotation ) * Matrix4x4.CreateTranslation( caster.Position ) ) : shot );
         }
         else if( BeforeTrack is { } before ) {
             BeforeTrack = null;
-            Camera.Fov = before.Fov;
-            Camera.Up = Vector3.UnitY;
-            Camera.GoTo( before.View );
+            Split.Main.Fov = before.Fov;
+            Split.Main.Up = Vector3.UnitY;
+            Split.Main.GoTo( before.View );
         }
     }
 
@@ -734,7 +730,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         ImGui.TextDisabled( Gui.T( "数字键 5 切换；1/3/7 前/右/顶视图（Ctrl 反方向）自动变正交，拖动旋转后恢复透视¦Key 5 switches; 1/3/7 front/right/top (Ctrl: the other way) go flat until you turn the view" ) );
         ImGui.PopTextWrapPos();
         ImGui.SeparatorText( Gui.T( "视图¦Views" ) );
-        var sides = new (string Name, float Yaw, float Pitch)[] { ("前¦Front", 0, 0), ("后¦Back", MathF.PI, 0), ("左¦Left", -MathF.PI / 2, 0), ("右¦Right", MathF.PI / 2, 0), ("顶¦Top", 0, 1.5f), ("底¦Bottom", 0, -1.5f) };
+        var sides = CameraSide.All;
         for( var i = 0; i < sides.Length; i++ ) {
             if( i % 3 != 0 ) ImGui.SameLine();
             if( ImGui.Button( Gui.T( sides[i].Name ), new Vector2( 70 * s, 0 ) ) ) SetView( sides[i].Yaw, sides[i].Pitch );
@@ -816,7 +812,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             Play( System.IO.Path.GetFileName( path ), () => timeline, true );
             Skill.Endless = true;
             Again = () => PlayPhysics( path );
-            if( PhysicsView.Open() is { } open ) Physics.Show( Skill, open.File, Camera, fresh );
+            if( PhysicsView.Open() is { } open ) Physics.Show( Skill, open.File, Split, fresh );
         }
         catch( Exception e ) { SkillError = e.Message; }
     }
@@ -921,21 +917,18 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         var now = ImGui.GetTime();
         if( now - LastMtrlProbe < 0.25 ) return;
         LastMtrlProbe = now;
-        var h = 17;
+        var h = new HashCode();
         if( Plugin.MtrlManager != null ) {
             foreach( var manager in Plugin.MtrlManager.Managers ) {
                 foreach( var doc in manager.Documents ) {
                     if( doc?.File == null ) continue;
-                    h = unchecked( h * 31 + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode( doc.File ) );
-                    var bytes = doc.File.ToBytes();
-                    h = unchecked( h * 31 + bytes.Length );
-                    // Sample color table & header bytes cheaply for live color slider feedback
-                    for( var i = 0; i < bytes.Length; i += 17 ) h = unchecked( h * 31 + bytes[i] );
+                    h.Add( System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode( doc.File ) );
+                    h.AddBytes( doc.File.ToBytes() ); // all of it: one colour is six bytes
                 }
             }
         }
-        if( h != LastMtrlCmdHash ) {
-            LastMtrlCmdHash = h;
+        if( h.ToHashCode() is var seen && seen != LastMtrlCmdHash ) {
+            LastMtrlCmdHash = seen;
             MtrlStamp++;
             MdlMaterials.Forget();
         }
@@ -999,8 +992,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
             foreach( var (p, _) in model.Triangles ) { low = Vector3.Min( low, p ); high = Vector3.Max( high, p ); }
             if( reframe ) {
                 var extent = Math.Max( 0.05f, ( high - low ).Length() );
-                Camera.Target = ( low + high ) / 2;
-                Camera.Distance = extent * 1.4f + 0.2f;
+                foreach( var camera in Split.Free ) (camera.Target, camera.Distance) = (( low + high ) / 2, extent * 1.4f + 0.2f);
             }
             var prefix = liveMtrl ? "实时材质联动预览 " : "";
             var prefixEn = liveMtrl ? "Live material preview: " : "";
@@ -1077,7 +1069,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
                 if( thing.Kind is "head" or "ears" or "neck" ) (middle, far) = (1.55f, 1.4f);
             }
             if( Skill != null ) Skill.Endless = true;
-            if( !again ) Camera.GoTo( new( "", new Vector3( 0, middle, 0 ), 0.5f, 0.12f, far, false ) );
+            if( !again ) Split.Show( new( "", new Vector3( 0, middle, 0 ), 0.5f, 0.12f, far, false ) );
         }
         catch( Exception e ) { SkillError = e.Message; Dalamud.Error( e, "Model swap preview" ); }
         finally {
@@ -1092,7 +1084,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
     /// <summary>Looks at the whole character from a little to the side, filling most of the picture's height.</summary>
     public void FramePerson() {
         var tall = PreviewScene.ActorModel is { Height: > 0.2f } model ? model.Height : Caster is { Skeleton: { } skeleton } ? skeleton.WorldMatrices().Max( m => m.Translation.Y ) : 1.75f;
-        Camera.GoTo( new( "", new Vector3( 0, tall / 2, 0 ), 0.45f, 0.08f, tall / 0.7f / ( 2 * MathF.Tan( Camera.Fov / 2 ) ), false ) );
+        Split.Show( new( "", new Vector3( 0, tall / 2, 0 ), 0.45f, 0.08f, tall / 0.7f / ( 2 * MathF.Tan( Camera.Fov / 2 ) ), false ) );
     }
 
     /// <summary>Stands the default character in idle stance when entering Pose Mode with nothing loaded yet.</summary>
@@ -1378,7 +1370,7 @@ internal sealed unsafe partial class PreviewWindow : IDisposable {
         if( SkillTimeline.IsSkill( SkillQuery ) ) SkillChoices.Insert( 0, (SkillQuery.Trim(), SkillQuery) );
     }
 
-    public void Dispose() { Sound.Dispose(); Look.Dispose(); Renderer.Dispose(); }
+    public void Dispose() { Sound.Dispose(); Look.Dispose(); Renderer.Dispose(); DisposeSplit(); }
 
     /// <summary>The ground and what is behind: how it looks, how high it is, and whether it hides effects as the game's terrain does.</summary>
     private void DrawEnvironment() {
